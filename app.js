@@ -1,0 +1,305 @@
+'use strict';
+const $ = id => document.getElementById(id);
+const paths = {
+  edit:'M4 16L17 3l4 4L8 20l-5 1zM14 6l4 4M13 21h8',
+  cards:'M5 18 2 6l12-3 1 4M9 8h12v13H9z M15 11l2.5 3.5L15 18l-2.5-3.5z',
+  history:'M3 5v5h5M3 10a9 9 0 1 1 1 7M12 7v5l4 2',
+  sound:'M3 9h4l5-4v14l-5-4H3z M16 9q3 3 0 6M19 6q6 6 0 12',
+  silent:'M3 9h4l5-4v14l-5-4H3zM16 10l5 5m0-5-5 5',
+  close:'M5 5l14 14M19 5 5 19',
+  image:'M3 4h18v16H3zM3 17l5-5 4 4 4-5 5 6M10 8a1 1 0 1 1-2 0 1 1 0 0 1 2 0',
+  dice:'M12 1 23 12 12 23 1 12z M12 6v1M6.5 11.5v1M12 11.5v1M17.5 11.5v1M12 17v1',
+  0:'M2 6h3c6 0 8 12 14 12h3m-4-4 4 4-4 4M2 18h3q2 0 4-3M15 9q2-3 4-3h3m-4-4 4 4-4 4',
+  1:'M3 20V3h17l-4 4H7v9zM11 20h9v-9M12 12h1v1h-1z',
+  2:'M12 22Q11 11 4 2q6 3 8 10 2-7 8-10-7 10-8 20zM9 20Q7 14 2 10q5 1 7 5M15 20q2-6 7-10-5 1-7 5',
+  3:'M3 12V3h9M12 21h9v-9M3 17 17 3h4v4L7 21H3z',
+  4:'M21 4v17H4l4-4h9V8zM13 4H4v9M11 11h1v1h-1z',
+  5:'M12 2l3 4-3 4-3-4zM1 7l8 3-2 6-2-5zM23 7l-8 3 2 6 2-5zM12 12l2 7-2 3-2-3z'
+};
+function icon(id){
+  return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="'+(id==='dice'?2.3:1.75)+'" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+paths[id]+'"/></svg>';
+}
+document.querySelectorAll('[data-icon]').forEach(b=>b.insertAdjacentHTML('afterbegin',icon(b.dataset.icon)));
+const labels=['Любая роль','Топ','Лес','Мид','Бот','Поддержка'];
+const defaults=new Map(champions.map(c=>[c.id,{...c}]));
+function validName(name){return typeof name==='string'&&name.trim().length>0&&name.length<=28&&!/[<>&]/.test(name)}
+function loadChanges(){
+  const changes=JSON.parse(localStorage.getItem('lolroll-edits')||'[]');
+  if(!Array.isArray(changes))return;
+  for(const entry of changes){
+    if(!entry||!validName(entry.name)||!['AD','AP'].includes(entry.damage)||
+      !['melee','ranged'].includes(entry.range)||!Array.isArray(entry.roles)||!entry.roles.length||
+      !entry.roles.every(n=>Number.isInteger(n)&&n>=1&&n<=5))continue;
+    const {id,name,range,damage,roles}=entry;
+    let c=champions.find(item=>item.id===id);
+    if(!c&&/^user-[a-f0-9-]+$/.test(id)){c={id,art:3};champions.push(c)}
+    if(c)Object.assign(c,{name,range,damage,roles});
+  }
+}
+try{loadChanges()}catch{}
+champions.sort((a,b)=>a.name.localeCompare(b.name,'ru'));
+const lookup=new Map(champions.map(c=>[c.id,c]));
+const portraits=new Map();
+const reduced=matchMedia('(prefers-reduced-motion: reduce)');
+let prefs={role:0,excluded:[],history:[],sound:true,range:'',damage:''};
+try{
+  const saved=JSON.parse(localStorage.getItem('rift-roll-1'))||{};
+  if(Number.isInteger(saved.role)&&labels[saved.role])prefs.role=saved.role;
+  prefs.sound=saved.sound!==false;
+  if(Array.isArray(saved.excluded))prefs.excluded=saved.excluded.filter(id=>lookup.has(id));
+  if(Array.isArray(saved.history))prefs.history=saved.history.filter(entry=>
+    lookup.has(entry?.id)&&Number.isInteger(entry.r)&&entry.r>0&&labels[entry.r]&&
+    Number.isFinite(entry.time)&&Math.abs(entry.time)<=8.64e15).slice(0,50);
+}catch{}
+const excluded=new Set(prefs.excluded);
+if(excluded.size===champions.length)excluded.clear();
+let spinning=false, pool=[], eligible=[], context, visible=[], photoId;
+function persist(){
+  prefs.excluded=[...excluded];
+  try{localStorage.setItem('rift-roll-1',JSON.stringify(prefs))}
+  catch{$('amount').textContent='Настройки сохраняются только до закрытия страницы'}
+}
+function soundState(){
+  $('sound').innerHTML=icon(prefs.sound?'sound':'silent');
+  $('sound').title=prefs.sound?'Выключить звук':'Включить звук';
+  $('sound').setAttribute('aria-pressed',prefs.sound);
+}
+function initAudio(){
+  if(!prefs.sound)return;
+  try{context??=new AudioContext();context.resume().catch(()=>{})}catch{}
+}
+function tone(hz,duration=.08,volume=.05,delay=0){
+  if(!prefs.sound||!context)return;
+  const t=context.currentTime+delay, osc=context.createOscillator(), gain=context.createGain();
+  osc.frequency.value=hz;
+  gain.gain.setValueAtTime(0,t);
+  gain.gain.linearRampToValueAtTime(volume,t+.008);
+  gain.gain.exponentialRampToValueAtTime(.0001,t+duration);
+  osc.connect(gain).connect(context.destination);
+  osc.start(t);osc.stop(t+duration);
+}
+$('sound').onclick=()=>{
+  prefs.sound=!prefs.sound;soundState();persist();
+  if(!prefs.sound&&context){context.close().catch(()=>{});context=null}
+  initAudio();tone(660,.25);
+};
+soundState();
+for(let i=0;i<80;i++){
+  const dot=document.createElement('i'), size=Math.random()*2+.7;
+  dot.style.cssText=`left:${Math.random()*100}%;top:${Math.random()*100}%;width:${size}px;height:${size}px;animation-delay:-${Math.random()*12}s`;
+  $('sky').append(dot);
+}
+const pick=items=>items[Math.floor(Math.random()*items.length)];
+const filterButtons=[...$('filters').querySelectorAll('button')];
+function matches(c,{range,damage,role}){
+  return (!range||range===c.range)&&(!damage||damage===c.damage)&&(!role||c.roles.includes(role));
+}
+for(const b of filterButtons){
+  b.onclick=()=>{
+    if(spinning)return;
+    const [key,value]=Object.entries(b.dataset)[0];
+    prefs[key]=prefs[key]===value?'':value;
+    refreshPool();preview();selectSound();
+  };
+}
+function selectSound(){
+  initAudio();tone(493,.13,.025);tone(740,.2,.018,.055);
+}
+function refreshPool(){
+  pool=champions.filter(c=>!excluded.has(c.id));
+  if(!pool.length){excluded.clear();pool=champions.slice()}
+  if(!pool.some(c=>matches(c,prefs))){prefs.range='';prefs.damage=''}
+  eligible=labels.map((_,role)=>pool.filter(c=>matches(c,{...prefs,role})));
+  if(!eligible[prefs.role]?.length)prefs.role=0;
+  for(const b of filterButtons){
+    const [key,value]=Object.entries(b.dataset)[0];
+    const active=prefs[key]===value;
+    b.setAttribute('aria-pressed',active);
+    b.disabled=!pool.some(c=>matches(c,{...prefs,[key]:value}));
+    b.title=b.disabled?'Нет подходящих чемпионов':active?'Нажмите ещё раз, чтобы снять фильтр':b.textContent;
+  }
+  $('roles').innerHTML=labels.map((label,r)=>`<button aria-pressed="${prefs.role===r}" title="${label} · ${eligible[r].length}" ${!eligible[r].length?'disabled':''}>${icon(r)}<span>${label}</span></button>`).join('');
+  [...$('roles').children].forEach((b,r)=>{
+    b.onclick=e=>{
+      if(spinning||prefs.role===r)return;
+      prefs.role=r; refreshPool();preview();persist();selectSound();
+      if(e.detail===0)$('roles').children[r].focus({preventScroll:true});
+    };
+  });
+  const n=eligible[prefs.role].length;
+  $('amount').textContent=n+' '+({one:'чемпион',few:'чемпиона',many:'чемпионов'})[new Intl.PluralRules('ru').select(n)]+' в пуле';
+}
+function basePortrait(c){
+  if(!c.picture)return '';
+  return window.bundled?.[c.id]||'assets/champions/'+c.id+(c.id==='Fiddlesticks'?'.png':'.jpg');
+}
+function art(c,src){
+  const url=src??portraits.get(c.id)??basePortrait(c), a=c.art;
+  if(url)return '<div class="art portrait" style="background-image:url('+url+')"></div>';
+  let bg=url?'background:url('+url+') center/cover':
+    `background-position:${a%3*50}% ${Math.floor(a%6/3)*100}%`;
+  return '<div class="art sheet'+(a>5?2:1)+'" style="'+bg+'"></div>';
+}
+function face(item){
+  if(!item)return $('mystery').innerHTML;
+  const {c,r}=item;
+  return art(c)+`<div class="caption"><b ${c.name.length>9?'style="font-size:.108em"':''}>${c.name}</b><small>${icon(r)}${labels[r]}</small></div>`;
+}
+const slots=Array.from({length:7},()=>{
+  const el=document.createElement('div');$('deck').append(el);return el;
+});
+let sequence=[],position=3;
+function paint(pos){
+  position=pos;
+  const base=Math.round(pos);
+  for(let i=base-3;i<=base+3;i++){
+    const slot=slots[(i+7)%7], d=i-pos, x=Math.abs(d), item=sequence[i];
+    if(slot.item!==item||!slot.firstChild){
+      slot.innerHTML=face(item);slot.item=item;
+    }
+    const cls='card'+(!item?' back':'')+(i===base?' focus':'');
+    if(slot.className!==cls)slot.className=cls;
+    const depth=Math.sqrt(.14+d*d)-Math.sqrt(.14);
+    const scale=1-.14*depth;
+    const edge=Math.max(0,Math.min(1,(2.5-x)*2));
+    slot.style.transform=`translate3d(${d*(1.01-.047*depth)}em,${.048*depth}em,0) perspective(4em) rotateY(${-d*9}deg) rotateZ(${d*3.3}deg) scale(${scale})`;
+    slot.style.opacity=edge*edge*(3-2*edge);
+    slot.style.zIndex=Math.round(100-x*20);
+    slot.style.filter='brightness('+Math.max(.58,1-.2*depth)+')';
+  }
+}
+function sample(avoid){
+  const options=eligible[prefs.role];
+  const recent=sequence.slice(-4).map(item=>item?.c).filter(Boolean);
+  if(avoid)recent.push(avoid);
+  const unique=options.filter(c=>!recent.includes(c));
+  const distinct=unique.filter(c=>c.picture||portraits.has(c.id)||!recent.some(prev=>prev.art===c.art&&!portraits.has(prev.id)));
+  const others=options.filter(c=>c!==sequence.at(-1)?.c&&c!==avoid);
+  const c=pick([distinct,unique,others,options.filter(c=>c!==avoid),options].find(group=>group.length));
+  return {c,r:prefs.role||pick(c.roles)};
+}
+function preview(){
+  clearReveal();
+  const initial=['Syndra','Aatrox',null,'Ashe','Warwick'];
+  sequence=[];
+  for(let i=0;i<7;i++){
+    const c=lookup.get(initial[i-1]);
+    const r=[0,3,1,0,4,2][i];
+    sequence.push(i===3?null:(!prefs.role&&!prefs.range&&!prefs.damage&&!excluded.size&&c?.roles.includes(r)?{c,r}:sample()));
+  }
+  $('spin').querySelector('span').textContent='Крутить';
+  $('announcement').textContent='';
+  paint(3);
+}
+const secrets = [['Garen',1],['Draven',4],['Zac',2],['AurelionSol',4]];
+let logoTaps=0, titleTaps=0, lastTap=0;
+const brand=document.querySelector('.brand');
+const title=document.querySelector('h1');
+document.addEventListener('click',e=>{
+  if(spinning||document.querySelector('dialog[open]'))return;
+  const now=performance.now();
+  if(brand.contains(e.target)){
+    logoTaps=now-lastTap<2500&&!titleTaps?logoTaps+1:1;
+    titleTaps=0;
+  }else if(e.target===title&&logoTaps===2&&now-lastTap<2500){
+    titleTaps++;
+  }else if(!$('spin').contains(e.target)){
+    logoTaps=titleTaps=0;
+  }
+  lastTap=now;
+},true);
+function clearReveal(){
+  $('stage').classList.remove('won');
+  $('stage').querySelectorAll('i').forEach(el=>el.remove());
+}
+// Integral of a cosine velocity ramp, cruise, and a long cosine brake.
+function progress(t){
+  if(t<=0)return 0;
+  if(t>=1)return 1;
+  const ramp=.17, brake=.66;
+  const area=(time,len)=>(time-len*Math.sin(Math.PI*time/len)/Math.PI)/2;
+  const distance=1-(ramp+brake)/2;
+  if(t<ramp)return area(t,ramp)/distance;
+  if(t>1-brake)return 1-area(1-t,brake)/distance;
+  return (t-ramp/2)/distance;
+}
+function spin(){
+  if(spinning||document.querySelector('dialog[open]'))return;
+  spinning=true;
+  initAudio();
+  const secret=secrets[titleTaps-1];
+  logoTaps=titleTaps=0;
+  const r=secret?.[1]||prefs.role||pick([1,2,3,4,5].filter(n=>eligible[n].length));
+  const c=secret?lookup.get(secret[0]):pick(eligible[r]);
+  const end=21;
+  sequence=sequence.slice(position-3,position+4);
+  while(sequence.length<=end+3){
+    sequence.push(sequence.length===end?{c,r}:sample(sequence.length<end?c:null));
+  }
+  clearReveal();
+  $('stage').classList.add('rolling');
+  $('spin').disabled=true;
+  $('spin').querySelector('span').textContent='Выбор…';
+  $('filters').inert=$('roles').inert=true;
+  $('config').disabled=$('library').disabled=$('past').disabled=true;
+  if(!reduced.matches){
+    sweep(110,440,.65,.045);
+    for(const {c:item} of sequence.slice(7)){
+      const url=portraits.get(item.id)||basePortrait(item);
+      if(url){const img=new Image();img.src=url;img.decode().catch(()=>{})}
+    }
+  }
+  const start=performance.now(),duration=reduced.matches?180:4200;
+  let tick=3;
+  function animate(now){
+    const t=Math.max(0,Math.min(1,(now-start)/duration));
+    const pos=3+(end-3)*progress(t);
+    if(!reduced.matches||t===1)paint(pos);
+    if(Math.round(pos)!==tick&&!reduced.matches){
+      tick=Math.round(pos);tone(720+tick*8,.08,.034);
+      if(tick===end-1)sweep(370,740,.54,.035);
+    }
+    if(t<1){requestAnimationFrame(animate);return}
+    spinning=false;
+    $('stage').classList.remove('rolling');
+    $('stage').classList.add('won');
+    prefs.history.unshift({id:c.id,r,time:Date.now()});prefs.history.length=Math.min(50,prefs.history.length);
+    persist();
+    $('config').disabled=$('spin').disabled=$('library').disabled=$('past').disabled=false;
+    $('filters').inert=$('roles').inert=false;
+    $('spin').querySelector('span').textContent='Ещё раз';
+    $('announcement').textContent=c.name+', '+labels[r];
+    const root=[0,293.66,329.63,392,440,349.23][r];
+    [1,1.25,1.5,2,3].forEach((v,i)=>tone(root*v,1.1,.053-i*.007,i*.082));
+    sweep(root/2,root/4,.75,.07);
+    if(!reduced.matches){
+      for(let j=0;j<40;j++){
+        const s=document.createElement('i'),ang=Math.random()*Math.PI*2;
+        const color=pick(['#69ffe7','#fff2ad','#c29aff','#ffd365']);
+        s.style.cssText='width:3px;height:5px;left:50%;top:50%;z-index:110;background:'+color+';box-shadow:0 0 9px '+color;
+        $('stage').append(s);
+        const dx=Math.cos(ang),dy=Math.sin(ang);
+        s.animate([{transform:`translate(${dx*70}px,${dy*90}px)`},{opacity:0,transform:`translate(${dx*290}px,${dy*230}px)`}],{duration:650+Math.random()*600,easing:'ease-out'}).onfinish=()=>s.remove();
+      }
+    }
+  }
+  requestAnimationFrame(animate);
+}
+$('spin').onclick=spin;
+function sweep(from,to,len,volume){
+  if(!prefs.sound||!context)return;
+  const t=context.currentTime,osc=context.createOscillator(),gain=context.createGain();
+  osc.frequency.setValueAtTime(from,t);
+  osc.frequency.exponentialRampToValueAtTime(to,t+len);
+  gain.gain.setValueAtTime(0,t);
+  gain.gain.linearRampToValueAtTime(volume,t+len*.28);
+  gain.gain.exponentialRampToValueAtTime(.0001,t+len);
+  osc.connect(gain).connect(context.destination);osc.start(t);osc.stop(t+len);
+}
+document.addEventListener('keydown',e=>{
+  if(e.target.closest('button')&&e.target!==$('spin')&&e.target.matches(':focus-visible'))return;
+  if(e.code==='Space'&&!document.querySelector('dialog[open]')&&!e.altKey&&!e.ctrlKey&&!e.metaKey){
+    e.preventDefault();if(!e.repeat)spin();
+  }
+});
+refreshPool();preview();
