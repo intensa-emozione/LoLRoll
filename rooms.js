@@ -189,10 +189,10 @@ function render(){
     if(frame!==previous){
       previous=frame;
       const shift=15*progress(frame/300);
-      if(!reduced.matches||frame===300){
+      if(motionEnabled()||frame===300){
         for(const h of holders)h.belt.style.transform='translate3d(0,'+(-100*shift)+'%,0)';
       }
-      if(!reduced.matches&&Math.floor(shift)>lastTick&&frame<300){
+      if(motionEnabled()&&Math.floor(shift)>lastTick&&frame<300){
         lastTick=Math.floor(shift);tone(720+lastTick*12,.09,.028);
       }
     }

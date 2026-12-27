@@ -1,6 +1,8 @@
 'use strict';
 const $ = id => document.getElementById(id);
 const paths = {
+  motion:'M3 8h4M1 12h5M3 16h4M10 5l11 7-11 7z',
+  still:'M4 4l16 16M10 5l11 7-3 2M10 10v9l5-3M1 12h5M3 16h4',
   party:'M8 13a4 4 0 1 1 0-8 4 4 0 1 1 0 8ZM1 21a7 7 0 0 1 14 0M15 5a4 4 0 0 1 0 8M17 15q5 1 5 6',
   link:'M10 14l4-4M7 12l-2 2a4 4 0 0 0 6 6l3-3M17 12l2-2a4 4 0 0 0-6-6l-3 3',
   edit:'M4 16L17 3l4 4L8 20l-5 1zM14 6l4 4M13 21h8',
@@ -29,7 +31,28 @@ if(typeof sharedRoster!=='undefined')sharedRoster.restore();
 champions.sort((a,b)=>a.name.localeCompare(b.name,'ru'));
 const lookup=new Map(champions.map(c=>[c.id,c]));
 const adminPage=location.pathname.endsWith("/intensa-emozione/")||location.pathname.endsWith("/intensa-emozione/index.html");
-const reduced=matchMedia('(prefers-reduced-motion: reduce)');
+const systemMotion=matchMedia('(prefers-reduced-motion: reduce)');
+let motionOverride=null;
+try{
+  const savedMotion=localStorage.getItem('lolroll-motion');
+  if(savedMotion==='on'||savedMotion==='off')motionOverride=savedMotion==='on';
+}catch{}
+function motionEnabled(){return motionOverride??!systemMotion.matches}
+function showMotion(){
+  const enabled=motionEnabled();
+  document.documentElement.classList.toggle('still',!enabled);
+  $('motion').innerHTML=icon(enabled?'motion':'still');
+  $('motion').title=enabled?'Выключить анимации':'Включить анимации';
+  $('motion').setAttribute('aria-pressed',String(enabled));
+  if(!enabled)$('stage').querySelectorAll('i').forEach(el=>el.remove());
+}
+$('motion').onclick=()=>{
+  motionOverride=!motionEnabled();
+  showMotion();
+  try{localStorage.setItem('lolroll-motion',motionOverride?'on':'off')}catch{}
+};
+systemMotion.addEventListener('change',()=>{if(motionOverride===null)showMotion()});
+showMotion();
 let prefs={role:0,excluded:[],history:[],sound:true,range:'',damage:''};
 try{
   const saved=JSON.parse(localStorage.getItem('rift-roll-1'))||{};
@@ -233,7 +256,7 @@ async function spin(){
   $('spin').querySelector('span').textContent='Подготовка…';
   $('filters').inert=$('roles').inert=true;
   $('library').disabled=$('past').disabled=true;
-  const quick=reduced.matches;
+  const quick=!motionEnabled();
   const duration=quick?180:5000, steps=300;
   $('stage').classList.add('rolling');
   if(!quick){
@@ -254,13 +277,13 @@ async function spin(){
   let tick=3;
   function animate(now){
     start??=now;
-    const next=Math.min(steps,Math.floor((now-start)*steps/duration+.01));
+    const next=motionEnabled()?Math.min(steps,Math.floor((now-start)*steps/duration+.01)):steps;
     if(!quick&&next===frame){requestAnimationFrame(animate);return}
     frame=next;
     const t=quick?Math.min(1,(now-start)/duration):frame/steps;
     const pos=3+(end-3)*progress(t);
     if(!quick||t===1)paint(pos);
-    if(Math.round(pos)!==tick&&!reduced.matches){
+    if(Math.round(pos)!==tick&&!quick&&motionEnabled()){
       tick=Math.round(pos);tone(720+tick*8,.08,.034);
       if(tick===end-1)sweep(370,740,.54,.035);
     }
@@ -279,7 +302,7 @@ async function spin(){
     const root=[0,293.66,329.63,392,440,349.23][r];
     [1,1.25,1.5,2,3].forEach((v,i)=>tone(root*v,1.1,.053-i*.007,i*.082));
     sweep(root/2,root/4,.75,.07);
-    if(!reduced.matches){
+    if(motionEnabled()){
       for(let j=0;j<40;j++){
         const s=document.createElement('i'),ang=Math.random()*Math.PI*2;
         const color=pick(['#69ffe7','#fff2ad','#c29aff','#ffd365']);
