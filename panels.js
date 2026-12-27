@@ -1,9 +1,7 @@
 'use strict';
-let database, dirty=false;
-function redraw(){
-  slots.forEach(el=>el.replaceChildren());
-  paint(position);
-}
+let dirty=false;
+const aliases={MonkeyKing:'Wukong',Nunu:'Nunu and Willump',Renata:'Renata Glasc'};
+const normalizeName=name=>name.toLowerCase().replaceAll('ё','е').replace(/[^a-zа-я0-9]/g,'');
 function changePool(items,include){
   for(const c of items){
     if(include)excluded.delete(c.id);
@@ -13,7 +11,6 @@ function changePool(items,include){
 }
 function renderList(){
   const q=normalizeName($('search').value);
-  $('total').textContent='Свои — '+portraits.size;
   visible=champions.filter(c=>[c.name,c.id,aliases[c.id]].some(name=>name&&normalizeName(name).includes(q)));
   $('count').textContent='Выбрано '+pool.length+' из '+champions.length;
   const include=visible.some(c=>excluded.has(c.id));
@@ -24,8 +21,7 @@ function renderList(){
   $('list').innerHTML=visible.map(c=>`<div class="row" data-id="${c.id}">
     <label><input type="checkbox" ${excluded.has(c.id)?'':'checked'} ${pool.length===1&&c===pool[0]?'disabled':''}>
     ${art(c)}<span>${c.name}<small>${c.roles.map(i=>labels[i]).join(' · ')}</small></span></label>
-    ${portraits.has(c.id)?'<button data-reset title="Вернуть исходную иллюстрацию" aria-label="Вернуть исходную иллюстрацию">'+icon('close')+'</button>':''}
-    <button title="Загрузить портрет" aria-label="Загрузить портрет — ${c.name}">${icon('image')}</button></div>`).join('')||'<p class="empty">Никого не нашли</p>';
+</div>`).join('')||'<p class="empty">Никого не нашли</p>';
   $('bottom').innerHTML='<span>Найдено '+visible.length+'</span><button id="reset">Выбрать всех</button>';
   if(q&&visible.length){
     const only=document.createElement('button');
@@ -44,19 +40,11 @@ $('list').onchange=e=>{
   changePool([lookup.get(id)],e.target.checked);
   $('list').querySelector('[data-id="'+id+'"] input')?.focus({preventScroll:true});
 };
-$('list').onclick=e=>{
-  const button=e.target.closest('button');
-  if(!button||importing)return;
-  photoId=button.closest('.row').dataset.id;
-  if(button.hasAttribute('data-reset'))saveImages(new Map([[photoId,null]]));
-  else $('photo').click();
-};
 $('search').oninput=()=>{renderList();$('list').scrollTop=0};
 $('library').onclick=()=>{
   $('heading').textContent='Чемпионы';
   $('catalog').hidden=false;
   $('search').value='';
-  $('uploads').open=false;
   renderList();
   $('panel').showModal();$('list').scrollTop=0;
 };

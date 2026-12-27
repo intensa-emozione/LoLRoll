@@ -5,20 +5,18 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>LolRoll — Рулетка чемпионов</title>
 <link rel="icon" href="assets/mark.svg">
-<link rel="stylesheet" href="style.css">
-<script defer src="roster.js"></script>
-<script defer src="app.js"></script>
-<script defer src="assets/fflate.js"></script>
-<script defer src="panels.js"></script>
-<script defer src="import.js"></script>
-<script defer src="editor.js"></script></head>
+<link rel="stylesheet" href="style.css?v=13">
+<script defer src="roster.js?v=13"></script>
+<script defer src="sync.js?v=13"></script>
+<script defer src="app.js?v=13"></script>
+<script defer src="panels.js?v=13"></script>
+</head>
 <body>
 <div id="sky" aria-hidden="true"></div>
 <header>
   <div class="brand"><img src="assets/mark.svg" alt="">LolRoll</div>
   <nav>
     <button id="library" aria-label="Чемпионы" title="Чемпионы" data-icon="cards"><span>Чемпионы</span></button>
-    <button id="config" aria-label="Редактор чемпионов" title="Редактор чемпионов" data-icon="edit"><span>Редактор</span></button>
     <button id="past" aria-label="История" title="История" data-icon="history"><span>История</span></button>
     <button id="sound" aria-label="Звук"></button>
   </nav>
@@ -40,56 +38,17 @@
   </div>
   <div class="sr" id="announcement" role="status"></div>
 </main>
-<footer><span>LolRoll &nbsp; v1.2</span><span id="amount" aria-live="polite"></span></footer>
-<dialog id="editor" aria-labelledby="editTitle">
-  <div class="bar"><h2 id="editTitle">Редактор</h2><button id="exitEdit" data-icon="close" aria-label="Закрыть"></button></div>
-  <section id="browse">
-    <div class="bar"><input id="find" type="search" placeholder="Поиск по имени…" aria-label="Найти чемпиона в редакторе"><button id="add">+ Добавить</button></div>
-    <p>Выберите чемпиона для изменения. Правки сохраняются только в этом браузере.</p>
-    <div id="entries"></div>
-  </section>
-  <form id="form" hidden>
-    <div id="identity">
-      <div id="portrait"></div>
-      <div>
-        <label for="nickname">Имя чемпиона</label>
-        <input id="nickname" maxlength="28" required autocomplete="off">
-        <button type="button" id="replace" data-icon="image">Выбрать портрет</button>
-        <button type="button" id="restorePhoto">Убрать замену</button>
-      </div>
-    </div>
-    <input type="file" id="customPic" hidden accept="image/png,image/webp,image/jpeg">
-    <fieldset id="lanes"><legend>Роли</legend></fieldset>
-    <fieldset><legend>Тип боя</legend>
-      <label><input type="radio" name="range" value="melee" required>Ближний</label>
-      <label><input type="radio" name="range" value="ranged">Дальний</label>
-    </fieldset>
-    <fieldset><legend>Основной урон</legend>
-      <label><input type="radio" name="damage" value="AD" required>AD</label>
-      <label><input type="radio" name="damage" value="AP">AP</label>
-    </fieldset>
-    <div id="notice" role="alert"></div>
-    <div class="bar"><button type="button" id="cancel">Назад</button><button type="button" id="restore"></button><button id="save">Сохранить</button></div>
-  </form>
-</dialog>
+<footer><span>LolRoll &nbsp; v1.3</span><span id="amount" aria-live="polite"></span></footer>
 <dialog id="panel" aria-labelledby="heading">
   <div class="bar"><h2 id="heading"></h2><button id="close" data-icon="close" aria-label="Закрыть"></button></div>
   <div id="catalog">
     <input id="search" type="search" aria-label="Найти чемпиона" placeholder="Поиск по имени…">
-    <details id="uploads">
-      <summary>Портреты <span id="total"></span></summary>
-      <p>Назовите файлы по имени чемпиона, например Гарен.png или Garen_0.jpg. Подойдут PNG, JPEG и WebP до 10 МБ каждый. Совпадающие портреты заменятся.</p>
-      <div class="bar"><button id="pickFiles">Файлы или ZIP</button><button id="pickFolder">Папка</button></div>
-      <div id="feedback" role="status"></div>
-    </details>
     <div class="bar"><span id="count"></span><button id="toggle"></button></div>
   </div>
   <div id="list"></div>
   <div id="bottom" class="bar"></div>
 </dialog>
-<input type="file" id="photo" accept="image/png,image/jpeg,image/webp" hidden>
-<input type="file" id="batch" accept=".zip,.png,.jpg,.jpeg,.webp" multiple hidden>
-<input type="file" id="folder" webkitdirectory multiple hidden>
+<div id="toast" role="status" hidden></div>
 <template id="mystery">
 <svg viewBox="0 0 220 330" fill="none" xmlns="http://www.w3.org/2000/svg">
 <defs>

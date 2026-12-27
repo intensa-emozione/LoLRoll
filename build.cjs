@@ -19,8 +19,8 @@ for(const [id,url] of Object.entries(${JSON.stringify(pictures)})){
 </script>`;
 const html = read('index.html')
   .replaceAll('assets/mark.svg',data('mark.svg','image/svg+xml'))
-  .replace('<link rel="stylesheet" href="style.css">',()=>'<style>'+css+'</style>')
+  .replace(/<link rel="stylesheet" href="style.css[^"]*">/,()=>'<style>'+css+'</style>')
   .replace(/<script defer src="[^"]+"><\/script>/g,'')
-  .replace('</body>',()=>bundle+['roster.js','app.js','assets/fflate.js','panels.js','import.js','editor.js']
+  .replace('</body>',()=>bundle+['roster.js','app.js','panels.js']
     .map(file=>'<script>\n'+read(file)+'\n</script>').join('\n')+'\n</body>');
-fs.writeFileSync('LolRoll.html',html.replace('</head>',()=>'<!--\n'+read('assets/OFL.txt')+'\n'+read('assets/fflate-LICENSE.txt')+'\n-->\n</head>'));
+fs.writeFileSync('LolRoll.html',html.replace('</head>',()=>'<!--\n'+read('assets/OFL.txt')+'\n'+'\n-->\n</head>'));
