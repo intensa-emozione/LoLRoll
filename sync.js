@@ -1,6 +1,6 @@
 'use strict';
 const sharedRoster=(()=>{
-  const api='https://lolroll-roster-intensa.flutedaria128.chatgpt.site';
+  const api=/^\d+\.discordsays\.com$/.test(location.hostname)?'/api':'https://lolroll-roster-intensa.flutedaria128.chatgpt.site';
   const storageKey='lolroll-shared-v1';
   const onOwnerPage=/\/intensa-emozione\/(index\.html)?$/.test(location.pathname);
   const key=onOwnerPage?location.hash.slice(1):'';
@@ -81,7 +81,7 @@ const sharedRoster=(()=>{
     document.addEventListener('visibilitychange',refresh);
     window.addEventListener('online',refresh);
   }
-  return {init,photo:path=>api+'/'+path,restore(){
+  return {init,api,notify,photo:path=>api+'/'+path,restore(){
     if(location.protocol==='file:')return;
     try{const saved=localStorage.getItem(storageKey);if(saved)merge(JSON.parse(saved))}catch{}
   }};

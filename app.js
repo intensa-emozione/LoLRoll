@@ -1,6 +1,8 @@
 'use strict';
 const $ = id => document.getElementById(id);
 const paths = {
+  party:'M8 13a4 4 0 1 1 0-8 4 4 0 1 1 0 8ZM1 21a7 7 0 0 1 14 0M15 5a4 4 0 0 1 0 8M17 15q5 1 5 6',
+  link:'M10 14l4-4M7 12l-2 2a4 4 0 0 0 6 6l3-3M17 12l2-2a4 4 0 0 0-6-6l-3 3',
   edit:'M4 16L17 3l4 4L8 20l-5 1zM14 6l4 4M13 21h8',
   cards:'M5 18 2 6l12-3 1 4M9 8h12v13H9z M15 11l2.5 3.5L15 18l-2.5-3.5z',
   history:'M3 5v5h5M3 10a9 9 0 1 1 1 7M12 7v5l4 2',
@@ -212,8 +214,9 @@ function progress(t){
   return (t-ramp/2)/distance;
 }
 async function spin(){
-  if(spinning||document.querySelector('dialog[open]'))return;
+  if(spinning||!$('team').hidden||document.querySelector('dialog[open]'))return;
   spinning=true;
+  $('rooms').disabled=true;
   if($('config'))$('config').disabled=true;
   initAudio();
   const secret=secrets[titleTaps-1];
@@ -263,6 +266,7 @@ async function spin(){
     }
     if(t<1){requestAnimationFrame(animate);return}
     spinning=false;
+    $('rooms').disabled=false;
     if($('config'))$('config').disabled=false;
     $('stage').classList.remove('rolling');
     $('stage').classList.add('won');
@@ -300,6 +304,7 @@ function sweep(from,to,len,volume){
   osc.connect(gain).connect(context.destination);osc.start(t);osc.stop(t+len);
 }
 document.addEventListener('keydown',e=>{
+  if(!$('team').hidden)return;
   if(e.target.closest('button')&&e.target!==$('spin')&&e.target.matches(':focus-visible'))return;
   if(e.code==='Space'&&!document.querySelector('dialog[open]')&&!e.altKey&&!e.ctrlKey&&!e.metaKey){
     e.preventDefault();if(!e.repeat)spin();

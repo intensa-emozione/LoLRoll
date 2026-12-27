@@ -6,6 +6,7 @@ const css = read('style.css')
   .replace('assets/relics.png',data('relics.png','image/png'))
   .replace('assets/relics2.png',data('relics2.png','image/png'))
   .replace('assets/valley.png',data('valley.png','image/png'))
+  .replace('assets/cormorant-sc.ttf',data('cormorant-sc.ttf','font/ttf'))
   .replace('assets/spectral.ttf',data('spectral.ttf','font/ttf'));
 const pictures = Object.fromEntries(fs.readdirSync('assets/champions').map(file=>[
   file.split('.')[0],data('champions/'+file,file.endsWith('.png')?'image/png':'image/jpeg')
@@ -21,6 +22,6 @@ const html = read('index.html')
   .replaceAll('assets/mark.svg',data('mark.svg','image/svg+xml'))
   .replace(/<link rel="stylesheet" href="style.css[^"]*">/,()=>'<style>'+css+'</style>')
   .replace(/<script defer src="[^"]+"><\/script>/g,'')
-  .replace('</body>',()=>bundle+['roster.js','app.js','panels.js']
+  .replace('</body>',()=>bundle+['roster.js','app.js','panels.js','rooms.js']
     .map(file=>'<script>\n'+read(file)+'\n</script>').join('\n')+'\n</body>');
-fs.writeFileSync('LolRoll.html',html.replace('</head>',()=>'<!--\n'+read('assets/OFL.txt')+'\n'+'\n-->\n</head>'));
+fs.writeFileSync('LolRoll.html',html.replace('</head>',()=>'<!--\n'+read('assets/OFL.txt')+'\n'+read('assets/cormorant-license.txt')+'\n'+'\n-->\n</head>'));

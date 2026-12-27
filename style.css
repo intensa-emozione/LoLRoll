@@ -276,3 +276,122 @@ button{transition:background-color .2s,box-shadow .2s,filter .2s,transform .2s,c
 #toast{position:fixed;z-index:300;bottom:16px;left:50%;transform:translateX(-50%);background:#071d2df5;color:#ffebbe;border:1px solid var(--line);border-radius:8px;max-width:92vw;width:max-content;padding:12px 18px;font-size:14px;box-shadow:0 6px 24px #0006;pointer-events:none}
 #editor #publicStatus{color:#89e1d7}
 #form .bar{flex-wrap:wrap}
+
+/* LolRoll 1.4 */
+@font-face{font-family:Imperial;src:url(assets/cormorant-sc.ttf);font-weight:700;font-display:swap}
+:root{--gold:#e4c687;--line:#c8aa6e78;--display:Imperial,Georgia,serif}
+body{background:#010a13;color:#f0e6d2}
+header{background:linear-gradient(180deg,#010a13,#091428ed);border-top:2px solid #c8aa6e;border-bottom-color:#785a28}
+.brand{font:700 clamp(19px,1.9vw,31px)/1 var(--display);letter-spacing:.035em;text-align:center;color:#f0e6d2}
+.brand span,h1,#roomTitle{background:linear-gradient(#fff4d8 10%,#eac990 68%,#af8038);background-clip:text;color:transparent;filter:drop-shadow(0 3px 6px #000);text-shadow:none}
+.brand small{display:flex;align-items:center;justify-content:center;gap:8px;font-size:.55em;letter-spacing:.26em;color:#c8aa6e;margin-top:3px;text-transform:uppercase}
+.brand small:before,.brand small:after{content:"";height:1px;flex:1;background:linear-gradient(90deg,transparent,#c8aa6e)}
+.brand small:after{transform:rotate(180deg)}
+.brand img{width:1.55em}
+h1,#roomTitle{font-family:var(--display);font-weight:700;text-transform:uppercase;letter-spacing:.025em;font-size:clamp(32px,min(4.5vw,6.6vh),78px)}
+h2,.caption b{font-family:var(--display);font-weight:700}
+.kicker{font-family:var(--display);font-weight:700}
+nav{gap:clamp(12px,2vw,34px)}
+nav button{font:700 17px var(--display);letter-spacing:.04em}
+#rooms{padding:0 16px;color:#c9f8f6;background:linear-gradient(#094055cc,#062531bb);border:1px solid #188c99;box-shadow:inset 0 0 16px #0ac8b923}
+#rooms svg{color:#61e5de}
+#rooms:hover{box-shadow:inset 0 0 22px #0ac8b943,0 0 16px #0ac8b92e}
+#roles,#filters>div{border-radius:1px;background:linear-gradient(#0b1c2aeb,#010a13f7)}
+#roles button,#filters button{border-radius:0}
+#roles button[aria-pressed=true]{background:linear-gradient(#1b2331 10%,#67523290);box-shadow:inset 0 -2px #c8aa6e,inset 0 0 0 1px #b08a4f91}
+#spin,.action,#spin:focus-visible{
+  position:relative;isolation:isolate;color:#f2e7cb;background:linear-gradient(#034650,#011e2b);font:700 21px var(--display);text-transform:uppercase;letter-spacing:.12em;
+  min-height:50px;border:1px solid #c8aa6e;box-shadow:inset 0 0 2px 2px #06141b,inset 0 0 18px #00d9d2b0,0 0 15px #00c8b733;overflow:hidden;clip-path:none
+}
+.action{padding:0 24px}
+#spin:after,.action:after{content:"";position:absolute;inset:3px;border:1px solid #32c8c0aa;pointer-events:none}
+#spin:before,.action:before{content:"";position:absolute;inset:0;background:linear-gradient(105deg,transparent 25%,#9effef42,transparent 75%);animation:sheen 5s infinite;z-index:-1}
+#spin svg,.action svg{color:#e8cf93}
+#spin:hover,.action:hover{box-shadow:inset 0 0 2px 2px #06141b,inset 0 0 26px #0ac8b9cf,0 0 24px #00c8b755}
+.card,.member .reel{border-radius:2px}
+.card.focus{box-shadow:0 0 4px #ffe6af,0 0 .11em #ffa6306b,0 0 .2em #14e5ec6b}
+.won .focus .art{animation:approach 1.3s ease-out}
+@keyframes approach{from{transform:scale(1.09)}to{transform:scale(1)}}
+#lobby p,#roomHint{color:#b4cbd2;line-height:1.5;margin:0;font-size:15px}
+#roomForm{display:grid;gap:15px}
+#roomForm label{display:grid;gap:6px;color:var(--gold)}
+#roomForm input{border:1px solid #80663e;min-width:0;background:#010a13;color:#f0e6d2;padding:12px;border-radius:2px}
+#roomForm input::placeholder{font-size:14px;color:#899da5}
+#lobbyError,#roomHint.lost{color:#ffb798}
+#lobbyError:empty{display:none}
+.partyMode nav>:not(#sound),.partyMode #amount{display:none}
+#team{flex:1;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:clamp(15px,3vh,40px);padding:16px 3vw;text-align:center}
+.roomTools,.teamActions{display:flex;align-items:center;justify-content:center;gap:clamp(10px,2vw,35px);flex-wrap:wrap}
+.roomTools button,#shareResults{padding:9px 14px;min-height:42px;border:1px solid var(--line);background:#05121fe8;color:var(--gold)}
+#copyCode b{font-weight:600;letter-spacing:.15em;color:#87f4e3}
+#quit{border-color:transparent;background:none;color:#b9c9d0}
+#teamCards{width:min(100%,1250px);display:flex;gap:clamp(8px,1.4vw,25px);justify-content:center;align-items:stretch}
+.member{position:relative;width:min(17vw,26vh,225px);min-width:0;animation:openPanel .45s ease-out}
+.player,.pick{display:grid;place-content:center;justify-items:center;gap:3px;position:relative}
+.player{min-height:56px;background:#020c17d9;border:1px solid #785a28;border-bottom:0}
+.player b,.pick b{font:700 clamp(17px,1.6vw,24px)/1.1 var(--display);overflow-wrap:anywhere;max-width:100%}
+.player small,.pick small{font-size:12px;text-transform:uppercase;letter-spacing:.11em;color:#b8a47a}
+.mine .player,.mine .pick{background:linear-gradient(#042c39,#071728);border-color:#0ac8b9}
+.mine .player small{color:#78eadf}
+.kick{position:absolute;right:3px;top:3px;padding:3px;background:#06131d}
+.kick svg{width:14px;height:14px}
+.reel{height:clamp(180px,33vh,332px);overflow:hidden;background:radial-gradient(ellipse at center,#0a5061,#001828 60%,#010a13 93%);border:1px solid #c8aa6e;position:relative}
+.reel:after,.sleeping:before{content:"";position:absolute;inset:5px;border:1px solid #c8aa6e80;pointer-events:none}
+.sleeping{position:absolute;inset:0;display:grid;place-items:center}
+.sleeping:before{width:52%;height:auto;inset:auto;aspect-ratio:1;transform:rotate(45deg);box-shadow:0 0 0 6px #001821,0 0 0 7px #c8aa6e88,0 0 27px #0ac8b9}
+.sleeping em{font:700 clamp(44px,6vw,84px) var(--display);color:#eac990;animation:sparkle 2.4s ease-in-out infinite alternate}
+@keyframes sparkle{to{filter:drop-shadow(0 0 10px #ffd576);translate:0 -4px}}
+.belt,.tile{height:100%;position:relative}
+.belt{will-change:transform}
+.tile{overflow:hidden}
+.tile .art{background-position:center 25%}
+.tile:after{content:"";position:absolute;inset:0;box-shadow:inset 0 0 24px #010a13aa}
+.pick{height:68px;border:1px solid #785a28;border-top:0;background:#02101fed;color:#c8aa6e}
+.pick b{color:#fff3d4}
+.pick small{display:flex;align-items:center;gap:6px;color:#d9bd80}
+.pick svg{width:16px;height:16px}
+.complete .reel{border-color:#fff1b8;animation:reveal .8s ease-out;box-shadow:0 0 22px #0ac8b944}
+.complete .reel:before{position:absolute;content:"";inset:0;z-index:1;animation:glint 1.1s ease-out both;background:linear-gradient(110deg,transparent 20%,#fff5b34a,transparent 78%)}
+@keyframes reveal{0%{filter:brightness(1.65)}30%{scale:1.035}100%{scale:1}}
+.complete .pick b,.complete .pick small{animation:rise .52s ease-out}
+#teamSpin:disabled{opacity:.55;cursor:default}
+#roomHint{min-height:24px}
+@media(max-width:980px){
+ nav button span{display:none}
+ nav button{min-width:36px}
+ #rooms{padding:0 10px}
+ .member .player{padding:4px 12px}
+}
+@media(max-width:680px){
+ header{padding:0 3vw}
+ .brand{gap:5px;font-size:clamp(13px,3.8vw,20px)}
+ .brand img{width:1.55em}
+ nav{gap:4px}
+ nav button,#rooms,#sound{padding:0;width:clamp(29px,8.5vw,40px);min-width:0;min-height:34px}
+ #sound{height:34px}
+ nav button svg{width:18px;height:18px}
+ h1,#roomTitle{font-size:7.8vw}
+ #team{gap:13px;padding:12px 2vw}
+ .roomTools{gap:6px}
+ .roomTools button{padding:5px 8px;font-size:13px;gap:5px;min-height:36px}
+ #copyCode span{display:none}
+ #teamCards{flex-wrap:wrap}
+ .member{width:30%;max-width:152px}
+ .member:only-child,.member:first-child:nth-last-child(2),.member:nth-child(2):last-child{width:43%}
+ .reel{height:clamp(110px,19vh,200px)}
+ .player{min-height:41px}
+ .pick{height:52px}
+ .player small,.pick small{font-size:9px;letter-spacing:.04em}
+ .player b,.pick b{font-size:clamp(13px,3.5vw,18px)}
+ .kick{top:0;right:0;padding:1px}
+ .action{padding:0 14px;font-size:17px}
+ #shareResults,#roomHint{font-size:13px}
+}
+@media(max-height:540px) and (orientation:landscape){
+ #team{gap:8px}
+ .reel{height:140px}
+ .member{width:17vw}
+ .roomTools button{padding:5px 8px;font-size:13px;min-height:34px}
+ .player,.pick{height:44px;min-height:44px}
+ #roomTitle{font-size:24px}
+}
