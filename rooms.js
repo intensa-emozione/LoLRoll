@@ -1,10 +1,9 @@
 'use strict';
 (()=>{
 const site='https://intensa-emozione.github.io/LoLRoll/';
-const discordId=location.hostname.match(/^(\d+)\.discordsays\.com$/)?.[1];
 const inviteCode=new URLSearchParams(location.search).get('room');
 const errors={name:'Используйте буквы, цифры, пробелы, точку, дефис или подчёркивание.',code:'Проверьте код комнаты.',missing:'Комната закрыта или её время истекло.',removed:'Вы больше не в этой комнате.',full:'В комнате уже пять человек.',duplicate:'Этот ник уже занят.',playing:'Раунд уже начался. Дождитесь его завершения.',host:'Запустить раунд может только ведущий.',changed:'Состав изменился. Попробуйте ещё раз.',alone:'Пригласите хотя бы одного друга.',lanes:'В списке не хватает чемпионов для всех ролей.'};
-let session,room,instance,pollTimer,animId,actionPending=false,offset=0,latency=Infinity,lockedClock,doneRound;
+let session,room,pollTimer,animId,actionPending=false,offset=0,latency=Infinity,lockedClock,doneRound;
 const main=document.querySelector('main');
 function read(key){try{return sessionStorage.getItem('lolroll-'+key)}catch{return null}}
 function remember(key,val){try{if(val)sessionStorage.setItem('lolroll-'+key,val);else sessionStorage.removeItem('lolroll-'+key)}catch{}}
@@ -20,16 +19,15 @@ function normalize(){return $('code').value.trim().toUpperCase()}
 function showLobby(code=''){
   $('code').value=code;$('alias').value=read('name')||'';
   $('lobbyError').textContent='';
-  $('codeLabel').hidden=!!instance;
   $('code').oninput();
   $('lobby').showModal();$('alias').focus();
 }
 $('rooms').onclick=()=>showLobby();
 $('closeLobby').onclick=()=>$('lobby').close();
-$('code').oninput=()=>{$('connect').textContent=instance||normalize()?'Войти в комнату':'Создать комнату'};
+$('code').oninput=()=>{$('connect').textContent=normalize()?'Войти в комнату':'Создать комнату'};
 function failure(message){$('lobbyError').textContent=message}
 function cleanURL(){
-  if(!discordId&&location.search.includes('room='))history.replaceState(null,'',location.pathname);
+  if(new URLSearchParams(location.search).has('room'))history.replaceState(null,'',location.pathname);
 }
 function depart(message){
   clearTimeout(pollTimer);cancelAnimationFrame(animId);
@@ -73,8 +71,8 @@ async function poll(){
   }
 }
 function enter(s,data){
-  session={...s,code:data.code,instance};remember('team',JSON.stringify(session));
-  if(!discordId)history.replaceState(null,'',location.pathname+'?room='+session.code);
+  session={...s,code:data.code};remember('team',JSON.stringify(session));
+  history.replaceState(null,'',location.pathname+'?room='+session.code);
   setMode(true);update(data);plan(350);
 }
 $('roomForm').onsubmit=async e=>{
@@ -83,12 +81,12 @@ $('roomForm').onsubmit=async e=>{
   initAudio();
   const name=$('alias').value.trim(),code=normalize();
   if(!name)return failure('Введите ник.');
-  if(!instance&&code&&!/^[A-HJ-NP-Z2-9]{8}$/.test(code))return failure(errors.code);
+  if(code&&!/^[A-HJ-NP-Z2-9]{8}$/.test(code))return failure(errors.code);
   const s={code,token:crypto.randomUUID()};
   actionPending=true;$('connect').disabled=true;$('closeLobby').disabled=true;
   $('connect').textContent='Подключение…';failure('');
   try{
-    const data=await request(instance?'activity':code?'join':'create',s,{name,instance});
+    const data=await request(code?'join':'create',s,{name});
     remember('name',name);enter(s,data);selectSound();
   }catch(err){failure(err.reason?err.message:'Не удалось подключиться. Проверьте сеть.')}
   finally{actionPending=false;$('connect').disabled=$('closeLobby').disabled=false;$('code').oninput()}
@@ -113,13 +111,13 @@ async function copy(value,message){
   catch{prompt('Скопируйте текст',value)}
 }
 $('copyCode').onclick=()=>copy(session.code,'Код скопирован');
-$('invite').onclick=()=>copy('Собираем команду в LolRoll! Код **'+session.code+'**\n'+site+'?room='+session.code,'Приглашение скопировано. Вставьте его в чат Discord.');
+$('invite').onclick=()=>copy('Собираем команду в LolRoll! Код '+session.code+'\n'+site+'?room='+session.code,'Приглашение скопировано');
 $('shareResults').onclick=()=>{
   const text=room.players.map(p=>{
     const pick=room.round.picks.find(x=>x.id===p.id);
     return p.name+' — '+pick.champ.name+' · '+labels[pick.role];
   });
-  copy('**LolRoll · Результаты команды**\n'+text.join('\n'),'Результаты скопированы для Discord');
+  copy('LolRoll · Результаты команды\n'+text.join('\n'),'Результаты скопированы');
 };
 function buttons(){
   const run=running(),host=isHost();
@@ -216,23 +214,15 @@ async function boot(){
     $('rooms').onclick=()=>window.open(site,'_blank','noopener');
     return;
   }
-  if(discordId){
-    try{
-      const {DiscordSDK}=await import('./assets/discord-sdk.js');
-      const sdk=new DiscordSDK(discordId);
-      await Promise.race([sdk.ready(),new Promise((_,reject)=>setTimeout(reject,8000))]);
-      instance=sdk.instanceId;
-    }catch{sharedRoster.notify('Discord не ответил. Можно подключиться по коду.')}
-  }
   let saved;
   try{saved=JSON.parse(read('team'))}catch{}
-  if(saved&&((!discordId&&saved.code===inviteCode)||(instance&&instance===saved.instance))){
+  if(inviteCode && saved?.code===inviteCode){
     try{
       const result=await request('state',saved);
       if(!spinning&&!document.querySelector('dialog[open]'))return enter(saved,result);
     }catch{remember('team',null)}
   }
-  if(instance||inviteCode)showLobby(inviteCode||'');
+  if(inviteCode)showLobby(inviteCode);
 }
 boot();
 })();

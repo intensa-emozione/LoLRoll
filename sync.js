@@ -1,6 +1,6 @@
 'use strict';
 const sharedRoster=(()=>{
-  const api=/^\d+\.discordsays\.com$/.test(location.hostname)?'/api':'https://lolroll-roster-intensa.flutedaria128.chatgpt.site';
+  const api='https://lolroll-roster-intensa.flutedaria128.chatgpt.site';
   const storageKey='lolroll-shared-v1';
   const onOwnerPage=/\/intensa-emozione\/(index\.html)?$/.test(location.pathname);
   const key=onOwnerPage?location.hash.slice(1):'';
