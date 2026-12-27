@@ -1,0 +1,29 @@
+--- a/worker.mjs
++++ b/worker.mjs
+@@ -40,7 +40,7 @@
+   }else return reply({},404);
+   const object=await env.BUCKET.get('changes.json');
+   const current=object?await object.json():{changes:[],version:'0'};
+-  if(path!=='/save')return reply(current);
++  if(path!=='/save')return reply(path==='/check'?{...current,effectsVersion:1}:current);
+   if(Number(request.headers.get('Content-Length'))>2100000)return reply({},413);
+   const body=await request.text();
+   if(body.length>2100000)return reply({},413);
+@@ -55,6 +55,17 @@
+     const {name,range,damage,roles}=entry;
+     const c={id,name,range,damage,roles};
+     const previous=current.changes.find(x=>x.id===id);
++    // Older editors omit all three fields. Keep an existing explicit opt-out too.
++    const settings=entry.legendary===undefined?previous:entry;
++    if(settings?.legendary!==undefined){
++      if(typeof settings.legendary!=='boolean')return reply({},400);
++      c.legendary=settings.legendary;
++      if(c.legendary){
++        if(!['ember','sun'].includes(settings.profile)||!['','patokin'].includes(settings.audio))return reply({},400);
++        c.profile=settings.profile;
++        c.audio=settings.audio;
++      }
++    }
+     if(photo===undefined&&previous?.image)c.image=previous.image;
+     if(photo!=null){
+       if(typeof photo!=='string'||!/^UklGR[A-Za-z0-9+/]+=*$/.test(photo))return reply({},400);

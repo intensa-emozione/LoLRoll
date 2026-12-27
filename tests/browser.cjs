@@ -1,0 +1,288 @@
+// Run from the repository root with Node 22+ and Playwright installed.
+// Pass LOLROLL_WORKER for room integration tests against an isolated Sites checkout.
+const {chromium}=require('playwright');
+const fs=require('node:fs');
+const path=require('node:path');
+const assert=require('node:assert/strict');
+const {randomUUID,createHash}=require('node:crypto');
+const root=process.cwd();
+const site='https://intensa-emozione.github.io/LoLRoll/';
+const api='https://lolroll-roster-intensa.flutedaria128.chatgpt.site';
+const special={id:'user-b75eaf3c-77a7-4408-8e56-b92422fe14d5',name:'Сергей Патокин',range:'melee',damage:'AP',roles:[1,4]};
+const snapshot={changes:[special],version:randomUUID()};
+if(process.env.LOLROLL_PORTRAIT)special.image='portrait/'+randomUUID()+'.webp';
+const screenshots=process.env.LOLROLL_SHOTS;
+const checkKey=randomUUID().replaceAll('-','').repeat(2);
+const workerDir=process.env.LOLROLL_WORKER;
+function isolatedWorker(){
+  const files=new Map();
+  const env={OWNER_DIGEST:createHash('sha256').update(checkKey).digest('hex'),BUCKET:{
+    async get(key){return files.get(key)},
+    async put(key,value,{onlyIf}={}){
+      const current=files.get(key);
+      if(onlyIf&&(onlyIf.etagMatches!==current?.etag||onlyIf.etagDoesNotMatch==='*'&&current))return null;
+      const item={etag:randomUUID(),json:async()=>JSON.parse(value)};
+      files.set(key,item);return item;
+    },
+    async delete(key){files.delete(key)}
+  }};
+  env.BUCKET.put('changes.json',JSON.stringify(snapshot));
+  const read=name=>fs.readFileSync(path.join(workerDir,name),'utf8');
+  const source=read('worker.mjs').replace(/^import .*cloudflare:workers.*$/m,'')
+    .replace('export default {','const worker={');
+  return new Function('env',source+'\nconst BASE='+read('base.json')+';\n'+read('rooms.js')+'\nreturn worker;')(env);
+}
+const worker=workerDir&&isolatedWorker();
+const errors=[],offline=new Set(),clips=[],starts=[],ends=[];
+let browser,force=false;
+const shot=async(p,name)=>{
+  if(screenshots)await p.screenshot({path:path.join(screenshots,name+'.png'),fullPage:true});
+};
+async function open(suffix='',width=1366,height=768,reducedMotion='no-preference'){
+  const p=await browser.newPage({viewport:{width,height},reducedMotion});
+  p.setDefaultTimeout(15000);
+  p.on('pageerror',e=>{errors.push(e);console.error(e)});
+  await p.exposeFunction('onClip',duration=>clips.push({p,duration}));
+  await p.exposeFunction('onEnd',time=>ends.push(time));
+  await p.addInitScript(()=>{
+    const start=AudioBufferSourceNode.prototype.start;
+    AudioBufferSourceNode.prototype.start=function(...args){
+      window.onClip(this.buffer.duration);return start.apply(this,args);
+    };
+    addEventListener('DOMContentLoaded',()=>{
+      new MutationObserver(()=>{
+        if(document.querySelector('#teamCards.complete'))window.onEnd(Date.now());
+      }).observe(document.querySelector('#teamCards'),{attributes:true,attributeFilter:['class']});
+    });
+  });
+  await p.route('**/*',async route=>{
+    const req=route.request(),url=req.url();
+    if(url.startsWith(site)){
+      const name=url.slice(site.length).split(/[?#]/)[0];
+      return route.fulfill({path:path.join(root,name.endsWith('/')||!name?name+'index.html':name)});
+    }
+    if(!url.startsWith(api+'/'))return route.abort();
+    if(offline.has(p))return route.abort();
+    const headers={'access-control-allow-origin':new URL(site).origin};
+    if(url.startsWith(api+'/portrait/'))return route.fulfill({headers,path:process.env.LOLROLL_PORTRAIT});
+    if(!worker&&url===api+'/roster')return route.fulfill({headers,json:snapshot});
+    assert(worker);
+    const res=await worker.fetch(new Request(url,{method:req.method(),headers:req.headers(),body:req.postData()}));
+    const body=await res.text();
+    if(url===api+'/rooms'&&res.ok){
+      const state=JSON.parse(body);
+      if(state.round){
+        if(force){
+          const pick=state.round.picks.find(x=>x.champ.id===special.id)||state.round.picks.find(x=>special.roles.includes(x.role));
+          assert(pick);pick.champ=special;
+        }
+        starts.push(state.round);
+        return route.fulfill({headers,json:state});
+      }
+    }
+    return route.fulfill({headers:Object.fromEntries(res.headers),status:res.status,body});
+  });
+  await p.goto(site+suffix);
+  return p;
+}
+async function solo(){
+  const p=await open();
+  await p.waitForFunction(()=>lookup.has('user-b75eaf3c-77a7-4408-8e56-b92422fe14d5'));
+  await p.waitForTimeout(800);
+  await shot(p,'home');
+  await p.click('#roles button:nth-child(2)');
+  await p.click('[data-range=melee]');await p.click('[data-damage=AP]');
+  await p.click('#sound');await p.click('#motion');
+  await p.reload();
+  for(const s of ['#roles button:nth-child(2)','[data-range=melee]','[data-damage=AP]'])
+    assert.equal(await p.getAttribute(s,'aria-pressed'),'true');
+  for(const s of ['#motion','#sound'])assert.equal(await p.getAttribute(s,'aria-pressed'),'false');
+  await p.keyboard.press('Space');await p.waitForSelector('.won');
+  assert(await p.evaluate(()=>{const e=prefs.history[0];return e.r===1&&matches(lookup.get(e.id),prefs)}));
+  await p.click('#library');await p.fill('#search','патокин');
+  await p.getByText('Только найденные').click();await p.click('#close');
+  await p.click('#spin');await p.waitForSelector('.won[data-legend]');
+  assert.equal(clips.length,0);
+  await p.click('#sound');await p.click('#motion');
+  const begin=Date.now();
+  await p.click('#spin');await p.waitForSelector('.trails');await p.waitForTimeout(2180);
+  const scale=await p.evaluate(()=>new DOMMatrix(getComputedStyle(document.querySelector('#deck')).transform).a);
+  assert(scale>.72&&scale<.76);
+  await shot(p,'speed');
+  await p.waitForSelector('.card.focus.sealed');
+  await shot(p,'seal');
+  await p.waitForSelector('.won[data-legend]');await p.waitForTimeout(300);
+  console.log('spin ms with preload + 300ms',Date.now()-begin,'min scale',scale);
+  assert.equal(clips.length,1);assert(Math.abs(clips[0].duration-5.22)<.1);
+  assert.equal(await p.textContent('.card.focus b'),special.name);
+  await shot(p,'legend');
+  await p.setViewportSize({width:375,height:812});
+  await p.waitForTimeout(800);await shot(p,'legend-mobile');
+  await p.click('#sound');assert(await p.evaluate(()=>!playing));
+  await p.click('#motion');await p.click('#sound');
+  await p.click('#spin');await p.waitForTimeout(450);assert.equal(clips.length,2);
+  await p.reload();assert.equal(await p.evaluate(()=>prefs.history.length),4);
+  await p.click('#past');assert.equal(await p.locator('#list .row').count(),4);await p.click('#close');
+  assert.equal(clips.length,2);
+  await p.close();
+  const standard=await open();
+  await standard.waitForFunction(()=>lookup.has('user-b75eaf3c-77a7-4408-8e56-b92422fe14d5'));
+  await standard.click('#spin');await standard.waitForSelector('.trails');await standard.waitForTimeout(2330);
+  await shot(standard,'full-speed');
+  await standard.click('#motion');
+  await standard.waitForSelector('.won');
+  assert.equal(await standard.locator('.trails,.spark,.track').count(),0);
+  await standard.close();
+  const small=await open('',320,640,'reduce');
+  assert.equal(await small.getAttribute('#motion','aria-pressed'),'false');
+  await small.click('#library');await small.fill('#search','Aatrox');
+  await small.getByText('Только найденные').click();await small.click('#close');
+  await small.click('#spin');await small.waitForSelector('#matchup a');
+  assert.match(await small.getAttribute('#matchup a','href'),/aatrox\/counters\/top\?/);
+  assert.equal(await small.locator('.trails,.spark').count(),0);
+  for(const [width,height] of [[320,640],[390,844],[768,1024],[844,390],[1366,768]]){
+    await small.setViewportSize({width,height});
+    assert(await small.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'overflow '+width);
+    await shot(small,'normal-'+width);
+  }
+  await small.close();
+  console.log('PASS solo, filters, settings, history, reduced motion, legendary MP3, responsive views');
+}
+async function offlineBuild(){
+  for(const name of ['index.html','LolRoll.html']){
+    const p=await browser.newPage({reducedMotion:'reduce'});
+    p.on('pageerror',e=>errors.push(e));
+    await p.goto(require('node:url').pathToFileURL(path.resolve(name)).href);
+    await p.click('#spin');await p.waitForSelector('.won');
+    assert.equal(await p.evaluate(()=>pool.length),173);
+    await p.close();
+  }
+  console.log('PASS file: original and bundled');
+}
+async function party(){
+  const host=await open();
+  await host.context().grantPermissions(['clipboard-read','clipboard-write']);
+  await host.click('#rooms');await host.fill('#alias','Лидер');await host.click('#connect');
+  await host.waitForSelector('#team');
+  const code=await host.innerText('#roomCode');
+  await host.click('#invite');
+  assert((await host.evaluate(()=>navigator.clipboard.readText())).includes(site+'?room='+code));
+  const pages=[host];
+  const guest=await open('?room='+code,390,844);
+  await guest.fill('#alias','Лидер');await guest.click('#connect');
+  await guest.waitForSelector('#lobbyError:visible');
+  assert.match(await guest.innerText('#lobbyError'),/занят/);
+  await guest.fill('#alias','Игрок2');await guest.click('#connect');
+  await guest.waitForSelector('#team');pages.push(guest);
+  const check=async n=>{
+    await Promise.all(pages.map(p=>p.waitForFunction(n=>document.querySelectorAll('.member').length===n,n)));
+    assert(await guest.isHidden('#teamSpin'));
+    starts.length=0;ends.length=0;
+    await host.click('#teamSpin');
+    await host.waitForSelector('#teamCards.rolling');
+    if(n===2){
+      await guest.waitForSelector('.trails');
+      await guest.reload();await guest.waitForSelector('#teamCards.rolling');
+    }
+    if(n===5&&force){
+      await host.waitForSelector('.trails');
+      await host.waitForTimeout(2100);await shot(host,'room-speed');
+      await guest.click('#motion');
+    }
+    await Promise.all(pages.map(p=>p.waitForSelector('#teamCards.complete')));
+    const results=await Promise.all(pages.map(p=>p.locator('.pick').allTextContents()));
+    assert(results.every(r=>JSON.stringify(r)===JSON.stringify(results[0])));
+    assert.equal(new Set(starts.map(s=>s.id)).size,1);
+    const picks=starts[0].picks;
+    assert.equal(new Set(picks.map(x=>x.champ.id)).size,n);
+    assert.equal(new Set(picks.map(x=>x.role)).size,n);
+    assert(picks.every(x=>x.champ.roles.includes(x.role)));
+    for(const p of pages){
+      const size=await p.evaluate(()=>[innerWidth,document.documentElement.scrollWidth]);
+      assert.equal(size[0],size[1]);
+      assert.equal(await p.locator('.member .matchLink,.member .noStats').count(),n);
+    }
+    const skew=Math.max(...ends)-Math.min(...ends);
+    console.log('PASS room',n,'finish spread ms',skew,'samples',ends.length);
+    assert.equal(ends.length,n);
+    assert(skew<1000);
+  };
+  await check(2);
+  offline.add(guest);await guest.reload();await guest.waitForSelector('#restoreStatus');
+  await guest.waitForFunction(()=>document.querySelector('#restoreStatus').textContent.includes('Нет связи'));
+  offline.delete(guest);await guest.waitForSelector('#teamCards.settled');
+  assert.equal(await guest.locator('.member').count(),2);
+  offline.add(host);await host.waitForSelector('#connection.lost');
+  assert(await host.isDisabled('#teamSpin'));offline.delete(host);
+  await host.waitForSelector('#connection:not(.lost)');
+  for(let n=3;n<=5;n++){
+    const p=await open('',n===4?768:1152,820);
+    await p.click('#rooms');await p.fill('#alias','Игрок'+n);
+    await p.fill('#code',n===3?site+'?room='+code:code.toLowerCase());await p.click('#connect');
+    await p.waitForSelector('#team');pages.push(p);
+    if(n===5){
+      const extra=await open('?room='+code);await extra.fill('#alias','Шестой');await extra.click('#connect');
+      await extra.waitForSelector('#lobbyError:visible');assert.match(await extra.innerText('#lobbyError'),/пять/);
+      await extra.close();
+      await check(n);
+      force=true;
+    }
+    clips.length=0;
+    await check(n);
+  }
+  await host.waitForTimeout(500);await shot(host,'team');await shot(guest,'team-mobile');
+  assert.equal(clips.filter(x=>x.p===host).length,1);
+  assert.equal(clips.filter(x=>x.p===pages[2]).length,1);
+  assert(clips.every(x=>x.duration>5&&x.duration<5.4));
+  await host.click('#shareResults');
+  const shared=await host.evaluate(()=>navigator.clipboard.readText());
+  assert(shared.includes(special.name)&&shared.includes('Игрок5'));
+  const count=clips.length;
+  await host.reload();await host.waitForSelector('#teamCards.settled');
+  await host.click('#resumeAudio');
+  await host.waitForTimeout(600);assert.equal(clips.length,count);
+  await host.click('#quit');await guest.waitForSelector('#teamSpin');
+  assert.equal(await guest.locator('.member').count(),4);
+  await Promise.all(pages.map(p=>p.close()));
+  console.log('PASS invite link, duplicate/full, reload, reconnect, single legendary audio, host transfer');
+}
+async function editor(){
+  const p=await open('intensa-emozione/#'+checkKey);
+  p.on('dialog',d=>d.accept());
+  await p.click('#config');assert(!p.url().includes('#'));
+  await p.fill('#find','патокин');await p.click('#entries .row');
+  assert(await p.isChecked('#legendary'));
+  assert.equal(await p.inputValue('#clip'),'patokin');
+  const editable=await p.isEnabled('#legendary');
+  if(editable){
+    await p.selectOption('#profile','sun');
+    await p.selectOption('#clip','');
+    await p.click('#save');await p.waitForSelector('#browse');
+    await p.click('#entries .row');
+    assert.equal(await p.inputValue('#profile'),'sun');
+    assert.equal(await p.inputValue('#clip'),'');
+    const data=await (await worker.fetch(new Request(api+'/roster'))).json();
+    const save=async entry=>worker.fetch(new Request(api+'/save',{method:'POST',
+      headers:{'X-Lolroll-Key':checkKey},body:JSON.stringify({id:special.id,entry,version:data.version})}));
+    for(const audio of ['../../bad.mp3','https://invalid.invalid',{},'toString']){
+      assert.equal((await save({...special,legendary:true,audio,profile:'ember'})).status,400);
+    }
+    assert.equal((await save(special)).status,200);
+    const saved=await (await worker.fetch(new Request(api+'/roster'))).json();
+    assert.equal(saved.changes[0].profile,'sun');
+    assert.equal((await save(special)).status,409);
+  }
+  await p.close();
+  assert.equal((await worker.fetch(new Request(api+'/check',{method:'POST'}))).status,403);
+  console.log('PASS protected editor',editable?'effects v1, legacy save, invalid audio, conflict':'v2 read-only effects');
+}
+async function main(){
+  browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH});
+  try{
+    if(!process.env.EDITOR_ONLY){await solo();await offlineBuild()}
+    if(worker){if(!process.env.EDITOR_ONLY)await party();await editor()}
+    else console.log('SKIP rooms/editor: set LOLROLL_WORKER');
+    assert.deepEqual(errors,[]);
+  }finally{await browser.close()}
+}
+main().catch(e=>{console.error(e);process.exitCode=1});

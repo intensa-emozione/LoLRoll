@@ -9,12 +9,14 @@
 <meta property="og:image" content="https://intensa-emozione.github.io/LoLRoll/assets/valley.png">
 <meta name="theme-color" content="#091428">
 <link rel="icon" href="../assets/mark.svg">
-<link rel="stylesheet" href="../style.css?v=142">
-<script defer src="../roster.js?v=142"></script>
-<script defer src="../sync.js?v=142"></script>
-<script defer src="../app.js?v=142"></script>
-<script defer src="../panels.js?v=142"></script>
-<script defer src="../rooms.js?v=142"></script>
+<link rel="stylesheet" href="../style.css?v=150">
+<script defer src="../roster.js?v=150"></script>
+<script defer src="../sync.js?v=150"></script>
+<script defer src="../effects.js?v=150"></script>
+<script defer src="../matchups.js?v=150"></script>
+<script defer src="../app.js?v=150"></script>
+<script defer src="../panels.js?v=150"></script>
+<script defer src="../rooms.js?v=150"></script>
 </head>
 <body>
 <div id="sky" aria-hidden="true"></div>
@@ -30,7 +32,7 @@
 </header>
 <main>
   <section class="intro">
-    <div class="kicker">League of Legends</div>
+    <div class="kicker" id="resultTag">League of Legends</div>
     <h1>Рулетка чемпионов</h1>
   </section>
   <div id="stage" aria-hidden="true"><div class="aura"></div><div id="deck"></div><div class="pointer"></div></div>
@@ -41,12 +43,15 @@
       <div role="group" aria-label="Основной урон"><span>Урон</span><button data-damage="AD">AD</button><button data-damage="AP">AP</button></div>
     </div>
     <button id="spin" data-icon="dice"><span>Крутить</span></button>
+    <div id="matchup" hidden></div>
     <div class="shortcut"><kbd>Пробел</kbd> для запуска</div>
   </div>
   <div class="sr" id="announcement" role="status"></div>
 </main>
 <section id="team" hidden>
   <div class="roomTools">
+    <span id="connection" role="status">В сети</span>
+    <button id="resumeAudio" hidden>Вернуть звук</button>
     <button id="copyCode" title="Скопировать код"><span>Комната</span> <b id="roomCode"></b></button>
     <button id="invite" data-icon="link">Пригласить</button>
     <button id="quit">Выйти</button>
@@ -59,13 +64,14 @@
   </div>
   <div id="roomHint" role="status"></div>
 </section>
-<footer><span>LolRoll &nbsp; v1.4.2</span><span id="amount" aria-live="polite"></span></footer>
+<footer><span>LolRoll &nbsp; v1.5.0</span><span id="amount" aria-live="polite"></span></footer>
 <dialog id="lobby" aria-labelledby="lobbyTitle">
   <div class="bar"><h2 id="lobbyTitle">Комната друзей</h2><button id="closeLobby" aria-label="Закрыть" data-icon="close"></button></div>
-  <p>Соберите от 2 до 5 игроков. Рулетка выберет всем разные роли и чемпионов из общего списка.</p>
+  <p>Соберите от 2 до 5 игроков. Рулетка выберет всем разные роли и чемпионов из общего списка. Для новой комнаты оставьте код пустым.</p>
   <form id="roomForm">
     <label>Ваш ник<input id="alias" maxlength="18" required placeholder="Имя в команде" autocomplete="nickname"></label>
-    <label id="codeLabel">Код комнаты<input id="code" maxlength="8" placeholder="Оставьте пустым для новой комнаты" autocomplete="off"></label>
+    <label id="codeLabel">Код комнаты · для входа<input id="code" maxlength="128" autocapitalize="characters" spellcheck="false" placeholder="Код из 8 знаков или ссылка" autocomplete="off"></label>
+    <div id="restoreStatus" role="status" hidden></div>
     <div id="lobbyError" role="alert"></div>
     <button id="connect" class="action" type="submit">Создать комнату</button>
   </form>

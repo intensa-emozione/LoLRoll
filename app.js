@@ -44,7 +44,7 @@ function showMotion(){
   $('motion').innerHTML=icon(enabled?'motion':'still');
   $('motion').title=enabled?'Выключить анимации':'Включить анимации';
   $('motion').setAttribute('aria-pressed',String(enabled));
-  if(!enabled)$('stage').querySelectorAll('i').forEach(el=>el.remove());
+  if(!enabled)document.querySelectorAll('.spark').forEach(el=>el.remove());
 }
 $('motion').onclick=()=>{
   motionOverride=!motionEnabled();
@@ -58,6 +58,8 @@ try{
   const saved=JSON.parse(localStorage.getItem('rift-roll-1'))||{};
   if(Number.isInteger(saved.role)&&labels[saved.role])prefs.role=saved.role;
   prefs.sound=saved.sound!==false;
+  if(['melee','ranged'].includes(saved.range))prefs.range=saved.range;
+  if(['AD','AP'].includes(saved.damage))prefs.damage=saved.damage;
   if(Array.isArray(saved.excluded))prefs.excluded=saved.excluded.filter(id=>lookup.has(id));
   if(Array.isArray(saved.history))prefs.history=saved.history.filter(entry=>
     lookup.has(entry?.id)&&Number.isInteger(entry.r)&&entry.r>0&&labels[entry.r]&&
@@ -92,8 +94,9 @@ function tone(hz,duration=.08,volume=.05,delay=0){
 }
 $('sound').onclick=()=>{
   prefs.sound=!prefs.sound;soundState();persist();
-  if(!prefs.sound&&context){context.close().catch(()=>{});context=null}
+  if(!prefs.sound&&context){stopClip();context.close().catch(()=>{});context=null}
   initAudio();tone(660,.25);
+  document.dispatchEvent(new Event('lolroll:audio'));
 };
 soundState();
 for(let i=0;i<80;i++){
@@ -111,7 +114,7 @@ for(const b of filterButtons){
     if(spinning)return;
     const [key,value]=Object.entries(b.dataset)[0];
     prefs[key]=prefs[key]===value?'':value;
-    refreshPool();preview();selectSound();
+    refreshPool();preview();persist();selectSound();
   };
 }
 function selectSound(){
@@ -155,6 +158,8 @@ function art(c,src){
 }
 function face(item){
   if(!item)return $('mystery').innerHTML;
+  if(item.filler)return '<div class="sigil"><span>✦</span></div>';
+  if(item.seal)return '<div class="seal"><span>✦</span></div>';
   const {c,r}=item;
   return art(c)+`<div class="caption"><b ${c.name.length>9?'style="font-size:.108em"':''}>${c.name}</b><small>${icon(r)}${labels[r]}</small></div>`;
 }
@@ -170,7 +175,7 @@ function paint(pos){
     if(slot.item!==item||!slot.firstChild){
       slot.innerHTML=face(item);slot.item=item;
     }
-    const cls='card'+(!item?' back':'')+(i===base?' focus':'');
+    const cls='card'+(item?.seal?' sealed':'')+(!item?' back':'')+(i===base?' focus':'');
     if(slot.className!==cls)slot.className=cls;
     const depth=Math.sqrt(.14+d*d)-Math.sqrt(.14);
     const scale=1-.14*depth;
@@ -183,6 +188,7 @@ function paint(pos){
 }
 function sample(avoid){
   const options=eligible[prefs.role];
+  if(options.length===1)return {filler:true};
   const recent=sequence.slice(-4).map(item=>item?.c).filter(Boolean);
   if(avoid)recent.push(avoid);
   const unique=options.filter(c=>!recent.includes(c));
@@ -223,18 +229,10 @@ document.addEventListener('click',e=>{
 },true);
 function clearReveal(){
   $('stage').classList.remove('won');
+  delete $('stage').dataset.legend;
+  $('matchup').hidden=true;
+  $('resultTag').textContent='League of Legends';
   $('stage').querySelectorAll('i').forEach(el=>el.remove());
-}
-// Integral of a cosine velocity ramp, cruise, and a long cosine brake.
-function progress(t){
-  if(t<=0)return 0;
-  if(t>=1)return 1;
-  const ramp=.17, brake=.66;
-  const area=(time,len)=>(time-len*Math.sin(Math.PI*time/len)/Math.PI)/2;
-  const distance=1-(ramp+brake)/2;
-  if(t<ramp)return area(t,ramp)/distance;
-  if(t>1-brake)return 1-area(1-t,brake)/distance;
-  return (t-ramp/2)/distance;
 }
 async function spin(){
   if(spinning||!$('team').hidden||document.querySelector('dialog[open]'))return;
@@ -246,10 +244,14 @@ async function spin(){
   logoTaps=titleTaps=0;
   const r=secret?.[1]||prefs.role||pick([1,2,3,4,5].filter(n=>eligible[n].length));
   const c=secret?lookup.get(secret[0]):pick(eligible[r]);
-  const end=21;
+  const end=43, effect=effectFor(c);
+  stopClip();
+  const ready=prepareClip(effect);
+  const onAudio=()=>prepareClip(effect);
+  document.addEventListener('lolroll:audio',onAudio);
   sequence=sequence.slice(position-3,position+4);
   while(sequence.length<=end+3){
-    sequence.push(sequence.length===end?{c,r}:sample(sequence.length<end?c:null));
+    sequence.push(sequence.length===end?{c,r,seal:!!effect}:sample(sequence.length<end?c:null));
   }
   clearReveal();
   $('spin').disabled=true;
@@ -257,37 +259,38 @@ async function spin(){
   $('filters').inert=$('roles').inert=true;
   $('library').disabled=$('past').disabled=true;
   const quick=!motionEnabled();
-  const duration=quick?180:5000, steps=300;
+  const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+  if(quick&&ready)await Promise.race([ready,delay(1200)]);
   $('stage').classList.add('rolling');
   if(!quick){
     tone(196,.36,.025);
-    const sources=new Set([c,...sequence.slice(7).map(item=>item.c)].map(basePortrait).filter(Boolean));
+    const sources=new Set([c,...sequence.slice(7).map(item=>item.c).filter(Boolean)].map(basePortrait).filter(Boolean));
     const images=Array.from(sources,url=>{
       const img=new Image();img.src=url;return img;
     });
-    await Promise.all([new Promise(resolve=>setTimeout(resolve,240)),Promise.race([
-      Promise.allSettled(images.map(img=>img.decode())),
-      new Promise(resolve=>setTimeout(resolve,1400))
-    ])]);
+    await Promise.race([Promise.allSettled(images.map(img=>img.decode())),delay(550)]);
     await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
     sweep(110,440,.65,.045);
   }
   $('spin').querySelector('span').textContent='Выбор…';
-  let start,frame=-1;
-  let tick=3;
+  const lens=quick?null:camera($('stage'));
+  let start,tick=3;
   function animate(now){
     start??=now;
-    const next=motionEnabled()?Math.min(steps,Math.floor((now-start)*steps/duration+.01)):steps;
-    if(!quick&&next===frame){requestAnimationFrame(animate);return}
-    frame=next;
-    const t=quick?Math.min(1,(now-start)/duration):frame/steps;
-    const pos=3+(end-3)*progress(t);
-    if(!quick||t===1)paint(pos);
-    if(Math.round(pos)!==tick&&!quick&&motionEnabled()){
-      tick=Math.round(pos);tone(720+tick*8,.08,.034);
+    const t=quick||!motionEnabled()?1:Math.min(1,(now-start)/spinMs);
+    const frame=travel(t),pos=3+(end-3)*frame.position;
+    if(t===1)sequence[end]={c,r};
+    paint(pos);
+    lens?.frame(frame);
+    if(Math.round(pos)!==tick&&t<1){
+      tick=Math.round(pos);tone(720+tick*6,.075,.026);
       if(tick===end-1)sweep(370,740,.54,.035);
+      if(tick===end&&effect)sweep(88,260,.81,.065);
     }
     if(t<1){requestAnimationFrame(animate);return}
+    lens?.close();
+    document.removeEventListener('lolroll:audio',onAudio);
+    if(effect)$('stage').dataset.legend=effect.profile;
     spinning=false;
     $('rooms').disabled=false;
     if($('config'))$('config').disabled=false;
@@ -298,20 +301,17 @@ async function spin(){
     $('spin').disabled=$('library').disabled=$('past').disabled=false;
     $('filters').inert=$('roles').inert=false;
     $('spin').querySelector('span').textContent='Ещё раз';
-    $('announcement').textContent=c.name+', '+labels[r];
-    const root=[0,293.66,329.63,392,440,349.23][r];
-    [1,1.25,1.5,2,3].forEach((v,i)=>tone(root*v,1.1,.053-i*.007,i*.082));
-    sweep(root/2,root/4,.75,.07);
-    if(motionEnabled()){
-      for(let j=0;j<40;j++){
-        const s=document.createElement('i'),ang=Math.random()*Math.PI*2;
-        const color=pick(['#69ffe7','#fff2ad','#c29aff','#ffd365']);
-        s.style.cssText='width:3px;height:5px;left:50%;top:50%;z-index:110;background:'+color+';box-shadow:0 0 9px '+color;
-        $('stage').append(s);
-        const dx=Math.cos(ang),dy=Math.sin(ang);
-        s.animate([{transform:`translate(${dx*70}px,${dy*90}px)`},{opacity:0,transform:`translate(${dx*290}px,${dy*230}px)`}],{duration:650+Math.random()*600,easing:'ease-out'}).onfinish=()=>s.remove();
-      }
+    const tag=effect?'Легендарный чемпион':'Ваш чемпион';
+    $('announcement').textContent=tag+' · '+c.name+', '+labels[r];
+    $('resultTag').textContent=tag;
+    $('matchup').replaceChildren(matchups.link(c,r));
+    $('matchup').hidden=false;
+    if(!playClip(effect)){
+      const root=[0,293.66,329.63,392,440,349.23][r];
+      [1,1.25,1.5,2,3].forEach((v,i)=>tone(root*v,1.1,.053-i*.007,i*.082));
+      sweep(root/2,root/4,.75,.07);
     }
+    burst($('stage'),effect);
   }
   requestAnimationFrame(animate);
 }

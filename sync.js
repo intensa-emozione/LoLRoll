@@ -19,7 +19,8 @@ const sharedRoster=(()=>{
         (c.image&&!/^portrait\/[a-f0-9-]{36}\.webp$/.test(c.image)))continue;
       const {id,name,damage,range,roles,image}=c;
       if(!defaults.has(id)&&!id.startsWith('user-'))continue;
-      next.set(id,{art:3,...defaults.get(id),id,name,damage,range,roles,image});
+      const effect=typeof c.legendary==='boolean'?(effectFor(c)||{legendary:false}):{};
+      next.set(id,{art:3,...defaults.get(id),id,name,damage,range,roles,image,...effect});
       overrides.add(id);
     }
     version=snapshot.version;
@@ -65,9 +66,9 @@ const sharedRoster=(()=>{
         if(!/^[a-f0-9]{64}$/.test(key))throw Error('Некорректная ссылка редактора.');
         const data=await request('/check',{});
         if(!spinning&&!document.querySelector('dialog[open]'))apply(data);
-        const {setup}=await import('./editor.js?v=13');
+        const {setup}=await import('./editor.js?v=150');
         setup({
-          overrides,
+          overrides,canEditEffects:data.effectsVersion===1,
           async reload(){ticket++;const d=await request('/check',{});apply(d)},
           async publish(change){ticket++;apply(await request('/save',{...change,version}))},
           notify

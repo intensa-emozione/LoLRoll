@@ -1,4 +1,4 @@
-export function setup({overrides,reload,publish,notify}){
+export function setup({overrides,canEditEffects,reload,publish,notify}){
 document.body.insertAdjacentHTML('beforeend',`<dialog id="editor" aria-labelledby="editTitle">
   <div class="bar"><h2 id="editTitle">Редактор</h2><button id="exitEdit" data-icon="close" aria-label="Закрыть"></button></div>
   <section id="browse">
@@ -27,12 +27,27 @@ document.body.insertAdjacentHTML('beforeend',`<dialog id="editor" aria-labelledb
       <label><input type="radio" name="damage" value="AD" required>AD</label>
       <label><input type="radio" name="damage" value="AP">AP</label>
     </fieldset>
+    <fieldset id="effects"><legend>Раскрытие карточки</legend>
+      <label><input id="legendary" type="checkbox">Легендарная</label>
+      <label>Эффект<select id="profile"><option value="ember">Пламя</option><option value="sun">Солнце</option></select></label>
+      <label>Звук<select id="clip"><option value="">Обычный</option></select></label>
+      <p id="effectsNote"></p>
+    </fieldset>
     <div id="notice" role="alert"></div>
     <div class="bar"><button type="button" id="cancel">Назад</button><button type="button" id="restore"></button><button id="save">Опубликовать</button></div>
   </form>
 </dialog>`);
 $('library').insertAdjacentHTML('afterend',`<button id="config" aria-label="Редактор чемпионов" title="Редактор чемпионов" data-icon="edit"><span>Редактор</span></button>`);
 for(const b of document.querySelectorAll('#config,#editor [data-icon]'))b.insertAdjacentHTML('afterbegin',icon(b.dataset.icon));
+for(const [id,sound] of sounds)$('clip').add(new Option(sound.title,id));
+$('effectsNote').textContent=canEditEffects
+  ?'Эффект не меняет вероятность выпадения. Новые звуки добавляются в сборку сайта.'
+  :'Просмотр. Для изменения редкости требуется обновление сервера.';
+function effectControls(){
+  $('legendary').disabled=busy||!canEditEffects;
+  $('profile').disabled=$('clip').disabled=$('legendary').disabled||!$('legendary').checked;
+}
+$('legendary').onchange=effectControls;
 const maxFile=10*1024*1024;
 async function thumbnail(blob){
   if(!blob.size||blob.size>maxFile)throw Error();
@@ -101,6 +116,11 @@ function openForm(c){
   editing=c;
   $('browse').hidden=true;$('form').hidden=false;
   $('editTitle').textContent=lookup.has(c.id)?'Изменить чемпиона':'Новый чемпион';
+  const effect=effectFor(c);
+  $('legendary').checked=!!effect;
+  $('profile').value=effect?.profile||'ember';
+  $('clip').value=effect?.audio||'';
+  effectControls();
   $('nickname').value=c.name;
   $('notice').textContent='';
   $('restore').hidden=!overrides.has(c.id);
@@ -117,6 +137,7 @@ $('replace').onclick=()=>$('customPic').click();
 function lockForm(value){
   busy=value;
   for(const b of $('editor').querySelectorAll('button,input'))b.disabled=value;
+  effectControls();
 }
 $('customPic').onchange=async e=>{
   const file=e.target.files[0];e.target.value='';
@@ -146,7 +167,15 @@ async function commit(c,photo){
       const reader=new FileReader();
       reader.onload=()=>resolve(reader.result.split(',')[1]);reader.onerror=reject;reader.readAsDataURL(photo);
     }):photo;
-    await publish({id:editing.id,entry:c?{id:c.id,name:c.name,range:c.range,damage:c.damage,roles:c.roles}:null,photo:encoded});
+    const entry=c?{id:c.id,name:c.name,range:c.range,damage:c.damage,roles:c.roles}:null;
+    if(entry&&canEditEffects){
+      entry.legendary=$('legendary').checked;
+      if(entry.legendary){
+        entry.profile=$('profile').value;
+        entry.audio=$('clip').value;
+      }
+    }
+    await publish({id:editing.id,entry,photo:encoded});
     browse();selectSound();
     $('publicStatus').textContent='Опубликовано. Открытые страницы проверяют обновления каждые 30 секунд.';
   }catch(e){$('notice').textContent=e.message||'Ошибка публикации. Попробуйте ещё раз.'}
