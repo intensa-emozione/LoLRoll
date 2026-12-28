@@ -66,6 +66,87 @@ async function botWebhook(i,follow,data){
 }
 
 
+// Voice membership only. Never connect to a voice server or subscribe to messages.
+const voiceEnabled=()=>!!(env.DISCORD_BOT_TOKEN&&env.DISCORD_UNWRAP_KEY);
+async function voiceKey(){
+  const raw=s=>Uint8Array.from(atob(s),x=>x.charCodeAt(0));
+  const key=await crypto.subtle.importKey('pkcs8',raw(env.DISCORD_UNWRAP_KEY),
+    {name:'RSA-OAEP',hash:'SHA-256'},false,['decrypt']);
+  return new TextDecoder().decode(await crypto.subtle.decrypt({name:'RSA-OAEP'},key,raw(env.DISCORD_BOT_TOKEN)));
+}
+async function voiceBudget(){
+  const key='gateway/identify-window',now=Date.now();
+  const entry=await env.BUCKET.get(key);
+  const recent=entry?(await entry.json()).filter(t=>t>now-86400000):[];
+  if(recent.length>=60)return false;
+  const delay=(recent.at(-1)||0)+6500-now;
+  if(delay>6500)return false;
+  if(delay>0)await new Promise(resolve=>setTimeout(resolve,delay));
+  return !!await env.BUCKET.put(key,JSON.stringify([...recent,Date.now()]),{onlyIf:entry?
+    {etagMatches:entry.etag}:{etagDoesNotMatch:'*'}});
+}
+function voiceTeam(guild,host){
+  const states=guild.voice_states;
+  if(guild.unavailable||!Array.isArray(states))return null;
+  const me=states.find(s=>s.user_id===host.id);
+  if(!me)return [botPlayer(host)];
+  if(!snowflake(me.channel_id))return null;
+  const players=[botPlayer(host)];
+  for(const s of states){
+    if(s.channel_id!==me.channel_id||players.some(p=>p.id===s.user_id))continue;
+    const u=s.member?.user||guild.members?.find(m=>m.user?.id===s.user_id)?.user;
+    if(!u||!snowflake(u.id)||u.id!==s.user_id)return null;
+    if(!u.bot)players.push(botPlayer(u));
+    if(players.length>5)return null;
+  }
+  return players;
+}
+async function voiceRoster(i){
+  let socket,timer;
+  try{
+    if(!await voiceBudget())return null;
+    const token=await voiceKey();
+    const meta=await fetch('https://discord.com/api/v10/gateway/bot',{
+      headers:{Authorization:'Bot '+token},redirect:'error',signal:AbortSignal.timeout(2500)
+    });
+    if(!meta.ok)return null;
+    const {session_start_limit:limit,shards}=await meta.json();
+    if(!(limit?.remaining>100)||shards!==1)return null;
+    const response=await fetch('https://gateway.discord.gg/?v=10&encoding=json',{
+      headers:{Upgrade:'websocket'},redirect:'error',signal:AbortSignal.timeout(3000)
+    });
+    socket=response.webSocket;
+    if(!socket)return null;
+    return await new Promise(resolve=>{
+      let started=false,ready=false,done=false;
+      const finish=value=>{done=true;resolve(value)};
+      timer=setTimeout(()=>finish(null),5500);
+      socket.addEventListener('close',()=>finish(null));
+      socket.addEventListener('error',()=>finish(null));
+      socket.addEventListener('message',e=>{
+        if(done)return;
+        try{
+          const {op,t,d}=JSON.parse(e.data);
+          if(op===10&&!started){
+            if(!(d?.heartbeat_interval>6000))return finish(null);
+            started=true;
+            socket.send(JSON.stringify({op:2,d:{token,intents:129,
+              properties:{os:'linux',browser:'OlegovRoll',device:'OlegovRoll'}}}));
+          }else if(op===7||op===9)return finish(null);
+          else if(op===1)socket.send(JSON.stringify({op:1,d:null}));
+          else if(op===0&&t==='READY'){
+            if(d.user?.id!==botApp||!d.guilds?.some(g=>g.id===i.guild_id))return finish(null);
+            ready=true;
+          }else if(ready&&op===0&&t==='GUILD_CREATE'&&d.id===i.guild_id)
+            finish(voiceTeam(d,i.member.user));
+        }catch{finish(null)}
+      });
+      socket.accept();
+    });
+  }catch{return null}
+  finally{clearTimeout(timer);try{socket?.close(1000)}catch{}}
+}
+
 const botTitle="OlegovRoll'sBizzare";
 const botOrigin='https://lolroll-roster-intensa.flutedaria128.chatgpt.site/';
 const lanesBot=['','top','jungle','mid','adc','support'];
@@ -88,7 +169,10 @@ function botPanel(r,spinning=false){
   const prefix='lr:'+r.nonce+':'+r.rev+':';
   const link=(name,label,url)=>botRow({type:2,style:5,emoji:{name},label,url});
   const n=r.players.length;
-  const title='## '+botTitle+'\n-# '+(n===1?'Соло':'Команда · '+n+' / 5')+'   •   Ведущий <@'+r.players[0].id+'>';
+  const title='## '+botTitle+'\n-# '+(r.voice==='lost'?'Выбор состава':n===1?'Соло':'Команда · '+n+' / 5')+'   •   Ведущий <@'+r.players[0].id+'>'+
+    (r.voice==='lost'?'\nГолосовой состав недоступен. Выберите друзей или крутите соло.':
+     r.voice==='auto'?'\n-# Состав по голосовому каналу · выбор друзей переключает на ручной режим.':
+     r.voice==='manual'?'\n-# Ручной выбор · очистите список для соло.':'');
   const cards=[];
   const controls=[];
   const result=r.picks.length&&!spinning;
@@ -168,6 +252,11 @@ async function botDispatch(i,animate){
         'Панель выше в этом канале. Если её удалили, ведущий может вызвать /lolroll mode:reset.'));
     }
     r={edition:169,nonce:i.id,rev:0,players:[botPlayer(user)],picks:[]};
+    if(voiceEnabled()){
+      const people=await voiceRoster(i);
+      if(people)r.players=people;
+      r.voice=people?'auto':'lost';
+    }
   }else{
     if(!active)return botNotice('Откройте свежую панель через /lolroll.');
     const msg=i.message,binding=msg?.interaction_metadata?.id||msg?.interaction?.id;
@@ -189,10 +278,17 @@ async function botDispatch(i,animate){
       if(ids.some(id=>!snowflake(id)||resolved?.users?.[id]?.id!==id||resolved.users[id].bot||!resolved.members?.[id]))
         return botNotice('Выберите участников этого сервера без ботов.');
       if(r.picks.length)r.previous=r.picks.map(p=>({id:p.id,champ:{id:p.champ.id}}));
+      r.voice='manual';
       r.players=[botPlayer(user),...ids.map(id=>botPlayer(resolved.users[id]))];
       r.picks=[];delete r.share;
     }else if(op==='roll'){
       const previous=r.picks.length?r.picks:r.previous||[];
+      if(voiceEnabled()&&(!r.voice||r.voice==='auto')){
+        const people=await voiceRoster(i);
+        if(!people)return botNotice('Не удалось обновить состав. Подождите несколько секунд или выберите игроков вручную. Для соло выберите только себя.');
+        r.players=people;
+        r.voice='auto';
+      }else if(r.voice==='lost')r.voice='manual';
       const picks=botDeal(r.players,await rosterMap(),previous);
       if(!picks)return botNotice('Недостаточно разных чемпионов и ролей.');
       delete r.previous;
@@ -204,7 +300,7 @@ async function botDispatch(i,animate){
     }else return botNotice(outdated);
     r.rev++;
   }
-  r.updated=now;r.last=i.id;
+  r.updated=Date.now();r.last=i.id;
   const saved=await env.BUCKET.put(key,JSON.stringify(r),{onlyIf:obj?{etagMatches:obj.etag}:{etagDoesNotMatch:'*'}});
   if(!saved){
     if(r.share&&oldShare!==r.share)await env.BUCKET.delete('discord-result/'+r.share);
