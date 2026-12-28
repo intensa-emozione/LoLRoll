@@ -378,6 +378,7 @@ async function restore(s){
   }finally{s.pending=false}
 }
 function boot(){
+  if(new URLSearchParams(location.search).has('result'))return;
   if(location.protocol==='file:'){
     $('rooms').onclick=()=>window.open(site,'_blank','noopener');
     return;

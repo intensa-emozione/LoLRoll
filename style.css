@@ -822,3 +822,35 @@ body:has(#directory[open]){overflow:hidden}
   #bookRoles button{gap:5px;padding:4px 7px}
   #bookRoles svg{width:16px}
 }
+
+/* Read-only shared Discord round. */
+.snapHome{padding:9px 16px;border:1px solid #b79558;background:linear-gradient(#094055cc,#062531bb);font:700 clamp(14px,1.3vw,18px) var(--display);text-decoration:none;color:#f6dfa5}
+.snapHome:is(:hover,:focus-visible){color:#fff;border-color:#76dfd6}
+#snapshot{flex:1;align-self:center;width:min(1160px,94%);padding:clamp(16px,3svh,32px) 0}
+#snapshot h1{font-size:clamp(24px,4vw,48px)}
+#snapshot .snapCards{display:flex;justify-content:center;flex-wrap:wrap;gap:clamp(8px,1.5vw,19px);margin:clamp(15px,3svh,28px) auto}
+.snapCards button{position:relative;isolation:isolate;width:min(17vw,208px);aspect-ratio:2/3;flex-direction:column;justify-content:flex-end;gap:5px;padding:12px 5px;overflow:hidden;background:radial-gradient(#194456,#040e1c);border:1px solid #b79353;color:#ffe9ad}
+.snapCards button.rare{border-color:#ffdc82;box-shadow:0 0 25px #ff960a77}
+.snapCards button[aria-pressed=true]{outline:2px solid #50eddb;outline-offset:3px;box-shadow:0 0 20px #10eed655}
+.snapCards button.rare[aria-pressed=true]{outline-color:#ffdc82;box-shadow:0 0 30px #ff960aa1}
+.snapCards button:focus-visible{outline:3px solid white;outline-offset:2px}
+.snapCards button:only-child{width:min(230px,24svh,55vw)}
+.snapCards .art{z-index:-2}
+.snapCards button:before{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(transparent 35%,#010916bb 74%,#010916);box-shadow:inset 0 0 20px #001017cc}
+.snapCards button.rare:before{box-shadow:inset 0 0 24px #f5982ba1}
+.snapCards strong{font:700 clamp(15px,1.7vw,22px)/1.08 var(--display);overflow-wrap:anywhere;width:100%;text-shadow:0 1px 5px #000}
+.snapCards span{font-size:14px;color:#91eee3;display:flex;align-items:center;gap:5px}
+.snapCards span svg{color:inherit;width:16px;height:16px}
+#snapGuide,.snapState{max-width:925px;margin-inline:auto;text-align:center;color:#e2d6ae}
+.snapState{padding-top:6vh}
+.snapState button{display:block;color:#9be7e2;border-bottom:1px solid;margin:14px auto}
+#snapGuide .buildHead{align-items:center;filter:none}
+#snapGuide .buildHead:after{visibility:hidden}
+@media(max-width:680px){
+  .snapCards button{width:29%;padding:6px 2px;gap:3px}
+  .snapCards button:first-child:nth-last-child(2),.snapCards button:nth-child(2):last-child{width:42%}
+  .snapCards strong{font-size:clamp(13px,3.8vw,18px)}
+  .snapCards span{font-size:clamp(10px,2.7vw,13px);gap:2px}
+  .snapCards span svg{width:11px;height:11px}
+  .snapHome{padding:8px}
+}
