@@ -657,3 +657,18 @@ html.still .trails,html.still .action:before,html.still #spin:before{display:non
   #matchup .scouting{gap:6px}
   #matchup .scouting a{font-size:13px}
 }
+
+dialog.opStats[open]{display:block;width:min(456px,94vw);padding:clamp(12px,4vw,22px);overflow:auto;font-size:15px;box-shadow:0 16px 70px #000b}
+.opHeading,.opRow{display:flex;align-items:center;gap:10px}
+.opHeading h2{flex:1;font-size:22px;margin:0}
+.opHeading button{font:26px sans-serif;width:36px}
+.opStats p,.opStats small{color:#bdced7;font:13px/1.45 system-ui,sans-serif}
+.opStats h3{margin:14px 0 0;color:#ebcb86;font-size:18px}
+.opStats section>small{display:block;margin:3px 0 8px}
+.opRow{padding:5px 0;border-top:1px solid #d5bd811c}
+.opRow img{width:34px;height:34px;border-radius:50%;object-fit:cover;object-position:center 22%;border:1px solid #aa9057}
+.opRow span{flex:1;overflow-wrap:anywhere}
+.opRow b{color:#89eee1;font-variant-numeric:tabular-nums}
+.opRow small{min-width:72px;text-align:right}
+.opStats .scouting{padding-top:14px;margin-top:12px;border-top:1px solid var(--line);flex-wrap:wrap}
+@media(max-width:390px){.opRow{gap:6px;font-size:14px}.opRow small{font-size:12px;min-width:62px}}

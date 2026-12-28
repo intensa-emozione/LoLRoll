@@ -69,6 +69,37 @@ async function open(suffix='',width=1366,height=768,reducedMotion='no-preference
   await p.goto(site+suffix);
   return p;
 }
+async function checkStats(page,selector){
+  let requests=0;
+  await page.route(api+'/matchups?*',async route=>{
+    const params=new URL(route.request().url()).searchParams;
+    const id=params.get('id'),role=Number(params.get('role'));
+    const ids=['Mel','Ahri','Vi','Garen','Leona','Ashe','Azir'].filter(x=>x!==id);
+    const rows=ids.map(id=>({id,games:1500,percent:52}));
+    requests++;
+    if(requests===2)return route.fulfill({status:503,headers:{'access-control-allow-origin':'*'},json:{}});
+    await route.fulfill({headers:{'access-control-allow-origin':'*'},json:{
+      id,role,allyRole:role===2?3:2,tier:'emerald_plus',patch:'16.24',date:'2026-12-10',
+      counters:rows.slice(0,3),allies:rows.slice(3,6)
+    }});
+  });
+  const button=page.locator(selector+' .matchLink').first();
+  await button.click();
+  const panel=page.locator('.opStats[open]');
+  await panel.locator('.opRow').first().waitFor();
+  assert.equal(await panel.locator('.opRow').count(),6);
+  assert(await panel.evaluate(el=>el.scrollWidth<=el.clientWidth));
+  assert.equal(await panel.locator('a').count(),2);
+  await page.keyboard.press('Escape');
+  await page.waitForSelector('.opStats',{state:'detached'});
+  await page.locator(selector+' .allyLink').first().click();
+  await panel.getByText(/временно недоступна/).waitFor();
+  assert.equal(await panel.locator('a').count(),2);
+  await panel.locator('button').click();
+  assert.equal(requests,2);
+  console.log('PASS inline stats and fallback',selector);
+}
+
 async function solo(){
   const p=await open();
   await p.waitForFunction(()=>lookup.has('user-b75eaf3c-77a7-4408-8e56-b92422fe14d5'));
@@ -124,6 +155,7 @@ async function solo(){
   await small.click('#spin');await small.waitForSelector('#matchup a');
   assert.match(await small.getAttribute('#matchup a','href'),/aatrox\/counters\/top\?/);
   assert.equal(await small.locator('.trails,.spark').count(),0);
+  await checkStats(small,'#matchup');
   for(const [width,height] of [[320,640],[390,844],[768,1024],[844,390],[1366,768]]){
     await small.setViewportSize({width,height});
     assert(await small.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'overflow '+width);
@@ -174,6 +206,7 @@ async function party(){
       await guest.click('#motion');
     }
     await Promise.all(pages.map(p=>p.waitForSelector('#teamCards.complete')));
+    if(n===2)await checkStats(guest,'#teamCards');
     const results=await Promise.all(pages.map(p=>p.locator('.pick').allTextContents()));
     assert(results.every(r=>JSON.stringify(r)===JSON.stringify(results[0])));
     assert.equal(new Set(starts.map(s=>s.id)).size,1);

@@ -1,0 +1,177 @@
+diff --git a/worker.mjs b/worker.mjs
+index ee16497..2b0f045 100644
+--- a/worker.mjs
++++ b/worker.mjs
+@@ -44,6 +44,7 @@ function parseClip(upload){
+ async function handle(request){
+   const path=new URL(request.url).pathname;
+   if(request.method==='OPTIONS')return new Response(null,{status:204,headers});
++  if(path==='/matchups' && request.method==='GET')return opRequest(request);
+   if(path==='/rooms')return roomRequest(request);
+   if(request.method==='GET'){
+     if(path==='/')return reply({app:'LolRoll',version:'1.4'});
+@@ -121,3 +122,164 @@ async function handle(request){
+ export default {async fetch(request){
+   try{return await handle(request)}catch{return reply({error:'unavailable'},503)}
+ }};
++
++const positions = ['', 'top', 'jungle', 'mid', 'adc', 'support'];
++const partner = ['', 'jungle', 'mid', 'jungle', 'support', 'adc'];
++const opCache = new Map();
++const opLatest = new Map();
++const opPending = new Map();
++const opCalls = [];
++const opAliases = {
++  MonkeyKing:'WUKONG', KSante:'K_SANTE', Kaisa:'KAI_SA', Khazix:'KHA_ZIX',
++  Chogath:'CHO_GATH', Velkoz:'VEL_KOZ', Belveth:'BEL_VETH', Leblanc:'LE_BLANC',
++  Nunu:'NUNU_WILLUMP', Renata:'RENATA_GLASC'
++};
++function opName(id) {
++  return opAliases[id] || id.replace(/([a-z])([A-Z])/g,'$1_$2').toUpperCase();
++}
++function opEnvelope(raw) {
++  if(raw.length>32768) throw Error('size');
++  const messages = raw.trim().startsWith('{') ? [raw] :
++    raw.split(/\r?\n\r?\n/).map(event=>event.split(/\r?\n/)
++      .filter(line=>line.startsWith('data:')).map(line=>line.slice(5)).join('\n')).filter(Boolean);
++  for(const message of messages) {
++    const packet=JSON.parse(message);
++    if(packet.id!==1 || packet.jsonrpc!=='2.0') continue;
++    if(packet.error || packet.result?.isError) break;
++    const value=packet.result?.content?.find(c=>c.type==='text' && typeof c.text==='string');
++    if(value) return value.text;
++  }
++  throw Error('rpc');
++}
++
++// Parse the compact class notation as data. Field order comes from the response.
++function opDecode(text) {
++  const schema=new Map();
++  const lines=text.trim().split(/\r?\n/);
++  while(lines[0]?.startsWith('class ')) {
++    const match=/^class (\w+): ([a-z_, ]+)$/.exec(lines.shift());
++    if(!match || schema.has(match[1])) throw Error('schema');
++    const fields=match[2].split(',').map(s=>s.trim());
++    if(new Set(fields).size!==fields.length) throw Error('fields');
++    schema.set(match[1],fields);
++  }
++  const input=lines.join('\n').trim();
++  const lexer=/\s*("(?:[^"\\]|\\.)*"|-?\d+(?:\.\d+)?|\w+|[(),\[\]])/y;
++  let index=0;
++  function token(){
++    lexer.lastIndex=index;
++    const m=lexer.exec(input);
++    if(!m) throw Error('token');
++    index=lexer.lastIndex;
++    return m[1];
++  }
++  function parse(depth){
++    if(depth>8) throw Error('depth');
++    const key=token();
++    if(/^["0-9-]/.test(key)) return JSON.parse(key);
++    const list=key==='[';
++    const fields=schema.get(key);
++    if(!list && (!fields || token()!=='(')) throw Error('type');
++    const end=list?']':')';
++    const values=[];
++    if(input[index]===end) index++;
++    else for(;;){
++      values.push(parse(depth+1));
++      const sep=token();
++      if(sep===end) break;
++      if(sep!==',' || values.length>64) throw Error('sequence');
++    }
++    if(list) return values;
++    if(fields.length!==values.length) throw Error('arity');
++    return Object.fromEntries([['$type',key],...fields.map((f,i)=>[f,values[i]])]);
++  }
++  const root=parse(0);
++  if(index!==input.length || root.$type!=='LolGetChampionAnalysis') throw Error('root');
++  return root;
++}
++function opStats(text,champ,role) {
++  const root=opDecode(text);
++  const lane=partner[role];
++  const trend=root.data?.trends?.win;
++  const normalize=s=>typeof s==='string'?s.toLowerCase().replace(/ё/g,'е').replace(/[^а-яa-z0-9]/g,''):'';
++  const date=Date.parse(trend?.created_at);
++  if(root.position!==positions[role].toUpperCase() || normalize(root.champion)!==normalize(champ.name) ||
++     root.data?.$type!=='Data' || trend?.$type!=='Win' || !/^\d{1,2}\.\d{1,2}$/.test(trend.version) ||
++     typeof trend.created_at!=='string' || !/^\d{4}-\d{2}-\d{2}T/.test(trend.created_at) || !Number.isFinite(date) || date>Date.now()+86400000 || date<Date.now()-45*86400000) throw Error('metadata');
++  function rows(items,duo){
++    if(!Array.isArray(items)) return [];
++    const result=[];
++    const rate=n=>Number.isFinite(n)&&n>=0&&n<=1;
++    for(const item of items){
++      const prefix=duo?'synergy_':'';
++      const other=BASE.find(c=>normalize(c.name)===normalize(item?.[prefix+'champion_name']));
++      const games=item?.play;
++      const wr=duo?item?.win_rate:item?.counter_win_rate;
++      const number=item?.[prefix+'champion_id'];
++      if(!other || other.id===champ.id || result.some(row=>row.id===other.id) ||
++         !Number.isSafeInteger(number)||number<1||!Number.isSafeInteger(games)||games<200||!rate(wr)) continue;
++      if(duo){
++        if(item.$type.toLowerCase()!==lane || !Number.isSafeInteger(item.win) || item.win<0 ||
++           item.win>games || Math.abs(item.win/games-wr)>.011) continue;
++      }else if(item.$type!=='WeakCounter'||!rate(item.my_win_rate)||Math.abs(item.my_win_rate+wr-1)>.011) continue;
++      result.push({id:other.id,games,percent:Math.round(wr*100)});
++    }
++    return result.slice(0,5);
++  }
++  return {id:champ.id,role,tier:'emerald_plus',patch:trend.version,date:trend.created_at.slice(0,10),
++    allyRole:positions.indexOf(lane),counters:rows(root.data.weak_counters,false),
++    allies:rows(root.data.synergies?.[lane],true)};
++}
++async function opLoad(champ,role){
++  const args={game_mode:'ranked',champion:opName(champ.id),position:positions[role],lang:'ru_RU',tier:'emerald_plus',
++    desired_output_fields:['champion','position','data.weak_counters[].{champion_id,champion_name,counter_win_rate,my_win_rate,play}',
++      'data.synergies.'+partner[role]+'[].{synergy_champion_id,synergy_champion_name,play,win,win_rate}',
++      'data.trends.win.{version,created_at}']};
++  const res=await fetch('https://mcp-api.op.gg/mcp',{method:'POST',redirect:'error',signal:AbortSignal.timeout(7000),
++    headers:{'Content-Type':'application/json',Accept:'application/json, text/event-stream'},
++    body:JSON.stringify({jsonrpc:'2.0',id:1,method:'tools/call',params:{name:'lol_get_champion_analysis',arguments:args}})});
++  if(!res.ok) throw Error('upstream');
++  const reader=res.body.getReader();
++  const decoder=new TextDecoder();
++  let raw='',bytes=0;
++  try{
++    while(true){
++      const {value,done}=await reader.read();
++      if(done)break;
++      bytes+=value.length;
++      if(bytes>32768)throw Error('size');
++      raw+=decoder.decode(value,{stream:true});
++      if(/^text\/event-stream/i.test(res.headers.get('content-type')||'') && /\r?\n\r?\n/.test(raw)){
++        const complete=raw.slice(0,raw.lastIndexOf('\n')+1);
++        if(complete.split(/\r?\n\r?\n/).slice(0,-1).some(event=>/^data:.*"id"\s*:\s*1\b/m.test(event)))break;
++      }
++    }
++  }finally{await reader.cancel()}
++  return opStats(opEnvelope(raw+decoder.decode()),champ,role);
++}
++async function opRequest(request){
++  const params=new URL(request.url).searchParams;
++  const id=params.get('id'),role=Number(params.get('role'));
++  const champ=BASE.find(c=>c.id===id);
++  if(!champ || !Number.isInteger(role) || !positions[role]) return reply({error:'input'},400);
++  const key=id+':'+role+':emerald_plus';
++  const now=Date.now();
++  const previous=opLatest.get(key);
++  const hit=opCache.get(previous);
++  if(hit?.expires>now) return reply(hit.data);
++  if(!opPending.has(key)){
++    while(opCalls.length && now-opCalls[0]>=60000) opCalls.shift();
++    if(opCalls.length>=30 || opPending.size>=5) return reply({error:'busy'},429);
++    opCalls.push(now);
++    const job=opLoad(champ,role).then(data=>{
++      const full=key+':'+data.patch;
++      opCache.delete(previous);
++      opLatest.set(key,full);
++      opCache.set(full,{expires:now+1800000,data});
++      return data;
++    }).finally(()=>opPending.delete(key));
++    opPending.set(key,job);
++  }
++  try{return reply(await opPending.get(key))}
++  catch{return reply({error:'unavailable'},503)}
++}
