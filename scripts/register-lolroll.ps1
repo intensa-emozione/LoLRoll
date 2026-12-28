@@ -1,4 +1,5 @@
 # One-time guild command registration. No credentials stored.
+param([SecureString]$Secret)
 $ErrorActionPreference = 'Stop'
 $command = @{
     name = 'lolroll'
@@ -18,15 +19,34 @@ $command = @{
     })
 }
 $payload = [Text.Encoding]::UTF8.GetBytes(($command | ConvertTo-Json -Depth 8))
-$secret = Read-Host 'Discord bot token' -AsSecureString
+if (!$Secret) { $Secret = Read-Host 'Discord bot token' -AsSecureString }
+$uri = 'https://discord.com/api/v10/applications/1586730993048490066/commands'
+$stage = 'input'
 try {
-    $headers = @{ Authorization = 'Bot ' + [Net.NetworkCredential]::new('', $secret).Password }
-    $result = Invoke-RestMethod -Method Post -Uri 'https://discord.com/api/v10/applications/1586730993048490066/commands' -Headers $headers -ContentType 'application/json' -Body $payload -MaximumRedirection 0
-    if ($result.name -ne 'lolroll') {throw 'Unexpected response'}
-    Write-Output '/lolroll registered'
+    $value = [Net.NetworkCredential]::new('', $Secret).Password.Trim() -replace '^Bot\s+', ''
+    if (!$value -or $value -match '\s') {throw 'Invalid input'}
+    $options = @{
+        Uri = $uri
+        UserAgent = 'DiscordBot (https://github.com/intensa-emozione/LoLRoll, 1.6.2)'
+        Headers = @{Authorization = 'Bot ' + $value}
+        MaximumRedirection = 0
+        TimeoutSec = 20
+    }
+    $stage = 'register'
+    $result = Invoke-RestMethod @options -Method Post -ContentType 'application/json' -Body $payload
+    $stage = 'verify'
+    $commands = Invoke-RestMethod @options -Method Get
+    if (!$result.id -or !($commands | Where-Object { $_.name -eq 'lolroll' -and $_.id -eq $result.id })) {
+        throw 'Missing command'
+    }
+    Write-Output '/lolroll registered and verified'
 } catch {
-    throw 'Registration failed. Check bot credentials and application access.'
+    $status = [int]$_.Exception.Response.StatusCode
+    $code = 0
+    try { $code = [int]($_.ErrorDetails.Message | ConvertFrom-Json).code } catch {}
+    throw "Failed at $stage (HTTP $status, Discord $code)"
 } finally {
-    $headers = $null
-    $secret.Dispose()
+    $options = $null
+    $value = $null
+    $Secret.Dispose()
 }
