@@ -8,9 +8,22 @@ const sharedRoster=(()=>{
   let version='0', reading=false, ticket=0, toastTimer;
   const overrides=new Set();
   const validId=id=>typeof id==='string'&&/^(?:[A-Z][A-Za-z0-9]{1,28}|user-[a-f0-9-]{36})$/.test(id);
+  let catalog=null;
   function prepare(snapshot){
     if(!Array.isArray(snapshot.changes)||typeof snapshot.version!=='string'||!snapshot.version)throw Error('Некорректный список');
-    const next=new Map(defaults);
+    const official=new Map(defaults);
+    const fresh=snapshot.catalog;
+    if(fresh&&(!catalog||fresh.at>=catalog.at)){
+      if(!Number.isSafeInteger(fresh.at)||!/^\d+\.\d+\.\d+$/.test(fresh.patch)||!Array.isArray(fresh.cards)||fresh.cards.length>300)throw Error('catalog');
+      for(const row of fresh.cards){
+        const {id,name,roles}=row;
+        if(!/^[A-Z][A-Za-z0-9]{1,28}$/.test(id)||!validName(name)||!Array.isArray(roles)||
+          !roles.every(r=>Number.isInteger(r)&&r>=1&&r<=5))throw Error('catalog');
+        official.set(id,{art:3,range:'',damage:'',picture:true,
+          ...defaults.get(id),id,name,roles,riotPortrait:!!row.riotPortrait,riotPatch:fresh.patch});
+      }
+    }else if(catalog)snapshot={...snapshot,catalog};
+    const next=new Map(official);
     const ids=new Set();
     for(const c of snapshot.changes){
       if(!validId(c?.id)||!validName(c.name)||!['AD','AP'].includes(c.damage)||
@@ -18,14 +31,16 @@ const sharedRoster=(()=>{
         !c.roles.every(n=>Number.isInteger(n)&&n>=1&&n<=5)||
         (c.image&&!/^portrait\/[a-f0-9-]{36}\.webp$/.test(c.image)))throw Error('Портрет или данные карты');
       const {id,name,damage,range,roles,image}=c;
-      if(ids.has(id)||(!defaults.has(id)&&!id.startsWith('user-')))throw Error('ID');
+      if(ids.has(id)||(!official.has(id)&&!id.startsWith('user-')))throw Error('ID');
       const effect=typeof c.legendary==='boolean'?(effectFor(c)||{legendary:false}):{};
-      next.set(id,{art:3,...defaults.get(id),id,name,damage,range,roles,image,...effect});
+      next.set(id,{art:3,...official.get(id),id,name,damage,range,roles,image,...effect});
       ids.add(id);
     }
-    return {snapshot,ids,cards:Array.from(next.values()).sort((a,b)=>a.name.localeCompare(b.name,'ru'))};
+    return {snapshot,ids,official,cards:Array.from(next.values()).sort((a,b)=>a.name.localeCompare(b.name,'ru'))};
   }
-  function merge({snapshot,ids,cards}){
+  function merge({snapshot,ids,official,cards}){
+    for(const [id,c] of official)defaults.set(id,c);
+    catalog=snapshot.catalog||null;
     overrides.clear();
     for(const id of ids)overrides.add(id);
     version=snapshot.version;
@@ -38,7 +53,7 @@ const sharedRoster=(()=>{
   }
   function apply(prepared){
     const data=prepared.snapshot;
-    if(version===data.version)return;
+    if(version===data.version&&catalog?.at===data.catalog?.at)return;
     merge(prepared);
     try{localStorage.setItem(storageKey,JSON.stringify(data))}catch{}
     lookup.clear();for(const c of champions)lookup.set(c.id,c);
@@ -90,7 +105,7 @@ const sharedRoster=(()=>{
     const current=++ticket;
     if(!loaded&&!failures)status('Загружаем общие карты…');
     try{
-      const data=await request('/roster');
+      const data=await request('/roster'+(catalog?'?at='+catalog.at:''));
       if(current===ticket){pending=prepare(data);flush()}
     }catch{if(current===ticket)failed()}finally{reading=false}
   }
@@ -110,7 +125,7 @@ const sharedRoster=(()=>{
         if(!/^[a-f0-9]{64}$/.test(key))throw Error('Некорректная ссылка редактора.');
         const data=await request('/check',{});
         pending=prepare(data);flush();
-        const {setup}=await import('./editor.js?v=160');
+        const {setup}=await import('./editor.js?v=170');
         setup({
           overrides,canEditEffects:data.effectsVersion===1,canUpload:data.audioVersion===1,
           async reload(){await edit('/check',{})},
@@ -128,7 +143,7 @@ const sharedRoster=(()=>{
     document.addEventListener('visibilitychange',refresh);
     window.addEventListener('online',refresh);
   }
-  return {init,api,notify,photo:path=>api+'/'+path,restore(){
+  return {init,api,notify,get catalog(){return catalog},photo:path=>api+'/'+path,restore(){
     if(location.protocol==='file:')return;
     try{const saved=localStorage.getItem(storageKey);if(saved)merge(prepare(JSON.parse(saved)))}catch{}
   }};

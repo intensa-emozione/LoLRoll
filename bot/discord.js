@@ -188,7 +188,7 @@ function botPanel(r,spinning=false){
       for(const pick of r.picks){
         const {id,champ:c,role}=pick;
         const gold=goldPick(pick);
-        const pic=c.image?botOrigin+c.image:c.picture?rollSite+'assets/champions/'+c.id+(c.id==='Fiddlesticks'?'.png':'.jpg'):null;
+        const pic=c.image?botOrigin+c.image:c.riotPortrait?'https://ddragon.leagueoflegends.com/cdn/img/champion/loading/'+c.id+'_0.jpg?v='+c.riotPatch:c.picture?rollSite+'assets/champions/'+c.id+(c.id==='Fiddlesticks'?'.png':'.jpg'):null;
         const content=[botText('### '+(gold?'✦ ':'')+c.name+'  ·  '+laneIcon[role]+' '+roleNames[role]+'\n<@'+id+'>'+(gold?'  ·  **Легендарный**':''))];
         if(pic)content.push(botMedia(pic,c.name+' · '+roleNames[role]));
         if(!c.id.startsWith('user-')){

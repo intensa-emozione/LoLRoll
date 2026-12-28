@@ -144,6 +144,17 @@ $('close').onclick=()=>$('panel').close();
 (()=>{
   const dialog=$('directory'),grid=$('bookGrid'),query=$('bookQuery'),roles=$('bookRoles'),view=$('bookGuide');
   let selected,top=0;
+  const lane=$('laneFilter'),win=$('winFilter');
+  lane.onchange=win.onchange=()=>{cards();grid.scrollTop=0};
+  const catalogData=()=>typeof sharedRoster==='undefined'?null:sharedRoster.catalog;
+  function rate(c){
+    const role=Number(lane.value)||c.roles[0];
+    const sample=catalogData()?.stats?.[c.id]?.[role];
+    if(!Array.isArray(sample))return null;
+    const [wins,n]=sample;
+    if(!Number.isSafeInteger(n)||n<200||!Number.isSafeInteger(wins)||wins<0||wins>n)return null;
+    return {role,value:100*wins/n,n};
+  }
   function showGrid(){
     view.hidden=roles.hidden=$('bookBack').hidden=true;
     $('bookSearch').hidden=grid.hidden=false;
@@ -151,7 +162,15 @@ $('close').onclick=()=>$('panel').close();
     $('bookTitle').textContent='Статистика чемпиона';
   }
   function cards(){
-    const list=findChampions(normalizeName(query.value));
+    const meta=catalogData(),role=Number(lane.value),min=Number(win.value);
+    const ago=meta&&Math.max(0,Math.floor((Date.now()-meta.at)/60000));
+    $('metaStatus').textContent=meta?'Riot '+meta.patch+' · OP.GG · '+(ago>=30?'архив · ':'')+ago+' мин назад':'Локальный каталог · винрейты пока недоступны';
+    const list=findChampions(normalizeName(query.value)).filter(c=>(!role||c.roles.includes(role))&&(!min||rate(c)?.value>=min));
+    if(win.value!=='az')list.sort((a,b)=>{
+      const x=rate(a),y=rate(b);
+      if(!x||!y)return Number(!!y)-Number(!!x);
+      return (x.value-y.value)*(win.value==='up'?1:-1);
+    });
     const nodes=document.createDocumentFragment();
     $('bookCount').textContent=list.length+' / '+champions.length;
     for(const c of list){
@@ -159,6 +178,13 @@ $('close').onclick=()=>$('panel').close();
       card.dataset.champ=c.id;
       const name=document.createElement('span');
       name.textContent=c.name;
+      const wr=rate(c);
+      if(wr){
+        const tag=document.createElement('small');
+        tag.textContent=labels[wr.role]+' · '+wr.value.toFixed(1)+'%';
+        card.title=wr.n.toLocaleString('ru')+' игр · OP.GG';
+        name.append(tag);
+      }
       const src=basePortrait(c);
       if(src){
         const img=new Image();
@@ -204,7 +230,9 @@ $('close').onclick=()=>$('panel').close();
       btn.onclick=()=>{if(btn.getAttribute('aria-pressed')!=='true')choose(role)};
       roles.append(btn);
     }
-    choose(c.roles[0]);roles.firstChild.focus();
+    if(!available.size){view.textContent='Роли ещё не опубликованы.';$('bookBack').focus();return}
+    const initial=available.has(+lane.value)?+lane.value:c.roles[0];
+    choose(initial);roles.querySelector('[aria-pressed=true]').focus();
   }
   $('stats').onclick=()=>{
     if(spinning)return;

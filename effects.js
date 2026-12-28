@@ -68,7 +68,7 @@ function playClip(effect){
   if(!buffer)return false;
   stopClip();
   const source=context.createBufferSource();
-  source.buffer=buffer;source.connect(context.destination);
+  source.buffer=buffer;source.connect(mix());
   source.onended=()=>{if(playing===source)playing=null};
   playing=source;source.start();return true;
 }
@@ -187,8 +187,8 @@ function sparkleSound(){
     }
   }
   const src=context.createBufferSource(),gain=context.createGain();
-  src.buffer=sparkleBuffer;gain.gain.value=.18;
-  src.connect(gain);gain.connect(context.destination);
+  src.buffer=sparkleBuffer;gain.gain.value=.22;
+  src.connect(gain);gain.connect(mix());
   src.onended=()=>{if(sparkleSource===src)sparkleSource=null};
   sparkleSource=src;src.start();
 }
@@ -215,7 +215,7 @@ async function startIntro(offset=0){
   if(!buffer||ctx!==context||ctx.state!=='running'||ticket!==introTicket||elapsed>.9)return;
   // The intro file already includes the volume adjustment and fade.
   const source=ctx.createBufferSource();
-  source.buffer=buffer;source.connect(ctx.destination);
+  source.buffer=buffer;source.connect(mix());
   source.onended=()=>{if(introSource===source)introSource=null};
   introSource=source;source.start(0,elapsed,Math.min(buffer.duration,spinMs/1000)-elapsed);
 }

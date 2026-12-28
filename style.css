@@ -854,3 +854,18 @@ body:has(#directory[open]){overflow:hidden}
   .snapCards span svg{width:11px;height:11px}
   .snapHome{padding:8px}
 }
+
+#bookCount{top:22px}
+.bookFilters{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:10px}
+.bookFilters label{display:flex;align-items:center;gap:8px;font-size:14px;color:#edce8f}
+.bookFilters select{padding:7px 9px;border:1px solid #977749;border-radius:5px;background:#0a2332;color:#fff4db;font:inherit;cursor:pointer;min-width:0}
+.bookFilters select:focus-visible{outline:2px solid #76e4d7}
+#metaStatus{margin-left:auto;color:#a6c4ce;font-size:13px}
+#bookGrid span small{display:block;color:#86f0df;margin-top:5px;font:600 12px/1.1 system-ui}
+@media(max-width:620px){
+ .bookFilters{display:grid;grid-template-columns:1fr 1.16fr;gap:6px}
+ .bookFilters label{align-items:stretch;flex-direction:column;gap:2px;font-size:13px;min-width:0}
+ .bookFilters select{width:100%;padding:7px 2px}
+ #metaStatus{grid-column:1/-1;margin:0;font-size:12px}
+ #bookGrid span small{font-size:11px}
+}

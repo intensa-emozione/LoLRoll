@@ -132,7 +132,7 @@ $('previewEffect').onclick=async()=>{
     if(id!==previewId)return;
     $('portrait').dataset.legend=effect.profile;burst($('portrait'),effect);
     if(prefs.sound&&buffer&&context){
-      const source=context.createBufferSource();source.buffer=buffer;source.connect(context.destination);
+      const source=context.createBufferSource();source.buffer=buffer;source.connect(mix());
       playing=source;source.onended=()=>{if(playing===source)playing=null};source.start();
     }else if(!playClip(effect))tone(493,.5);
   }catch{if(id===previewId)$('notice').textContent='Не удалось воспроизвести звук.'}
@@ -146,7 +146,7 @@ function showEntries(){
   const q=normalizeName($('find').value);
   const items=champions.filter(c=>[c.id,c.name,aliases[c.id]].some(s=>s&&normalizeName(s).includes(q)));
   $('entries').innerHTML=items.map(c=>`<button class="row" data-id="${c.id}">${art(c)}
-    <span>${c.name}<small>${c.roles.map(i=>labels[i]).join(' · ')} · ${descriptions[c.range]} · ${c.damage}</small></span>${icon('edit')}</button>`).join('')||'<p>Никого не нашли</p>';
+    <span>${c.name}<small>${c.roles.map(i=>labels[i]).join(' · ')} · ${descriptions[c.range]||'—'} · ${c.damage||'—'}</small></span>${icon('edit')}</button>`).join('')||'<p>Никого не нашли</p>';
 }
 function cleanup(){
   if(tempUrl)URL.revokeObjectURL(tempUrl);

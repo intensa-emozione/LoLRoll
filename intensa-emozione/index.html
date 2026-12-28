@@ -9,16 +9,16 @@
 <meta property="og:image" content="https://intensa-emozione.github.io/LoLRoll/assets/valley.png">
 <meta name="theme-color" content="#091428">
 <link rel="icon" href="../assets/mark.svg">
-<link rel="stylesheet" href="../style.css?v=169">
-<script defer src="../roster.js?v=169"></script>
-<script defer src="../sync.js?v=169"></script>
-<script defer src="../effects.js?v=169"></script>
-<script defer src="../matchups.js?v=169"></script>
-<script defer src="../app.js?v=169"></script>
-<script defer src="../panels.js?v=169"></script>
-<script defer src="../team.js?v=169"></script>
-<script defer src="../rooms.js?v=169"></script>
-<script defer src="../snapshot.js?v=169"></script>
+<link rel="stylesheet" href="../style.css?v=170">
+<script defer src="../roster.js?v=170"></script>
+<script defer src="../sync.js?v=170"></script>
+<script defer src="../effects.js?v=170"></script>
+<script defer src="../matchups.js?v=170"></script>
+<script defer src="../app.js?v=170"></script>
+<script defer src="../panels.js?v=170"></script>
+<script defer src="../team.js?v=170"></script>
+<script defer src="../rooms.js?v=170"></script>
+<script defer src="../snapshot.js?v=170"></script>
 </head>
 <body>
 <div id="sky" aria-hidden="true"></div>
@@ -41,6 +41,11 @@
   </div>
   <div id="bookSearch">
     <input id="bookQuery" type="search" aria-label="Поиск чемпиона" placeholder="Имя на русском или английском" autocomplete="off" autofocus>
+    <div class="bookFilters">
+      <label>Роль<select id="laneFilter"><option value="0">Все роли</option><option value="1">Топ</option><option value="2">Лес</option><option value="3">Мид</option><option value="4">Бот</option><option value="5">Поддержка</option></select></label>
+      <label>Винрейт<select id="winFilter"><option value="down">По убыванию</option><option value="up">По возрастанию</option><option value="50">От 50%</option><option value="52">От 52%</option><option value="az">По имени</option></select></label>
+      <small id="metaStatus"></small>
+    </div>
     <span id="bookCount" role="status"></span>
   </div>
   <div id="bookGrid" aria-label="Чемпионы"></div>
@@ -93,7 +98,7 @@
   <div id="lineup" hidden></div>
   <div id="roomHint" role="status"></div>
 </section>
-<footer><span>LolRoll &nbsp; v1.6.9</span><span id="amount" aria-live="polite"></span></footer>
+<footer><span>LolRoll &nbsp; v1.7.0</span><span id="amount" aria-live="polite"></span></footer>
 <dialog id="rules" aria-labelledby="rulesHeading">
   <div class="bar"><h2 id="rulesHeading">Правила комнаты</h2><button id="closeRules" data-icon="close" aria-label="Закрыть"></button></div>
   <div class="bar"><strong>Доступные роли</strong><span id="roleCount"></span></div>

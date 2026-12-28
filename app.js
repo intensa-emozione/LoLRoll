@@ -82,6 +82,19 @@ function soundState(){
   $('sound').title=prefs.sound?'Выключить звук':'Включить звук';
   $('sound').setAttribute('aria-pressed',prefs.sound);
 }
+// One mix bus. Lift quiet stems and smoothly limit peaks before the destination.
+let mixer;
+function mix(){
+  if(mixer?.context===context)return mixer;
+  const limiter=context.createWaveShaper();
+  limiter.curve=Float32Array.from({length:4097},(_,i)=>{
+    const x=i/2048-1;
+    return Math.abs(x)<.55?x:Math.sign(x)*(.55+.38*Math.tanh((Math.abs(x)-.55)/.38));
+  });
+  mixer=context.createGain();mixer.gain.value=1.48;
+  mixer.connect(limiter).connect(context.destination);
+  return mixer;
+}
 function initAudio(){
   if(!prefs.sound)return;
   try{context??=new AudioContext();context.resume().catch(()=>{});prepareIntro()}catch{}
@@ -93,7 +106,7 @@ function tone(hz,duration=.08,volume=.05,delay=0){
   gain.gain.setValueAtTime(0,t);
   gain.gain.linearRampToValueAtTime(volume,t+.008);
   gain.gain.exponentialRampToValueAtTime(.0001,t+duration);
-  osc.connect(gain).connect(context.destination);
+  osc.connect(gain).connect(mix());
   osc.start(t);osc.stop(t+duration);
 }
 $('sound').onclick=()=>{
@@ -111,7 +124,7 @@ for(let i=0;i<80;i++){
 const pick=items=>items[Math.floor(Math.random()*items.length)];
 const filterButtons=[...$('filters').querySelectorAll('button')];
 function matches(c,{range,damage,role}){
-  return (!range||range===c.range)&&(!damage||damage===c.damage)&&(!role||c.roles.includes(role));
+  return c.roles.length>0&&(!range||range===c.range)&&(!damage||damage===c.damage)&&(!role||c.roles.includes(role));
 }
 for(const b of filterButtons){
   b.onclick=()=>{
@@ -125,8 +138,8 @@ function selectSound(){
   initAudio();tone(493,.13,.025);tone(740,.2,.018,.055);
 }
 function refreshPool(){
-  pool=champions.filter(c=>!excluded.has(c.id));
-  if(!pool.length){excluded.clear();pool=champions.slice()}
+  pool=champions.filter(c=>c.roles.length&&!excluded.has(c.id));
+  if(!pool.length){pool=champions.filter(c=>c.roles.length);excluded.clear()}
   if(!pool.some(c=>matches(c,prefs))){prefs.range='';prefs.damage=''}
   eligible=labels.map((_,role)=>pool.filter(c=>matches(c,{...prefs,role})));
   if(!eligible[prefs.role]?.length)prefs.role=0;
@@ -150,6 +163,7 @@ function refreshPool(){
 }
 function basePortrait(c){
   if(c.image)return sharedRoster.photo(c.image);
+  if(c.riotPortrait)return 'https://ddragon.leagueoflegends.com/cdn/img/champion/loading/'+c.id+'_0.jpg?v='+c.riotPatch;
   if(!c.picture)return '';
   return window.bundled?.[c.id]||(adminPage?'../':'')+'assets/champions/'+c.id+(c.id==='Fiddlesticks'?'.png':'.jpg');
 }
@@ -346,7 +360,7 @@ function sweep(from,to,len,volume){
   gain.gain.setValueAtTime(0,t);
   gain.gain.linearRampToValueAtTime(volume,t+len*.28);
   gain.gain.exponentialRampToValueAtTime(.0001,t+len);
-  osc.connect(gain).connect(context.destination);osc.start(t);osc.stop(t+len);
+  osc.connect(gain).connect(mix());osc.start(t);osc.stop(t+len);
 }
 document.addEventListener('keydown',e=>{
   if(!$('team').hidden)return;
