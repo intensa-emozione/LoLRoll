@@ -24,6 +24,11 @@ class Trends: win
 class Win: version,created_at
 
 LolGetChampionAnalysis("Ари","MID",Data([WeakCounter(800,"Мэл",4864,0.48,0.52),WeakCounter(50,"Свейн",101,0.48,0.52)],Synergies([Jungle(950,"Наафири",2521,1363,0.54)]),Trends(Win("16.24","${date}"))))`;
+    if(mode==='build'){
+      assert(args.desired_output_fields.includes('data.summary.positions[].stats.{play,win_rate}'));
+      text=text.replace('class Data: weak_counters','class Summary: positions\nclass Position: name,stats\nclass Stats: play,win_rate\nclass CoreItems: ids,ids_names,play,win,pick_rate\nclass Skills: order,play,win\nclass Data: summary,core_items,skills,weak_counters')
+        .replace('Data([WeakCounter','Data(Summary([Position("TOP",Stats(500,0.3)),Position("MID",Stats(9400,0.51))]),CoreItems([1234],["Тест"],300,165,0.4),Skills(["W","Q","E"],350,180),[WeakCounter');
+    }
     if(mode==='invalid')text+=';bad()';
     if(mode==='wrong')text=text.replace('"MID"','"TOP"');
     if(mode==='empty')text=text.replace('4864','8').replace('0.54','1.54');
@@ -61,4 +66,14 @@ scenario('custom champion, bad role, invalid response, no coverage, throttling',
   api.advance();api.set('offline');
   for(let i=0;i<30;i++)assert.equal((await api.call()).status,503);
   assert.equal((await api.call()).status,429);
+});
+scenario('position-specific totals differ from the build sample',async t=>{
+  const api=setup(t);api.set('build');
+  const data=await (await api.call()).json();
+  assert.equal(data.build.games,9400);
+  assert.equal(data.build.percent,51);
+  assert.equal(data.build.corePercent,55);
+  assert.equal(data.build.coreGames,300);
+  assert.deepEqual(data.build.first,['W','Q','E']);
+  assert.equal(api.count(),1);
 });

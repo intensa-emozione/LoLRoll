@@ -46,6 +46,7 @@ async function open(suffix='',width=1366,height=768,reducedMotion='no-preference
       return route.fulfill({path:path.join(clientRoot,name.endsWith('/')||!name?name+'index.html':name)});
     }
     if(!url.startsWith(api+'/'))return route.abort();
+    if(url.startsWith(api+'/matchups?'))return route.fulfill({status:503,headers:{'access-control-allow-origin':'*'},json:{}});
     if(offline.has(p))return route.abort();
     const headers={'access-control-allow-origin':new URL(site).origin};
     if(url.startsWith(api+'/portrait/')&&special.image&&url===api+'/'+special.image)return route.fulfill({headers,path:process.env.LOLROLL_PORTRAIT});
@@ -334,10 +335,23 @@ async function rulesAndHistory(){
   await guest.click('#onlyBanned');
   assert.equal(await guest.locator('#banList input:checked').count(),171);
   await shot(guest,'rules-mobile');await guest.click('#closeRules');
+  for(const p of pages)await p.route(api+'/matchups?*',async route=>{
+    const params=new URL(route.request().url()).searchParams;
+    await route.fulfill({headers:{'access-control-allow-origin':'*'},json:{
+      id:params.get('id'),role:Number(params.get('role')),tier:'emerald_plus',patch:'16.24',
+      build:{percent:51,games:800,skills:['Q','W','E']}
+    }});
+  });
+  async function checkGuides(p,picks){
+    await p.waitForFunction(()=>document.querySelectorAll('#teamGuides .buildGrid').length===2);
+    assert.deepEqual((await p.locator('#teamGuides section').evaluateAll(nodes=>nodes.map(x=>x.dataset.champ))).sort(),picks.map(x=>x.champ.id).sort());
+    assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  }
   starts.length=0;
   await host.click('#teamSpin');
   await Promise.all(pages.map(p=>p.waitForSelector('#teamCards.complete')));
   const original=starts[0].picks;
+  for(const p of pages)await checkGuides(p,original);
   assert(original.every(x=>[1,3].includes(x.role)&&['Garen','Aatrox','Azir'].includes(x.champ.id)));
   assert.equal(await guest.locator('.reroll').count(),0);
   await host.click('#lineup summary');await host.waitForTimeout(1000);
@@ -362,6 +376,7 @@ async function rulesAndHistory(){
   assert.notEqual(starts[0].picks.find(x=>x.id===changed.id).champ.id,changed.champ.id);
   assert.deepEqual(await host.locator('.pick').allTextContents(),await guest.locator('.pick').allTextContents());
   for(const [i,p] of pages.entries()){
+    await checkGuides(p,starts[0].picks);
     const expected=i===pos?1:2;
     await p.reload();await p.waitForSelector('#teamCards.settled');
     await p.click('#teamHistory');await p.waitForSelector('#roomLog[aria-pressed=true]');

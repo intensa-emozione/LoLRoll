@@ -198,6 +198,7 @@ function render(){
   lockedClock=round?offset:undefined;
   const fresh=round&&doneRound!==round.id&&now()<finishAt(round);
   const cards=$('teamCards');
+  $('teamGuides').replaceChildren();
   cards.replaceChildren();cards.classList.remove('complete','settled','rolling');
   $('lineup').hidden=true;
   if(round&&$('panel').open)$('panel').close();
@@ -308,6 +309,7 @@ function render(){
       showResult(column,result,pick,reel,effect,reveal);
     }
     const current=round.picks.filter(p=>room.players.some(player=>player.id===p.id));
+    for(const result of current)matchups.guide($('teamGuides'),result.champ,result.role);
     showLineup(current);
     const mine=current.find(p=>p.id===room.me);
     if(mine&&(!round.changedPlayer||round.changedPlayer===room.me)){

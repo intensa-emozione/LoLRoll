@@ -701,3 +701,35 @@ dialog.opStats[open]{display:block;width:min(456px,94vw);padding:clamp(12px,4vw,
 .intro{position:relative;z-index:1}
 #teamCards .trails{height:130%;top:-15%}
 .complete .member[data-legend] .reel{overflow:clip;overflow-clip-margin:18px}
+
+#soloGuide:empty,#teamGuides:empty{display:none}
+#soloGuide,#teamGuides{position:relative;width:min(96%,1160px);grid-column:1/-1;min-width:0}
+#teamGuides{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(345px,100%),1fr));gap:10px}
+.buildGuide{min-width:0;background:linear-gradient(112deg,#0d2c37f7,#051424fa 52%,#0b1a2cfa);border:1px solid #c7a26385;border-radius:5px;text-align:left;box-shadow:0 6px 26px #0006;font:13px/1.35 "Segoe UI",sans-serif;color:#dfeafa;padding:10px 15px;overflow-wrap:anywhere}
+.buildHead{display:flex;align-items:center;gap:4px 16px;flex-wrap:wrap}
+.buildHead strong{color:#ffe0a6;font:600 17px var(--serif)}
+.buildHead span{color:#91f5df;font-weight:600}
+.buildHead a{margin-left:auto;color:#b5cddb;font-size:12px}
+.buildGrid{border-top:1px solid #c4a56542;padding-top:8px;margin-top:6px;display:flex;gap:10px 18px;flex-wrap:wrap}
+.buildGroup{min-width:0;flex:1 1 124px}
+.buildGroup:has(.gear span){flex-basis:190px}
+.buildGroup:has(small b){flex-basis:275px}
+.buildGroup h3{font:600 13px/1.3 "Segoe UI",sans-serif;margin:0 0 5px;color:#edce95}
+.buildGroup small{font-size:12px;display:block;color:#b8cddd;margin-top:3px}
+.buildGroup b{color:#8ce4da}
+.gear{display:inline-flex;gap:3px;align-items:center;flex-wrap:wrap;color:#e5c27c;max-width:100%}
+.gear+.gear{border-left:1px solid #ceac6255;margin-left:5px;padding-left:5px}
+.gear img{width:30px;height:30px;object-fit:cover;border:1px solid #c1a269;border-radius:4px}
+#teamGuides .buildGroup{flex-basis:125px}
+#teamGuides .buildGroup:has(small b){flex-basis:100%}
+#teamGuides .gear img{width:24px;height:24px}
+@media(max-width:680px){
+  .buildGuide{padding:9px}
+  .buildGrid{gap:9px}
+  .buildHead{gap:3px 8px}
+  .buildHead strong{font-size:15px}
+  .buildHead a{margin:0}
+  .buildGroup,.buildGroup:has(.gear span){flex-basis:45%}
+  .gear img{width:24px;height:24px}
+  .buildGroup:has(small b){flex-basis:100%}
+}

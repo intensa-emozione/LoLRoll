@@ -230,6 +230,7 @@ document.addEventListener('click',e=>{
 function clearReveal(){
   $('stage').classList.remove('won');
   delete $('stage').dataset.legend;
+  $('soloGuide').replaceChildren();
   $('matchup').hidden=true;
   $('resultTag').textContent='League of Legends';
   $('stage').querySelectorAll('i').forEach(el=>el.remove());
@@ -307,6 +308,7 @@ async function spin(){
     const links=matchups.link(c,r);
     $('matchup').replaceChildren(...(links?[links]:[]));
     $('matchup').hidden=!links;
+    matchups.guide($('soloGuide'),c,r);
     if(effect?.audio)stopIntro();
     if(!playClip(effect)){
       const root=[0,293.66,329.63,392,440,349.23][r];
