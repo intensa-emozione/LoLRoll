@@ -13,7 +13,7 @@ function connection(lost){
   $('roomHint').classList.toggle('lost',lost);
   if(lost)$('roomHint').textContent='Связь прервалась. Восстанавливаем комнату…';
 }
-const errors={name:'Используйте буквы, цифры, пробелы, точку, дефис или подчёркивание.',code:'Проверьте код комнаты.',missing:'Комната закрыта или её время истекло.',removed:'Вы больше не в этой комнате.',full:'В комнате уже пять человек.',duplicate:'Этот ник уже занят.',playing:'Раунд уже начался. Дождитесь его завершения.',host:'Запустить раунд может только ведущий.',changed:'Состав изменился. Попробуйте ещё раз.',alone:'Пригласите хотя бы одного друга.',lanes:'В списке не хватает чемпионов для всех ролей.'};
+const errors={capacity:'Для нового игрока нужна ещё одна разрешённая роль.',rules:'Проверьте роли и список запретов.',alternative:'Для этой роли нет свободного чемпиона. Снимите запрет или начните новый раунд.',name:'Используйте буквы, цифры, пробелы, точку, дефис или подчёркивание.',code:'Проверьте код комнаты.',missing:'Комната закрыта или её время истекло.',removed:'Вы больше не в этой комнате.',full:'В комнате уже пять человек.',duplicate:'Этот ник уже занят.',playing:'Раунд уже начался. Дождитесь его завершения.',host:'Запустить раунд может только ведущий.',changed:'Состав изменился. Попробуйте ещё раз.',alone:'Пригласите хотя бы одного друга.',lanes:'В списке не хватает чемпионов для всех ролей.'};
 let session,room,pollTimer,animId,actionPending=false,offset=0,latency=Infinity,lockedClock,doneRound;
 const main=document.querySelector('main');
 function read(key){try{return sessionStorage.getItem('lolroll-'+key)}catch{return null}}
@@ -61,6 +61,7 @@ function cleanURL(){
 function depart(message){
   clearTimeout(pollTimer);cancelAnimationFrame(animId);
   lens?.close();lens=null;stopClip();connection(false);
+  $('rules').close();$('lineup').hidden=true;
   session=null;room=null;latency=Infinity;lockedClock=undefined;doneRound=null;
   remember('team',null);setMode(false);cleanURL();$('teamCards').replaceChildren();
   $('roomHint').textContent='';
@@ -131,12 +132,20 @@ async function action(op,extra={}){
     const data=await request(op,session,extra);
     if(op==='leave')return depart();
     connection(false);update(data);
+    if(op==='configure')$('rules').close();
   }catch(e){
     if(op==='leave'||['removed','missing'].includes(e.reason))return depart();
     if(!e.reason)connection(true);
-    sharedRoster.notify(e.reason?e.message:'Не удалось связаться с комнатой.');
+    const message=e.reason?e.message:'Не удалось связаться с комнатой.';
+    if($('rules').open)$('ruleNote').textContent=message;
+    else sharedRoster.notify(message);
   }finally{actionPending=false;if(session){buttons();plan(200)}}
 }
+$('ruleButton').onclick=()=>{
+  if(!room?.rules||running())return;
+  const seq=room.seq;
+  roomRules.open(room,isHost(),rules=>action('configure',{rules,seq}));
+};
 $('quit').onclick=()=>action('leave');
 $('teamSpin').onclick=()=>action('start');
 async function copy(value,message){
@@ -155,6 +164,14 @@ $('shareResults').onclick=()=>{
 function buttons(){
   const run=running()||!!(room.round&&room.round.id!==doneRound),host=isHost();
   const lost=$('connection').classList.contains('lost');
+  $('ruleButton').hidden=room.rulesVersion!==1;
+  if(room.rules){
+    const summary=room.rules.roles.length+' / 5 · '+room.rules.bans.length+' запр.';
+    $('ruleButton').textContent='Правила · '+summary;
+  }
+  $('ruleButton').disabled=lost||actionPending||run;
+  $('teamHistory').disabled=run||actionPending;
+  for(const b of $('teamCards').querySelectorAll('.reroll'))b.disabled=lost||run||actionPending;
   $('teamSpin').hidden=!host||run;
   $('teamSpin').disabled=lost||actionPending||room.players.length<2;
   $('quit').disabled=run||actionPending;
@@ -169,6 +186,7 @@ function update(next){
   if(room&&next.seq<room.seq)return;
   if(next.round===undefined)next.round=room?.round;
   const change=!room||next.seq!==room.seq||next.round?.id!==room.round?.id;
+  if(change&&$('rules').open)$('rules').close();
   room=next;
   if(change)render();
   buttons();
@@ -181,7 +199,28 @@ function render(){
   const fresh=round&&doneRound!==round.id&&now()<finishAt(round);
   const cards=$('teamCards');
   cards.replaceChildren();cards.classList.remove('complete','settled','rolling');
+  $('lineup').hidden=true;
+  if(round&&$('panel').open)$('panel').close();
   const holders=[],steps=34;
+  function showResult(column,result,pick,reel,effect,reveal){
+    reel.innerHTML=art(result.champ);
+    if(effect){
+      column.dataset.legend=effect.profile;
+      reel.insertAdjacentHTML('beforeend','<span class="rarity">Легендарный</span>');
+      if(reveal)burst(reel,effect);
+    }
+    pick.innerHTML='<b></b><small>'+icon(result.role)+labels[result.role]+'</small>';
+    pick.querySelector('b').textContent=result.champ.name;
+    column.append(matchups.link(result.champ,result.role));
+    if(isHost()&&room.rulesVersion===1){
+      const b=document.createElement('button');b.className='reroll';
+      b.title='Сменить чемпиона и сохранить роль';
+      b.setAttribute('aria-label','Перекрутить '+result.champ.name+' · '+labels[result.role]);
+      b.innerHTML=icon('dice')+'Сменить';
+      b.onclick=()=>action('reroll',{target:result.id,round:round.id});
+      column.append(b);
+    }
+  }
   for(const player of room.players){
     const mine=player.id===room.me,leader=player===room.players[0];
     const column=document.createElement('article');
@@ -202,6 +241,11 @@ function render(){
       pick.textContent='Выбор…';
       const idx=round.picks.indexOf(result);
       const effect=effectFor(result.champ);
+      if(round.changedPlayer&&player.id!==round.changedPlayer){
+        column.classList.add('fixed');
+        showResult(column,result,pick,reel,effect,false);
+        cards.append(column);continue;
+      }
       if(fresh)prepareClip(effect);
       const belt=document.createElement('div');belt.className='belt';
       // Recycle three tiles per player even on the longest spins.
@@ -230,7 +274,7 @@ function render(){
   let phase='',lastTick=0;
   function animate(){
     const left=finishAt(round)-now(), t=1-left/spinMs;
-    const heading=t<0?'Старт через '+Math.ceil(-t*spinMs/1000):left>0?'Выбор чемпионов':'Ваша команда';
+    const heading=t<0?'Старт через '+Math.ceil(-t*spinMs/1000):left>0?(round.changedPlayer?'Смена чемпиона':'Выбор чемпионов'):'Ваша команда';
     if(heading!==phase){
       phase=heading;$('roomTitle').textContent=heading;
       if(t<0)tone(462,.16,.03);
@@ -257,21 +301,19 @@ function render(){
     lens?.close();lens=null;cards.classList.remove('rolling');
     const reveal=fresh&&doneRound!==round.id&&left>-1250&&!document.hidden;
     for(const {column,result,pick,reel,effect} of holders){
-      reel.innerHTML=art(result.champ);
-      if(effect){
-        column.dataset.legend=effect.profile;
-        reel.insertAdjacentHTML('beforeend','<span class="rarity">Легендарный</span>');
-        if(reveal)burst(reel,effect);
-      }
-      pick.innerHTML='<b></b><small>'+icon(result.role)+labels[result.role]+'</small>';
-      pick.querySelector('b').textContent=result.champ.name;
-      column.append(matchups.link(result.champ,result.role));
+      showResult(column,result,pick,reel,effect,reveal);
+    }
+    const current=round.picks.filter(p=>room.players.some(player=>player.id===p.id));
+    showLineup(current);
+    const mine=current.find(p=>p.id===room.me);
+    if(mine&&(!round.changedPlayer||round.changedPlayer===room.me)){
+      journal.record(mine,finishAt(round),!!round.changedPlayer);
     }
     cards.classList.add(reveal?'complete':'settled');
     if(reveal&&read('played')!==round.id){
       remember('played',round.id);
       // One clip per room, in the same server pick order on every client.
-      const special=round.picks.map(p=>effectFor(p.champ)).find(e=>e?.audio);
+      const special=current.filter(p=>!round.changedPlayer||p.id===round.changedPlayer).map(p=>effectFor(p.champ)).find(e=>e?.audio);
       if(!playClip(special))[330,415,494,660,988].forEach((v,i)=>tone(v,1,.04,i*.09));
     }
     doneRound=round.id;lockedClock=undefined;buttons();
@@ -288,7 +330,7 @@ function resumeAudio(){
 }
 $('resumeAudio').onclick=resumeAudio;
 document.addEventListener('lolroll:audio',resumeAudio);
-document.addEventListener('pointerdown',event=>{
+document.addEventListener('click',event=>{
   if(session&&!context&&prefs.sound&&!$('resumeAudio').contains(event.target))resumeAudio();
 });
 async function restore(s){

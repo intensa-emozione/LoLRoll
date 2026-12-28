@@ -22,6 +22,6 @@ const html = read('index.html')
   .replaceAll('assets/mark.svg',data('mark.svg','image/svg+xml'))
   .replace(/<link rel="stylesheet" href="style.css[^"]*">/,()=>'<style>'+css+'</style>')
   .replace(/<script defer src="[^"]+"><\/script>/g,'')
-  .replace('</body>',()=>bundle+['roster.js','effects.js','matchups.js','app.js','panels.js','rooms.js']
+  .replace('</body>',()=>bundle+['roster.js','effects.js','matchups.js','app.js','panels.js','team.js','rooms.js']
     .map(file=>'<script>\n'+read(file)+'\n</script>').join('\n')+'\n</body>');
 fs.writeFileSync('LolRoll.html',html.replace('</head>',()=>'<!--\n'+read('assets/OFL.txt')+'\n'+read('assets/cormorant-license.txt')+'\n'+'\n-->\n</head>'));

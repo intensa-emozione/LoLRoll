@@ -9,14 +9,15 @@
 <meta property="og:image" content="https://intensa-emozione.github.io/LoLRoll/assets/valley.png">
 <meta name="theme-color" content="#091428">
 <link rel="icon" href="../assets/mark.svg">
-<link rel="stylesheet" href="../style.css?v=150">
-<script defer src="../roster.js?v=150"></script>
-<script defer src="../sync.js?v=150"></script>
-<script defer src="../effects.js?v=150"></script>
-<script defer src="../matchups.js?v=150"></script>
-<script defer src="../app.js?v=150"></script>
-<script defer src="../panels.js?v=150"></script>
-<script defer src="../rooms.js?v=150"></script>
+<link rel="stylesheet" href="../style.css?v=160">
+<script defer src="../roster.js?v=160"></script>
+<script defer src="../sync.js?v=160"></script>
+<script defer src="../effects.js?v=160"></script>
+<script defer src="../matchups.js?v=160"></script>
+<script defer src="../app.js?v=160"></script>
+<script defer src="../panels.js?v=160"></script>
+<script defer src="../team.js?v=160"></script>
+<script defer src="../rooms.js?v=160"></script>
 </head>
 <body>
 <div id="sky" aria-hidden="true"></div>
@@ -54,17 +55,31 @@
     <button id="resumeAudio" hidden>Вернуть звук</button>
     <button id="copyCode" title="Скопировать код"><span>Комната</span> <b id="roomCode"></b></button>
     <button id="invite" data-icon="link">Пригласить</button>
+    <button id="ruleButton" hidden>Правила</button>
+    <button id="teamHistory">История</button>
     <button id="quit">Выйти</button>
   </div>
   <div class="intro"><div class="kicker" id="members"></div><h2 id="roomTitle" aria-live="polite">Сбор команды</h2></div>
   <div id="teamCards"></div>
+  <div id="lineup" hidden></div>
   <div class="teamActions">
     <button id="teamSpin" class="action" data-icon="dice">Начать раунд</button>
     <button id="shareResults" hidden>Скопировать результаты</button>
   </div>
   <div id="roomHint" role="status"></div>
 </section>
-<footer><span>LolRoll &nbsp; v1.5.0</span><span id="amount" aria-live="polite"></span></footer>
+<footer><span>LolRoll &nbsp; v1.6.0</span><span id="amount" aria-live="polite"></span></footer>
+<dialog id="rules" aria-labelledby="rulesHeading">
+  <div class="bar"><h2 id="rulesHeading">Правила комнаты</h2><button id="closeRules" data-icon="close" aria-label="Закрыть"></button></div>
+  <div class="bar"><strong>Доступные роли</strong><span id="roleCount"></span></div>
+  <div id="roleChoices"></div>
+  <div class="bar"><strong>Запреты чемпионов</strong><button id="onlyBanned" aria-pressed="false"></button></div>
+  <input type="search" id="banSearch" placeholder="Найти чемпиона…" aria-label="Найти чемпиона для запрета">
+  <div class="bar" id="banTools"><button id="banAll">Запретить найденных</button><button id="allowAll">Снять запреты</button></div>
+  <div id="banList"></div>
+  <div id="ruleNote" role="status"></div>
+  <div class="bar" id="ruleActions"><button id="resetRules">По умолчанию</button><button id="applyRules" class="action">Применить</button></div>
+</dialog>
 <dialog id="lobby" aria-labelledby="lobbyTitle">
   <div class="bar"><h2 id="lobbyTitle">Комната друзей</h2><button id="closeLobby" aria-label="Закрыть" data-icon="close"></button></div>
   <p>Соберите от 2 до 5 игроков. Рулетка выберет всем разные роли и чемпионов из общего списка. Для новой комнаты оставьте код пустым.</p>
@@ -78,6 +93,7 @@
 </dialog>
 <dialog id="panel" aria-labelledby="heading">
   <div class="bar"><h2 id="heading"></h2><button id="close" data-icon="close" aria-label="Закрыть"></button></div>
+  <div id="journal" hidden></div>
   <div id="catalog">
     <input id="search" type="search" aria-label="Найти чемпиона" placeholder="Поиск по имени…">
     <div class="bar"><span id="count"></span><button id="toggle"></button></div>

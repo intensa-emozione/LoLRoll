@@ -4,7 +4,7 @@ const {chromium}=require('playwright');
 const fs=require('node:fs');
 const path=require('node:path');
 const assert=require('node:assert/strict');
-const {randomUUID,createHash}=require('node:crypto');
+const {randomUUID}=require('node:crypto');
 const root=process.cwd();
 const site='https://intensa-emozione.github.io/LoLRoll/';
 const api='https://lolroll-roster-intensa.flutedaria128.chatgpt.site';
@@ -14,32 +14,15 @@ if(process.env.LOLROLL_PORTRAIT)special.image='portrait/'+randomUUID()+'.webp';
 const screenshots=process.env.LOLROLL_SHOTS;
 const checkKey=randomUUID().replaceAll('-','').repeat(2);
 const workerDir=process.env.LOLROLL_WORKER;
-function isolatedWorker(){
-  const files=new Map();
-  const env={OWNER_DIGEST:createHash('sha256').update(checkKey).digest('hex'),BUCKET:{
-    async get(key){return files.get(key)},
-    async put(key,value,{onlyIf}={}){
-      const current=files.get(key);
-      if(onlyIf&&(onlyIf.etagMatches!==current?.etag||onlyIf.etagDoesNotMatch==='*'&&current))return null;
-      const item={etag:randomUUID(),json:async()=>JSON.parse(value)};
-      files.set(key,item);return item;
-    },
-    async delete(key){files.delete(key)}
-  }};
-  env.BUCKET.put('changes.json',JSON.stringify(snapshot));
-  const read=name=>fs.readFileSync(path.join(workerDir,name),'utf8');
-  const source=read('worker.mjs').replace(/^import .*cloudflare:workers.*$/m,'')
-    .replace('export default {','const worker={');
-  return new Function('env',source+'\nconst BASE='+read('base.json')+';\n'+read('rooms.js')+'\nreturn worker;')(env);
-}
-const worker=workerDir&&isolatedWorker();
+const isolatedWorker=require('./worker.cjs');
+const worker=workerDir&&isolatedWorker(workerDir,snapshot,checkKey);
 const errors=[],offline=new Set(),clips=[],starts=[],ends=[];
 let browser,force=false;
 const shot=async(p,name)=>{
   if(screenshots)await p.screenshot({path:path.join(screenshots,name+'.png'),fullPage:true});
 };
-async function open(suffix='',width=1366,height=768,reducedMotion='no-preference'){
-  const p=await browser.newPage({viewport:{width,height},reducedMotion});
+async function open(suffix='',width=1366,height=768,reducedMotion='no-preference',clientRoot=root){
+  const p=await browser.newPage({viewport:{width,height},reducedMotion,serviceWorkers:'block'});
   p.setDefaultTimeout(15000);
   p.on('pageerror',e=>{errors.push(e);console.error(e)});
   await p.exposeFunction('onClip',duration=>clips.push({p,duration}));
@@ -55,19 +38,20 @@ async function open(suffix='',width=1366,height=768,reducedMotion='no-preference
       }).observe(document.querySelector('#teamCards'),{attributes:true,attributeFilter:['class']});
     });
   });
-  await p.route('**/*',async route=>{
+  await p.context().route('**/*',async route=>{
     const req=route.request(),url=req.url();
     if(url.startsWith(site)){
       const name=url.slice(site.length).split(/[?#]/)[0];
-      return route.fulfill({path:path.join(root,name.endsWith('/')||!name?name+'index.html':name)});
+      return route.fulfill({path:path.join(clientRoot,name.endsWith('/')||!name?name+'index.html':name)});
     }
     if(!url.startsWith(api+'/'))return route.abort();
     if(offline.has(p))return route.abort();
     const headers={'access-control-allow-origin':new URL(site).origin};
-    if(url.startsWith(api+'/portrait/'))return route.fulfill({headers,path:process.env.LOLROLL_PORTRAIT});
+    if(url.startsWith(api+'/portrait/')&&special.image&&url===api+'/'+special.image)return route.fulfill({headers,path:process.env.LOLROLL_PORTRAIT});
     if(!worker&&url===api+'/roster')return route.fulfill({headers,json:snapshot});
     assert(worker);
     const res=await worker.fetch(new Request(url,{method:req.method(),headers:req.headers(),body:req.postData()}));
+    if(url.startsWith(api+'/portrait/')||url.startsWith(api+'/sound/'))return route.fulfill({headers:Object.fromEntries(res.headers),status:res.status,body:Buffer.from(await res.arrayBuffer())});
     const body=await res.text();
     if(url===api+'/rooms'&&res.ok){
       const state=JSON.parse(body);
@@ -254,6 +238,7 @@ async function editor(){
   assert(await p.isChecked('#legendary'));
   assert.equal(await p.inputValue('#clip'),'patokin');
   const editable=await p.isEnabled('#legendary');
+  assert.equal(await p.isEnabled('#profile'),editable);
   if(editable){
     await p.selectOption('#profile','sun');
     await p.selectOption('#clip','');
@@ -276,11 +261,196 @@ async function editor(){
   assert.equal((await worker.fetch(new Request(api+'/check',{method:'POST'}))).status,403);
   console.log('PASS protected editor',editable?'effects v1, legacy save, invalid audio, conflict':'v2 read-only effects');
 }
+async function rulesAndHistory(){
+  force=false;
+  const host=await open();
+  await host.click('#rooms');await host.fill('#alias','Лидер');await host.click('#connect');
+  await host.waitForSelector('#team');
+  const code=await host.innerText('#roomCode');
+  const guest=await open('?room='+code,375,812);
+  await guest.fill('#alias','Игрок2');await guest.click('#connect');
+  const pages=[host,guest];
+  await host.waitForSelector('#teamSpin:enabled');
+  if(await host.isHidden('#ruleButton')){
+    await Promise.all(pages.map(p=>p.close()));
+    console.log('PASS v2 server fallback without unsupported actions');return;
+  }
+  await host.click('#ruleButton');
+  for(const role of [2,4,5])await host.click('#roleChoices [value="'+role+'"]');
+  await host.click('#banAll');assert(await host.isDisabled('#applyRules'));
+  const allow=async id=>{
+    await host.fill('#banSearch',id);
+    await host.uncheck('#banList input[value="'+id+'"]');
+  };
+  await allow('Garen');await allow('Aatrox');
+  await host.click('#applyRules');
+  await host.waitForFunction(()=>document.querySelector('#ruleNote').textContent.includes('не хватает'));
+  await allow('Azir');
+  await host.fill('#banSearch','');
+  await shot(host,'rules');
+  await host.click('#applyRules');await host.waitForSelector('#rules',{state:'hidden'});
+  await guest.waitForFunction(()=>document.querySelector('#ruleButton').textContent.includes('2 / 5'));
+  await guest.click('#ruleButton');assert(await guest.isHidden('#applyRules'));
+  assert(await guest.locator('#roleChoices button').first().isDisabled());
+  await guest.click('#onlyBanned');
+  assert.equal(await guest.locator('#banList input:checked').count(),171);
+  await shot(guest,'rules-mobile');await guest.click('#closeRules');
+  starts.length=0;
+  await host.click('#teamSpin');
+  await Promise.all(pages.map(p=>p.waitForSelector('#teamCards.complete')));
+  const original=starts[0].picks;
+  assert(original.every(x=>[1,3].includes(x.role)&&['Garen','Aatrox','Azir'].includes(x.champ.id)));
+  assert.equal(await guest.locator('.reroll').count(),0);
+  await host.click('#lineup summary');await host.waitForTimeout(1000);
+  await shot(host,'lineup');await shot(guest,'lineup-mobile');
+  const noAlternative=original.find(x=>x.role===3);
+  const pos=await host.evaluate(()=>[...document.querySelectorAll('.member')].findIndex(m=>m.querySelector('.pick small').textContent==='Мид'));
+  assert(noAlternative&&pos>=0);
+  await host.locator('.reroll').nth(pos).click();
+  await host.waitForFunction(()=>document.querySelector('#toast').textContent.includes('нет свободного'));
+  assert(await host.isVisible('#teamCards.complete'));
+  const changed=original.find(x=>x.role===1);
+  const saved=original.find(x=>x.role===3);
+  starts.length=0;
+  await host.locator('.reroll').nth(1-pos).click();
+  await guest.waitForSelector('#teamCards.rolling .fixed');
+  await guest.reload();await guest.waitForSelector('#teamCards.rolling .fixed');
+  await guest.waitForSelector('#teamCards.rolling .belt');
+  assert.equal(await guest.locator('.belt').count(),1);
+  await shot(guest,'reroll');
+  await Promise.all(pages.map(p=>p.waitForSelector('#teamCards.complete')));
+  assert.deepEqual(starts[0].picks.find(x=>x.id===saved.id),saved);
+  assert.notEqual(starts[0].picks.find(x=>x.id===changed.id).champ.id,changed.champ.id);
+  assert.deepEqual(await host.locator('.pick').allTextContents(),await guest.locator('.pick').allTextContents());
+  for(const [i,p] of pages.entries()){
+    const expected=i===pos?1:2;
+    await p.reload();await p.waitForSelector('#teamCards.settled');
+    await p.click('#teamHistory');await p.waitForSelector('#roomLog[aria-pressed=true]');
+    assert.equal(await p.locator('#list .row').count(),expected);
+    assert(!(await p.evaluate(()=>localStorage.getItem('lolroll-my-room-draws-1'))).includes(code));
+    await p.click('#collection');assert.equal(await p.locator('#list .row').count(),expected);
+    if(expected===2)await shot(p,'collection');
+    await p.click('#soloLog');assert.equal(await p.locator('#list .row').count(),0);
+    await p.click('#roomLog');await p.click('#clear');await p.click('#clear');await p.reload();
+    await p.waitForSelector('#teamCards.settled');await p.click('#teamHistory');
+    assert.equal(await p.locator('#list .row').count(),0);
+  }
+  await Promise.all(pages.map(p=>p.close()));
+  console.log('PASS UI rules, limited pool, invalid assignment, one-card reroll, reconnect, private history and clear');
+}
+async function audioEditor(){
+  const p=await open('intensa-emozione/#'+checkKey,1366,1050);
+  p.on('dialog',d=>d.accept());
+  await p.click('#config');await p.fill('#find','Aatrox');await p.click('#entries .row');
+  if(await p.isHidden('#chooseAudio')){await p.close();return}
+  await p.check('#legendary');await p.selectOption('#profile','aurora');await p.selectOption('#sparkLevel','2');
+  for(const [mimeType,buffer] of [['audio/mpeg',Buffer.from('<script>')],['text/plain',fs.readFileSync('assets/audio/patokin.mp3')],['audio/mpeg',Buffer.alloc(1048577)]]){
+    await p.setInputFiles('#customAudio',{name:'test.mp3',mimeType,buffer});
+    await p.waitForFunction(()=>document.querySelector('#notice').textContent.includes('Не удалось'));
+    assert.equal(await p.inputValue('#clip'),'');
+  }
+  await p.setInputFiles('#customAudio',{name:'long.wav',mimeType:'audio/wav',buffer:isolatedWorker.wave(290000)});
+  await p.waitForFunction(()=>!document.getElementById('chooseAudio').disabled);
+  assert.equal(await p.inputValue('#clip'),'');
+  await p.setInputFiles('#customAudio',{name:'short.wav',mimeType:'audio/wav',buffer:isolatedWorker.wave(12000)});
+  await p.waitForFunction(()=>document.querySelector('#notice').textContent.includes('0.5'));
+  await p.setInputFiles('#customAudio','assets/audio/patokin.mp3');
+  await p.waitForFunction(()=>document.querySelector('#notice').textContent.includes('5.2'));
+  await p.waitForFunction(()=>document.querySelector('#clip').value==='custom');
+  clips.length=0;
+  await p.click('#previewEffect');await p.waitForSelector('#portrait[data-legend=aurora]');
+  await p.waitForTimeout(600);assert.equal(clips.length,1);
+  await shot(p,'editor');
+  await p.setViewportSize({width:360,height:780});
+  await p.locator('#save').scrollIntoViewIfNeeded();
+  assert(await p.evaluate(()=>document.getElementById('editor').scrollWidth<=document.getElementById('editor').clientWidth));
+  await shot(p,'editor-mobile');
+  await p.click('#save');await p.waitForSelector('#browse');
+  await p.click('#entries .row');
+  assert.equal(await p.inputValue('#clip'),'custom');
+  assert.equal(await p.inputValue('#sparkLevel'),'2');
+  await p.close();
+  const game=await open('',390,844,'reduce');
+  await game.waitForFunction(()=>lookup.get('Aatrox').audio==='custom');
+  await game.click('#library');await game.fill('#search','Aatrox');
+  await game.getByText('Только найденные').click();await game.click('#close');
+  await game.click('#spin');await game.waitForSelector('.won[data-legend=aurora]');
+  await game.waitForTimeout(300);assert.equal(clips.length,2);
+  assert(Math.abs(clips[1].duration-5.22)<.1);
+  assert.match(await game.getAttribute('.allyLink','href'),/aatrox\/synergies\/top/);
+  await game.click('#spin');await game.waitForTimeout(500);
+  await game.click('#past');await game.click('#collection');
+  assert.equal(await game.locator('#list .rareRow').count(),1);
+  assert.deepEqual(await game.locator('.totals b').allTextContents(),['2','1','1','2']);
+  await shot(game,'legends');
+  await game.close();
+  console.log('PASS upload MIME/size/decode, preview, publish, persisted custom audio playback and collection');
+}
+async function mixedClients(){
+  const host=await open();
+  await host.click('#rooms');await host.fill('#alias','Лидер');await host.click('#connect');await host.waitForSelector('#team');
+  const code=await host.textContent('#roomCode');
+  const old=await open('?room='+code,1024,768,'reduce',process.env.OLD_CLIENT);
+  await old.fill('#alias','Игрок');await old.click('#connect');
+  await host.waitForSelector('#teamSpin:enabled');
+  await host.click('#ruleButton');
+  for(const role of [2,4,5])await host.click('#roleChoices [value="'+role+'"]');
+  await host.fill('#banSearch','Azir');await host.check('#banList input[value=Azir]');
+  await host.click('#applyRules');await host.waitForSelector('#rules',{state:'hidden'});
+  for(const start of ['#teamSpin','.mine .reroll']){
+    await host.click(start);await host.waitForSelector('#teamCards.rolling');
+    await old.waitForSelector('#teamCards.rolling');
+    await Promise.all([host,old].map(p=>p.waitForSelector('#teamCards.complete')));
+    assert.deepEqual(await host.locator('.pick').allTextContents(),await old.locator('.pick').allTextContents());
+    assert(!(await old.locator('#teamCards').textContent()).includes('Азир'));
+  }
+  await old.reload();await old.waitForSelector('#teamCards.settled');
+  assert.deepEqual(await host.locator('.pick').allTextContents(),await old.locator('.pick').allTextContents());
+  await old.close();await host.close();
+  console.log('PASS actual 1.5 guest, 1.6 host, restricted round, reroll and restore');
+}
+async function demo(smoke){
+  assert(worker,'Укажите доверенную копию обработчика в LOLROLL_WORKER.');
+  const host=await open();
+  await host.click('#rooms');await host.fill('#alias','Ведущий');await host.click('#connect');
+  await host.waitForSelector('#team');
+  const guest=await open('?room='+await host.textContent('#roomCode'),390,844);
+  await guest.fill('#alias','Гость');await guest.click('#connect');
+  await host.waitForSelector('#teamSpin:enabled');
+  const owner=await open('intensa-emozione/#'+checkKey,1250,900);
+  await owner.waitForSelector('#config');
+  await owner.click('#config');await owner.fill('#find','Aatrox');await owner.click('#entries .row');
+  await host.click('#ruleButton',{timeout:4000});
+  await host.bringToFront();
+  console.log('Локальная демонстрация. Комната и редактор используют только память этого процесса.');
+  if(smoke){
+    assert(await owner.isVisible('#chooseAudio'));
+    assert(await guest.isVisible('#ruleButton'));
+    assert(await host.isVisible('#applyRules'));
+    console.log('PASS demo');
+  }else{
+    console.log('Закройте окна Chromium или нажмите Enter в терминале, чтобы завершить.');
+    await new Promise(resolve=>{
+      process.stdin.once('data',resolve);
+      browser.once('disconnected',resolve);
+    });
+    process.stdin.pause();
+  }
+}
 async function main(){
-  browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH});
+  const interactive=process.argv.includes('--demo');
+  browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH,headless:!interactive});
   try{
-    if(!process.env.EDITOR_ONLY){await solo();await offlineBuild()}
-    if(worker){if(!process.env.EDITOR_ONLY)await party();await editor()}
+    if(interactive||process.argv.includes('--demo-smoke')){
+      await demo(!interactive);assert.deepEqual(errors,[]);return;
+    }
+    if(process.env.OLD_CLIENT){await mixedClients();assert.deepEqual(errors,[]);return}
+    if(!process.env.EDITOR_ONLY&&!process.env.EXTENDED_ONLY){await solo();await offlineBuild()}
+    if(worker){
+      if(!process.env.EDITOR_ONLY&&!process.env.EXTENDED_ONLY)await party();
+      if(!process.env.EDITOR_ONLY)await rulesAndHistory();
+      await editor();await audioEditor();
+    }
     else console.log('SKIP rooms/editor: set LOLROLL_WORKER');
     assert.deepEqual(errors,[]);
   }finally{await browser.close()}

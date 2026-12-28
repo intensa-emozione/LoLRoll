@@ -19,11 +19,15 @@ const sounds=new Map([
 const presets=new Map([
   ['user-b75eaf3c-77a7-4408-8e56-b92422fe14d5',{legendary:true,profile:'ember',audio:'patokin'}]
 ]);
+const validClip=path=>typeof path==='string'&&/^sound\/[a-f0-9-]{36}\.wav$/.test(path);
 function effectFor(c){
   const settings=typeof c.legendary==='boolean'?c:presets.get(c.id);
   if(!settings?.legendary)return null;
-  return {legendary:true,profile:settings.profile==='sun'?'sun':'ember',
-    audio:sounds.has(settings.audio)?settings.audio:''};
+  const custom=settings.audio==='custom'&&validClip(settings.sound);
+  return {legendary:true,profile:['sun','aurora'].includes(settings.profile)?settings.profile:'ember',
+    sparks:[0,1,2].includes(settings.sparks)?settings.sparks:1,
+    audio:custom?'custom':sounds.has(settings.audio)?settings.audio:'',
+    sound:custom?settings.sound:undefined};
 }
 const buffers=new Map();
 let playing;
@@ -32,17 +36,24 @@ function stopClip(){
 }
 function prepareClip(effect){
   if(!effect?.audio||!prefs.sound||!context)return;
-  if(buffers.has(effect.audio))return buffers.get(effect.audio).ready;
-  const name=effect.audio,asset=sounds.get(name);
-  if(!asset||!/^[-a-z0-9]+\.mp3$/.test(asset.file)||asset.bytes>1024*1024)return;
-  const ctx=context;
-  const url=(adminPage?'../':'')+'assets/audio/'+asset.file;
+  const custom=effect.audio==='custom',name=custom?effect.sound:effect.audio;
+  if(buffers.has(name))return buffers.get(name).ready;
+  const asset=sounds.get(name);
+  if(custom){
+    if(!validClip(name)||typeof sharedRoster==='undefined')return;
+  }else if(!asset||!/^[-a-z0-9]+\.mp3$/.test(asset.file)||asset.bytes>1024*1024)return;
+  const ctx=context,limit=custom?576044:asset.bytes;
+  const url=custom?sharedRoster.api+'/'+name:(adminPage?'../':'')+'assets/audio/'+asset.file;
+  if(buffers.size>=12)buffers.delete(buffers.keys().next().value);
   const record={};buffers.set(name,record);
   record.ready=fetch(url,{credentials:'omit',redirect:'error',signal:AbortSignal.timeout(6000)})
     .then(async res=>{
-      if(!res.ok||Number(res.headers.get('Content-Length'))>asset.bytes)throw Error();
+      if(!res.ok||Number(res.headers.get('Content-Length'))>limit)throw Error();
       const bytes=await res.arrayBuffer(),head=new Uint8Array(bytes);
-      if(bytes.byteLength!==asset.bytes||
+      if(custom){
+        if(res.headers.get('Content-Type')?.split(';')[0]!=='audio/wav'||bytes.byteLength>limit||
+          String.fromCharCode(...head.slice(0,4))!=='RIFF'||String.fromCharCode(...head.slice(8,12))!=='WAVE')throw Error();
+      }else if(bytes.byteLength!==asset.bytes||
         !(String.fromCharCode(...head.slice(0,3))==='ID3'||(head[0]===255&&(head[1]&224)===224)))throw Error();
       const buffer=await ctx.decodeAudioData(bytes);
       if(buffer.duration<=0||buffer.duration>12)throw Error();
@@ -52,7 +63,7 @@ function prepareClip(effect){
 }
 function playClip(effect){
   if(!prefs.sound||!context||!effect?.audio)return false;
-  const buffer=buffers.get(effect.audio)?.buffer;
+  const buffer=buffers.get(effect.audio==='custom'?effect.sound:effect.audio)?.buffer;
   if(!buffer)return false;
   stopClip();
   const source=context.createBufferSource();
@@ -103,12 +114,12 @@ function camera(scene){
 }
 function burst(target,effect){
   if(!motionEnabled())return;
-  const count=effect?48:20;
+  const count=effect?([0,48,72][effect.sparks]??48):20;
   const radius=Math.min(270,target.clientHeight*.78);
   for(let i=0;i<count;i++){
     const spark=document.createElement('i'),angle=i*2.39996;
     spark.className='spark';
-    spark.style.color=pick(effect?['#ffad38','#fff6b8','#ff6b20']:['#7dfaf0','#ffe29c']);
+    spark.style.color=pick(effect?.profile==='aurora'?['#59ffe0','#abaaff','#eed8ff']:effect?['#ffad38','#fff6b8','#ff6b20']:['#7dfaf0','#ffe29c']);
     target.append(spark);
     const x=Math.cos(angle)*radius,y=Math.sin(angle)*radius*.84;
     const move=k=>'translate('+x*k+'px,'+y*k+'px) rotate('+angle+'rad)';

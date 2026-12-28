@@ -47,6 +47,8 @@ const sharedRoster=(()=>{
       cache:'no-store',credentials:'omit',referrerPolicy:'no-referrer',redirect:'error',signal:AbortSignal.timeout(body?20000:8000)});
     if(resp.status===403)throw Error('Ссылка недействительна. Доступ к редактору закрыт.');
     if(resp.status===409)throw Error('Список уже изменён. Закройте редактор и откройте заново.');
+    if(resp.status===413)throw Error('Слишком большой файл. Уменьшите портрет или звук.');
+    if(resp.status===400)throw Error('Проверьте данные карточки и формат звука.');
     if(!resp.ok)throw Error('Не удалось получить данные. Попробуйте ещё раз.');
     return resp.json();
   }
@@ -66,9 +68,9 @@ const sharedRoster=(()=>{
         if(!/^[a-f0-9]{64}$/.test(key))throw Error('Некорректная ссылка редактора.');
         const data=await request('/check',{});
         if(!spinning&&!document.querySelector('dialog[open]'))apply(data);
-        const {setup}=await import('./editor.js?v=150');
+        const {setup}=await import('./editor.js?v=160');
         setup({
-          overrides,canEditEffects:data.effectsVersion===1,
+          overrides,canEditEffects:data.effectsVersion===1,canUpload:data.audioVersion===1,
           async reload(){ticket++;const d=await request('/check',{});apply(d)},
           async publish(change){ticket++;apply(await request('/save',{...change,version}))},
           notify
@@ -79,6 +81,8 @@ const sharedRoster=(()=>{
     refresh();
     setInterval(refresh,30000);
     $('panel').addEventListener('close',refresh);
+    $('lobby').addEventListener('close',refresh);
+    $('rules').addEventListener('close',refresh);
     document.addEventListener('visibilitychange',refresh);
     window.addEventListener('online',refresh);
   }

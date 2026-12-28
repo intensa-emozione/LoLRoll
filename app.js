@@ -296,7 +296,7 @@ async function spin(){
     if($('config'))$('config').disabled=false;
     $('stage').classList.remove('rolling');
     $('stage').classList.add('won');
-    prefs.history.unshift({id:c.id,r,time:Date.now()});prefs.history.length=Math.min(50,prefs.history.length);
+    prefs.history.unshift({id:c.id,r,time:Date.now(),legendary:!!effect});prefs.history.length=Math.min(50,prefs.history.length);
     persist();
     $('spin').disabled=$('library').disabled=$('past').disabled=false;
     $('filters').inert=$('roles').inert=false;

@@ -1,4 +1,4 @@
-export function setup({overrides,canEditEffects,reload,publish,notify}){
+export function setup({overrides,canEditEffects,canUpload,reload,publish,notify}){
 document.body.insertAdjacentHTML('beforeend',`<dialog id="editor" aria-labelledby="editTitle">
   <div class="bar"><h2 id="editTitle">Редактор</h2><button id="exitEdit" data-icon="close" aria-label="Закрыть"></button></div>
   <section id="browse">
@@ -31,6 +31,10 @@ document.body.insertAdjacentHTML('beforeend',`<dialog id="editor" aria-labelledb
       <label><input id="legendary" type="checkbox">Легендарная</label>
       <label>Эффект<select id="profile"><option value="ember">Пламя</option><option value="sun">Солнце</option></select></label>
       <label>Звук<select id="clip"><option value="">Обычный</option></select></label>
+      <label id="sparkField">Искры<select id="sparkLevel"><option value="0">Нет</option><option value="1">Обычные</option><option value="2">Много</option></select></label>
+      <input type="file" id="customAudio" hidden accept=".mp3,.wav,audio/mpeg,audio/wav">
+      <button type="button" id="chooseAudio">Выбрать звук</button>
+      <button type="button" id="previewEffect">Проверить эффект</button>
       <p id="effectsNote"></p>
     </fieldset>
     <div id="notice" role="alert"></div>
@@ -40,12 +44,21 @@ document.body.insertAdjacentHTML('beforeend',`<dialog id="editor" aria-labelledb
 $('library').insertAdjacentHTML('afterend',`<button id="config" aria-label="Редактор чемпионов" title="Редактор чемпионов" data-icon="edit"><span>Редактор</span></button>`);
 for(const b of document.querySelectorAll('#config,#editor [data-icon]'))b.insertAdjacentHTML('afterbegin',icon(b.dataset.icon));
 for(const [id,sound] of sounds)$('clip').add(new Option(sound.title,id));
-$('effectsNote').textContent=canEditEffects
+let pendingAudio,previewId=0;
+if(canUpload){
+  $('profile').add(new Option('Сияние','aurora'));
+  $('clip').add(new Option('Свой файл','custom'));
+}
+$('sparkField').hidden=$('chooseAudio').hidden=!canUpload;
+$('effectsNote').textContent=canUpload
+  ?'MP3 или WAV до 1 МиБ и 12 секунд. После публикации звук доступен всем игрокам. Используйте записи, на которые у вас есть права.'
+  :canEditEffects
   ?'Эффект не меняет вероятность выпадения. Новые звуки добавляются в сборку сайта.'
   :'Просмотр. Для изменения редкости требуется обновление сервера.';
 function effectControls(){
   $('legendary').disabled=busy||!canEditEffects;
-  $('profile').disabled=$('clip').disabled=$('legendary').disabled||!$('legendary').checked;
+  $('previewEffect').disabled=busy||!$('legendary').checked;
+  $('profile').disabled=$('chooseAudio').disabled=$('sparkLevel').disabled=$('clip').disabled=$('legendary').disabled||!$('legendary').checked;
 }
 $('legendary').onchange=effectControls;
 const maxFile=10*1024*1024;
@@ -66,6 +79,64 @@ async function thumbnail(blob){
     return await new Promise((resolve,reject)=>canvas.toBlob(b=>b?resolve(b):reject(),'image/webp',.93));
   }finally{image.close()}
 }
+// Decode only locally. Encode a new WAV with a fixed 44-byte header, no tags.
+async function clipFile(file){
+  if(!file.size||file.size>1048576)throw Error();
+  const data=await file.arrayBuffer(),bytes=new Uint8Array(data);
+  const head=String.fromCharCode(...bytes.slice(0,12));
+  const wav=/\.wav$/i.test(file.name)&&['audio/wav','audio/x-wav','audio/wave'].includes(file.type)&&
+    head.startsWith('RIFF')&&head.slice(8)==='WAVE';
+  const mp3=/\.mp3$/i.test(file.name)&&['audio/mpeg','audio/mp3'].includes(file.type)&&
+    (head.startsWith('ID3')||(bytes[0]===255&&(bytes[1]&224)===224));
+  if(!wav&&!mp3)throw Error();
+  const decoded=await new OfflineAudioContext(1,1,24000).decodeAudioData(data);
+  if(decoded.duration<=0||decoded.duration>12||decoded.numberOfChannels>2)throw Error();
+  const pcm=new ArrayBuffer(44+decoded.length*2),v=new DataView(pcm);
+  const text=(pos,s)=>[...s].forEach((c,i)=>v.setUint8(pos+i,c.charCodeAt(0)));
+  text(0,'RIFF');v.setUint32(4,pcm.byteLength-8,true);text(8,'WAVEfmt ');
+  v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);
+  v.setUint32(24,24000,true);v.setUint32(28,48000,true);v.setUint16(32,2,true);
+  v.setUint16(34,16,true);text(36,'data');v.setUint32(40,pcm.byteLength-44,true);
+  const left=decoded.getChannelData(0),right=decoded.numberOfChannels>1?decoded.getChannelData(1):left;
+  for(let i=0;i<decoded.length;i++){
+    v.setInt16(44+i*2,Math.max(-1,Math.min(1,(left[i]+right[i])/2))*32767,true);
+  }
+  return new Blob([pcm],{type:'audio/wav'});
+}
+$('chooseAudio').onclick=()=>$('customAudio').click();
+$('customAudio').onchange=async e=>{
+  const file=e.target.files[0];e.target.value='';
+  if(!file||!canUpload||busy)return;
+  lockForm(true);
+  try{
+    pendingAudio=await clipFile(file);$('clip').value='custom';
+    $('notice').textContent='Звук готов · '+((pendingAudio.size-44)/48000).toFixed(1)+' с';
+  }catch{$('notice').textContent='Не удалось прочитать звук. Нужен MP3 или WAV до 1 МиБ и 12 секунд.'}
+  finally{lockForm(false)}
+};
+function endPreview(){
+  previewId++;stopClip();delete $('portrait').dataset.legend;
+  $('portrait').querySelectorAll('.spark').forEach(el=>el.remove());
+}
+$('previewEffect').onclick=async()=>{
+  endPreview();const id=previewId;
+  const effect={profile:$('profile').value,audio:$('clip').value,sparks:+$('sparkLevel').value,sound:editing.sound};
+  if(effect.audio==='custom'&&!pendingAudio&&!effect.sound)return $('customAudio').click();
+  $('notice').textContent=prefs.sound?'':'Звук выключен в меню рулетки.';
+  initAudio();
+  try{
+    const local=effect.audio==='custom'&&pendingAudio;
+    let buffer;
+    if(prefs.sound&&local)buffer=await context.decodeAudioData(await local.arrayBuffer());
+    else await prepareClip(effect);
+    if(id!==previewId)return;
+    $('portrait').dataset.legend=effect.profile;burst($('portrait'),effect);
+    if(prefs.sound&&buffer&&context){
+      const source=context.createBufferSource();source.buffer=buffer;source.connect(context.destination);
+      playing=source;source.onended=()=>{if(playing===source)playing=null};source.start();
+    }else if(!playClip(effect))tone(493,.5);
+  }catch{if(id===previewId)$('notice').textContent='Не удалось воспроизвести звук.'}
+};
 let editing, pendingPhoto, tempUrl, busy=false;
 const descriptions={melee:'Ближний',ranged:'Дальний'};
 const choices=labels.slice(1).map((text,i)=>'<label><input type="checkbox" name="role" value="'+(i+1)+'">'+text+'</label>');
@@ -82,7 +153,7 @@ function cleanup(){
   tempUrl=undefined;pendingPhoto=undefined;
 }
 function browse(){
-  cleanup();
+  endPreview();pendingAudio=null;cleanup();
   $('form').hidden=true;$('browse').hidden=false;
   $('editTitle').textContent='Редактор';
   showEntries();
@@ -104,7 +175,7 @@ $('config').onclick=async()=>{
 $('find').oninput=()=>{showEntries();$('entries').scrollTop=0};
 $('exitEdit').onclick=()=>{if(!busy)$('editor').close()};
 $('editor').oncancel=e=>{if(busy||!$('form').hidden){e.preventDefault();if(!busy)browse()}};
-$('editor').onclose=cleanup;
+$('editor').onclose=()=>{endPreview();pendingAudio=null;cleanup()};
 $('entries').onclick=e=>{
   const id=e.target.closest('button')?.dataset.id;
   if(id)openForm(lookup.get(id));
@@ -113,13 +184,14 @@ $('add').onclick=()=>openForm({id:'user-'+crypto.randomUUID(),art:3,name:'',role
 $('cancel').onclick=()=>{if(!busy)browse()};
 function openForm(c){
   cleanup();
-  editing=c;
+  editing=c;pendingAudio=null;
   $('browse').hidden=true;$('form').hidden=false;
   $('editTitle').textContent=lookup.has(c.id)?'Изменить чемпиона':'Новый чемпион';
   const effect=effectFor(c);
   $('legendary').checked=!!effect;
   $('profile').value=effect?.profile||'ember';
   $('clip').value=effect?.audio||'';
+  $('sparkLevel').value=String(effect?.sparks??1);
   effectControls();
   $('nickname').value=c.name;
   $('notice').textContent='';
@@ -163,19 +235,24 @@ async function commit(c,photo){
   if(c&&!confirm('Опубликовать изменения для всех игроков?'))return;
   lockForm(true);$('notice').textContent='Публикуем…';
   try{
-    const encoded=photo?await new Promise((resolve,reject)=>{
+    const encode=blob=>new Promise((resolve,reject)=>{
       const reader=new FileReader();
-      reader.onload=()=>resolve(reader.result.split(',')[1]);reader.onerror=reject;reader.readAsDataURL(photo);
-    }):photo;
+      reader.onload=()=>resolve(reader.result.split(',')[1]);reader.onerror=reject;reader.readAsDataURL(blob);
+    });
+    const encoded=photo?await encode(photo):photo;
     const entry=c?{id:c.id,name:c.name,range:c.range,damage:c.damage,roles:c.roles}:null;
     if(entry&&canEditEffects){
       entry.legendary=$('legendary').checked;
       if(entry.legendary){
         entry.profile=$('profile').value;
         entry.audio=$('clip').value;
+        if(canUpload)entry.sparks=+$('sparkLevel').value;
       }
     }
-    await publish({id:editing.id,entry,photo:encoded});
+    const upload=entry?.audio==='custom'&&pendingAudio?
+      {mime:'audio/wav',data:await encode(pendingAudio)}:undefined;
+    if(entry?.audio==='custom'&&!upload&&!editing.sound)throw Error('Сначала выберите файл звука.');
+    await publish({id:editing.id,entry,photo:encoded,upload,audioVersion:canUpload?1:undefined});
     browse();selectSound();
     $('publicStatus').textContent='Опубликовано. Открытые страницы проверяют обновления каждые 30 секунд.';
   }catch(e){$('notice').textContent=e.message||'Ошибка публикации. Попробуйте ещё раз.'}

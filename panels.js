@@ -42,26 +42,85 @@ $('list').onchange=e=>{
 };
 $('search').oninput=()=>{renderList();$('list').scrollTop=0};
 $('library').onclick=()=>{
+  $('journal').hidden=true;
   $('heading').textContent='Чемпионы';
   $('catalog').hidden=false;
   $('search').value='';
   renderList();
   $('panel').showModal();$('list').scrollTop=0;
 };
-$('past').onclick=()=>{
-  $('heading').textContent='История';
-  $('catalog').hidden=true;
-  $('list').innerHTML=prefs.history.map(({id,r,time})=>{
-    const c=lookup.get(id);
-    return `<div class="row">${art(c)}<span>${c.name}<small>${labels[r]}</small></span><small>${new Date(time).toLocaleString('ru',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})}</small></div>`;
-  }).join('')||'<p class="empty">Здесь появятся результаты после первого вращения.</p>';
-  $('bottom').innerHTML=prefs.history.length?'<span>Последние результаты · '+prefs.history.length+'</span><button id="clear">Очистить</button>':'';
-  if($('clear'))$('clear').onclick=()=>{
-    $('clear').textContent='Подтвердить удаление';
-    $('clear').onclick=()=>{prefs.history=[];persist();$('panel').close()};
-  };
-  $('panel').showModal();$('list').scrollTop=0;
-};
+const journal=(()=>{
+  const key='lolroll-my-room-draws-1';
+  let sessionLog=[],memoryOnly=false;
+  function load(){
+    if(memoryOnly)return sessionLog;
+    try{
+      const entries=JSON.parse(localStorage.getItem(key)||'[]');
+      if(Array.isArray(entries))return entries.filter(e=>typeof e?.id==='string'&&Number.isInteger(e.r)&&
+        e.r>=1&&e.r<=5&&Number.isFinite(e.time)&&Math.abs(e.time)<8.64e15).slice(0,50);
+    }catch{}
+    return sessionLog;
+  }
+  function store(entries){
+    sessionLog=entries;
+    try{localStorage.setItem(key,JSON.stringify(entries))}
+    catch{memoryOnly=true}
+  }
+  function record({champ,role},time,reroll){
+    const log=load();
+    // A server finish timestamp is enough to suppress duplicate restores.
+    try{
+      if(sessionStorage.getItem('lolroll-last-finish')===String(time))return;
+      sessionStorage.setItem('lolroll-last-finish',String(time));
+    }catch{}
+    if(log.some(e=>e.time===time))return;
+    store([{id:champ.id,r:role,time,reroll,legendary:!!effectFor(champ)},...log].slice(0,50));
+  }
+  function open(team=false,collection=false){
+    $('catalog').hidden=true;$('journal').hidden=false;
+    $('heading').textContent='Мои результаты';
+    const log=team?load():prefs.history;
+    const counts=new Map();
+    for(const entry of log){
+      if(!counts.has(entry.id))counts.set(entry.id,[]);
+      counts.get(entry.id).push(entry);
+    }
+    const stat=(n,text)=>'<span><b>'+n+'</b>'+text+'</span>';
+    const legends=log.filter(x=>x.legendary===true).length;
+    const byRole=labels.slice(1).map((name,i)=>{
+      const n=log.filter(x=>x.r===i+1).length;
+      return '<span title="'+name+'">'+icon(i+1)+name+' <b>'+n+'</b></span>';
+    }).join('');
+    $('journal').innerHTML=`<div class="tabs"><button id="soloLog" aria-pressed="${!team}">Одиночная</button>
+      <button id="roomLog" aria-pressed="${team}">В комнате</button></div>
+      <div class="totals">${stat(log.length,'Броски')}${stat(counts.size,'Чемпионы')}${stat(log.length-counts.size,'Повторы')}${stat(legends,'Легенды')}</div>
+      <div class="roleStats">${byRole}</div>
+      <div class="tabs"><button id="recent" aria-pressed="${!collection}">Последние</button>
+      <button id="collection" aria-pressed="${collection}">Коллекция</button></div>`;
+    $('soloLog').onclick=()=>open(false,collection);$('roomLog').onclick=()=>open(true,collection);
+    $('recent').onclick=()=>open(team);$('collection').onclick=()=>open(team,true);
+    const groups=[...counts.values()].sort((a,b)=>b.length-a.length);
+    const items=collection?groups:log.map(e=>[e]);
+    $('list').innerHTML=items.map(group=>{
+      const {id,r,time,reroll}=group[0],c=lookup.get(id);
+      const rare=group.some(x=>x.legendary===true);
+      const detail=collection?[...new Set(group.map(x=>labels[x.r]))].join(' · '):labels[r]+(reroll?' · Замена':'');
+      const right=collection?'× '+group.length:new Date(time).toLocaleString('ru',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
+      return `<div class="row ${rare?'rareRow':''}">${c?art(c):''}<span>${rare?'✦ ':''}${c?.name||'Карточка удалена'}<small>${detail}</small></span><small>${right}</small></div>`;
+    }).join('')||'<p class="empty">Здесь появятся ваши результаты.</p>';
+    $('bottom').innerHTML='<span>Последние 50 · '+(memoryOnly&&team?'В этой вкладке':'В этом браузере')+'</span>'+
+      (log.length?'<button id="clear">Очистить</button>':'');
+    if($('clear'))$('clear').onclick=()=>{
+      $('clear').textContent='Удалить эту историю?';
+      $('clear').onclick=()=>{if(team)store([]);else{prefs.history=[];persist()}open(team,collection)};
+    };
+    if(!$('panel').open)$('panel').showModal();
+    $('list').scrollTop=0;
+  }
+  return {record,open};
+})();
+$('past').onclick=()=>journal.open();
+$('teamHistory').onclick=()=>journal.open(true);
 $('panel').onclose=()=>{if(dirty){preview();dirty=false}};
 $('panel').onclick=e=>{
   if(e.target!==$('panel'))return;
