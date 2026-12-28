@@ -80,7 +80,7 @@ function soundState(){
 }
 function initAudio(){
   if(!prefs.sound)return;
-  try{context??=new AudioContext();context.resume().catch(()=>{})}catch{}
+  try{context??=new AudioContext();context.resume().catch(()=>{});prepareIntro()}catch{}
 }
 function tone(hz,duration=.08,volume=.05,delay=0){
   if(!prefs.sound||!context)return;
@@ -94,7 +94,7 @@ function tone(hz,duration=.08,volume=.05,delay=0){
 }
 $('sound').onclick=()=>{
   prefs.sound=!prefs.sound;soundState();persist();
-  if(!prefs.sound&&context){stopClip();context.close().catch(()=>{});context=null}
+  if(!prefs.sound&&context){stopIntro();stopClip();context.close().catch(()=>{});context=null}
   initAudio();tone(660,.25);
   document.dispatchEvent(new Event('lolroll:audio'));
 };
@@ -270,8 +270,8 @@ async function spin(){
     });
     await Promise.race([Promise.allSettled(images.map(img=>img.decode())),delay(550)]);
     await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
-    sweep(110,440,.65,.045);
   }
+  if(!quick||!effect?.audio)startIntro();
   $('spin').querySelector('span').textContent='Выбор…';
   const lens=quick?null:camera($('stage'));
   let start,tick=3;
@@ -304,8 +304,10 @@ async function spin(){
     const tag=effect?'Легендарный чемпион':'Ваш чемпион';
     $('announcement').textContent=tag+' · '+c.name+', '+labels[r];
     $('resultTag').textContent=tag;
-    $('matchup').replaceChildren(matchups.link(c,r));
-    $('matchup').hidden=false;
+    const links=matchups.link(c,r);
+    $('matchup').replaceChildren(...(links?[links]:[]));
+    $('matchup').hidden=!links;
+    if(effect?.audio)stopIntro();
     if(!playClip(effect)){
       const root=[0,293.66,329.63,392,440,349.23][r];
       [1,1.25,1.5,2,3].forEach((v,i)=>tone(root*v,1.1,.053-i*.007,i*.082));

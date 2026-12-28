@@ -11,7 +11,7 @@ const css = read('style.css')
 const pictures = Object.fromEntries(fs.readdirSync('assets/champions').map(file=>[
   file.split('.')[0],data('champions/'+file,file.endsWith('.png')?'image/png':'image/jpeg')
 ]));
-const bundle = `<script>window.bundled={};
+const bundle = `<script>window.bundled={};window.rollIntro='${data('audio/start.wav','audio/wav')}';
 for(const [id,url] of Object.entries(${JSON.stringify(pictures)})){
   const [header,encoded]=url.split(',');
   const bytes=Uint8Array.from(atob(encoded),ch=>ch.charCodeAt(0));

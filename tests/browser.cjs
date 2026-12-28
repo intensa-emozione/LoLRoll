@@ -16,6 +16,7 @@ const checkKey=randomUUID().replaceAll('-','').repeat(2);
 const workerDir=process.env.LOLROLL_WORKER;
 const isolatedWorker=require('./worker.cjs');
 const worker=workerDir&&isolatedWorker(workerDir,snapshot,checkKey);
+const intros=[];
 const errors=[],offline=new Set(),clips=[],starts=[],ends=[];
 let browser,force=false;
 const shot=async(p,name)=>{
@@ -25,7 +26,7 @@ async function open(suffix='',width=1366,height=768,reducedMotion='no-preference
   const p=await browser.newPage({viewport:{width,height},reducedMotion,serviceWorkers:'block'});
   p.setDefaultTimeout(15000);
   p.on('pageerror',e=>{errors.push(e);console.error(e)});
-  await p.exposeFunction('onClip',duration=>clips.push({p,duration}));
+  await p.exposeFunction('onClip',duration=>(Math.abs(duration-2.7)<.01?intros:clips).push({p,duration}));
   await p.exposeFunction('onEnd',time=>ends.push(time));
   await p.addInitScript(()=>{
     const start=AudioBufferSourceNode.prototype.start;
@@ -117,7 +118,7 @@ async function solo(){
   await p.click('#library');await p.fill('#search','тестовая карта');
   await p.getByText('Только найденные').click();await p.click('#close');
   await p.click('#spin');await p.waitForSelector('.won[data-legend]');
-  assert.equal(clips.length,0);
+  assert.equal(clips.length,0);assert.equal(intros.length,0);
   await p.click('#sound');await p.click('#motion');
   const begin=Date.now();
   await p.click('#spin');await p.waitForSelector('.trails');await p.waitForTimeout(2180);
@@ -130,6 +131,8 @@ async function solo(){
   console.log('spin ms with preload + 300ms',Date.now()-begin,'min scale',scale);
   assert.equal(clips.length,1);assert(Math.abs(clips[0].duration-5.22)<.1);
   assert.equal(await p.textContent('.card.focus b'),special.name);
+  assert.equal(await p.locator('#matchup:visible,#matchup > *').count(),0);
+  assert.equal(intros.filter(x=>x.p===p).length,1);
   await shot(p,'legend');
   await p.setViewportSize({width:375,height:812});
   await p.waitForTimeout(800);await shot(p,'legend-mobile');
@@ -193,7 +196,7 @@ async function party(){
   const check=async n=>{
     await Promise.all(pages.map(p=>p.waitForFunction(n=>document.querySelectorAll('.member').length===n,n)));
     assert(await guest.isHidden('#teamSpin'));
-    starts.length=0;ends.length=0;
+    starts.length=0;ends.length=0;intros.length=0;
     await host.click('#teamSpin');
     await host.waitForSelector('#teamCards.rolling');
     if(n===2){
@@ -217,8 +220,11 @@ async function party(){
     for(const p of pages){
       const size=await p.evaluate(()=>[innerWidth,document.documentElement.scrollWidth]);
       assert.equal(size[0],size[1]);
-      assert.equal(await p.locator('.member .matchLink,.member .noStats').count(),n);
+      assert.equal(await p.locator('.member .noStats').count(),0);
+      assert.equal(await p.locator('.member .matchLink').count(),picks.filter(x=>!x.champ.id.startsWith('user-')).length);
     }
+    assert.equal(intros.filter(x=>x.p===host).length,1);
+    for(const page of pages)assert(intros.filter(x=>x.p===page).length<=1);
     const skew=Math.max(...ends)-Math.min(...ends);
     console.log('PASS room',n,'finish spread ms',skew,'samples',ends.length);
     assert.equal(ends.length,n);

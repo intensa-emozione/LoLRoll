@@ -453,7 +453,7 @@ main:has([data-legend]) #resultTag,.member[data-legend] .pick b{color:#ffe49e;te
 .player b,.pick b{letter-spacing:.01em}
 .settled .reel{border-color:#ffe8ab}
 .member.mine .pick{box-shadow:inset 0 -2px #21baad}
-.member .matchLink,.member .noStats,#matchup{display:flex;justify-content:center;align-items:center;min-height:34px;background:#02101ee6;text-align:center;padding:5px 6px;overflow-wrap:anywhere}
+.member .matchLink,#matchup{display:flex;justify-content:center;align-items:center;min-height:34px;background:#02101ee6;text-align:center;padding:5px 6px;overflow-wrap:anywhere}
 #matchup{margin-top:4px;background:transparent}
 .controls{position:relative}
 @media(min-height:700px) and (max-height:850px) and (min-width:681px),(min-height:690px) and (max-width:680px){
@@ -476,9 +476,7 @@ main:has([data-legend]) #resultTag,.member[data-legend] .pick b{color:#ffe49e;te
   #roles button:first-child span{white-space:normal}
 }
 @media(max-width:370px){.member .matchLink svg{display:none}}
-.matchLink,.noStats{color:#96eee2;font-size:14px;text-decoration:none}
 .matchLink:hover,.matchLink:focus-visible{color:#fff0c1;text-decoration:underline}
-.noStats{font-size:13px;color:#bdcbd3}
 #matchup .scouting:after{content:"OP.GG";color:#adc1cc;font-size:12px}
 #sound[aria-pressed=false] svg{color:#98a8b7}
 footer{color:#afc3d2}
@@ -487,7 +485,6 @@ html.still .trails,html.still .action:before,html.still #spin:before{display:non
 @media(max-width:680px){
   #connection{flex-basis:100%;justify-content:center}
   #teamCards .pick{min-height:54px;padding:5px 2px}
-  .member .matchLink,.member .noStats{font-size:clamp(10px,2.9vw,13px);padding:4px 2px}
   .player small{font-size:9px}
   #teamCards .player:has(.kick:not([hidden])){padding-inline:12px}
   #teamCards .player{min-height:50px}
@@ -496,7 +493,6 @@ html.still .trails,html.still .action:before,html.still #spin:before{display:non
   #filters button{min-height:36px}
   .kicker{letter-spacing:.2em;gap:8px}
   #matchup{margin-top:2px}
-  #matchup .noStats{font-size:12px}
   #roomForm input{font-size:16px}
 }
 @media(max-width:390px){.brand span{display:none}#teamCards{gap:7px}.member{width:31%}}
@@ -540,7 +536,6 @@ html.still .trails,html.still .action:before,html.still #spin:before{display:non
   #teamCards:has(.member:nth-child(4)) .reel{height:clamp(90px,14svh,155px)}
   #teamCards:has(.member:nth-child(4)) .pick{min-height:46px}
   #teamCards:has(.member:nth-child(4)) .player{min-height:40px;padding-block:4px}
-  #teamCards:has(.member:nth-child(4)) .matchLink,#teamCards:has(.member:nth-child(4)) .noStats{min-height:30px}
 }
 @media(max-width:350px){
   #roles button{gap:3px}
@@ -633,7 +628,6 @@ html.still .trails,html.still .action:before,html.still #spin:before{display:non
   #connection{flex-basis:auto;font-size:12px}
   #teamCards .member .scouting a{min-height:28px;font-size:12px}
   #teamCards .member .reroll{font-size:12px;min-height:32px}
-  #teamCards .member .noStats,#teamCards:has(.member:nth-child(4)) .member .noStats{min-height:56px}
   #lineup summary{gap:8px;grid-template-columns:1fr 1fr;padding:8px;font-size:12px}
   #lineup strong{grid-column:1/-1;font-size:16px;text-align:center}
   #teamCards:has(.member:nth-child(4)) .reel{height:clamp(90px,13svh,145px)}
@@ -668,7 +662,7 @@ dialog.opStats[open]{display:block;width:min(456px,94vw);padding:clamp(12px,4vw,
 .opStats .scouting{padding-top:14px;margin-top:12px;border-top:1px solid var(--line);flex-wrap:wrap}
 @media(max-width:390px){.opRow{gap:6px;font-size:14px}.opRow small{font-size:12px;min-width:62px}}
 
-.rollScene{position:relative;width:100%}
+.rollScene{position:relative;width:100%;display:flow-root}
 .rollScene #matchup{position:absolute;inset:50% 0 auto;transform:translateY(-50%);height:auto;margin:0;pointer-events:none}
 #matchup .scouting{gap:calc(var(--card)*1.32)}
 #matchup .scouting:after{content:none}
@@ -692,3 +686,18 @@ dialog.opStats[open]{display:block;width:min(456px,94vw);padding:clamp(12px,4vw,
   .rollScene #matchup .scouting a{flex:1;min-width:0;min-height:46px;font-size:clamp(14px,4vw,17px);gap:5px}
 }
 @media(max-width:380px){#teamCards .scouting svg.scoutIcon{display:none}}
+
+/* Keep the deck centred in its original slot, with extra space for light and sparks. */
+.rollScene #stage{
+  --bleed:calc(var(--card)*.58);
+  height:calc(var(--card)*1.78 + 2*var(--bleed));
+  margin-block:calc(-1*var(--bleed));
+  mask-image:linear-gradient(transparent,#000 20% 80%,transparent),
+    linear-gradient(90deg,transparent,#000 12% 88%,transparent);
+  mask-composite:intersect;
+}
+.rollScene .pointer{top:calc(var(--bleed) + var(--card)*.02);height:calc(var(--card)*.125)}
+.rollScene .trails,#teamCards .trails{mask-image:radial-gradient(ellipse closest-side,transparent 10%,#000 60%,transparent 100%)}
+.intro{position:relative;z-index:1}
+#teamCards .trails{height:130%;top:-15%}
+.complete .member[data-legend] .reel{overflow:clip;overflow-clip-margin:18px}

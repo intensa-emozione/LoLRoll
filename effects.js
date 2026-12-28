@@ -126,3 +126,30 @@ function burst(target,effect){
       {duration:(effect?1000:550)+Math.random()*550,easing:'ease-out'}).onfinish=()=>spark.remove();
   }
 }
+
+let introBuffer, introSource, introTicket=0;
+function prepareIntro(){
+  if(!prefs.sound||!context||introBuffer)return;
+  const ctx=context;
+  introBuffer=fetch(window.rollIntro||(adminPage?'../':'')+'assets/audio/start.wav',{signal:AbortSignal.timeout(4500)})
+    .then(r=>{if(!r.ok)throw Error();return r.arrayBuffer()})
+    .then(bytes=>ctx.decodeAudioData(bytes)).catch(()=>{introBuffer=null});
+}
+function stopIntro(){
+  introTicket++;
+  if(introSource){introSource.stop();introSource=null}
+}
+async function startIntro(offset=0){
+  stopIntro();
+  if(!prefs.sound||!context||offset>.9)return;
+  prepareIntro();
+  const ticket=introTicket,ctx=context,at=performance.now();
+  const buffer=await introBuffer;
+  const elapsed=offset+(performance.now()-at)/1000;
+  if(!buffer||ctx!==context||ctx.state!=='running'||ticket!==introTicket||elapsed>.9)return;
+  const source=ctx.createBufferSource(),gain=ctx.createGain();
+  gain.gain.value=.36;
+  source.buffer=buffer;source.connect(gain);gain.connect(ctx.destination);
+  source.onended=()=>{if(introSource===source)introSource=null};
+  introSource=source;source.start(0,elapsed);
+}

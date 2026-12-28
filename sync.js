@@ -39,7 +39,7 @@ const sharedRoster=(()=>{
     for(const id of excluded)if(!lookup.has(id))excluded.delete(id);
     prefs.history=prefs.history.filter(e=>lookup.has(e.id));
     refreshPool();
-    if($('matchup').hidden)preview();
+    if(!$('stage').classList.contains('won'))preview();
     persist();
   }
   async function request(path,body){

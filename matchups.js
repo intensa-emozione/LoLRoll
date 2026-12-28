@@ -111,11 +111,7 @@ const matchups=(()=>{
   }
   function link(c,role){
     const base=defaults.get(c.id);
-    if(!base||!lanes[role]){
-      const note=document.createElement('span');
-      note.className='noStats';note.textContent='Нет данных о матчах';
-      return note;
-    }
+    if(!base||!lanes[role])return null;
     const a=document.createElement('a');
     const slug=base.id.toLowerCase();
     a.href='https://op.gg/lol/champions/'+slug+'/counters/'+lanes[role]+'?region=global&tier=emerald_plus&type=ranked';

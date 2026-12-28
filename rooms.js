@@ -211,7 +211,8 @@ function render(){
     }
     pick.innerHTML='<b></b><small>'+icon(result.role)+labels[result.role]+'</small>';
     pick.querySelector('b').textContent=result.champ.name;
-    column.append(matchups.link(result.champ,result.role));
+    const links=matchups.link(result.champ,result.role);
+    if(links)column.append(links);
     if(isHost()&&room.rulesVersion===1){
       const b=document.createElement('button');b.className='reroll';
       b.title='Сменить чемпиона и сохранить роль';
@@ -270,7 +271,7 @@ function render(){
     cards.append(column);
   }
   if(!round)return;
-  if(fresh){stopClip();cards.classList.add('rolling')}
+  if(fresh){prepareIntro();stopIntro();stopClip();cards.classList.add('rolling')}
   let phase='',lastTick=0;
   function animate(){
     const left=finishAt(round)-now(), t=1-left/spinMs;
@@ -278,7 +279,10 @@ function render(){
     if(heading!==phase){
       phase=heading;$('roomTitle').textContent=heading;
       if(t<0)tone(462,.16,.03);
-      else if(t<1&&motionEnabled())sweep(110,440,.65,.045);
+      else if(t<1&&read('intro')!==round.id){
+        remember('intro',round.id);
+        startIntro(t*spinMs/1000);
+      }
     }
     if(left>0){
       if(t>=0&&motionEnabled()){
