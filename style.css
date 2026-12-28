@@ -733,3 +733,17 @@ dialog.opStats[open]{display:block;width:min(456px,94vw);padding:clamp(12px,4vw,
   .gear img{width:24px;height:24px}
   .buildGroup:has(small b){flex-basis:100%}
 }
+
+#rosterStatus:not(:empty){padding-top:7px;color:#91e4d7;font:14px/1.4 "Segoe UI",sans-serif}
+.row .star{color:#ffda82;text-shadow:0 0 9px #ffa03288}
+.row:focus-within,.row:hover{background:#75cfc912}
+#list{scrollbar-gutter:stable;overscroll-behavior:contain}
+@media(max-width:680px){
+  #search{font-size:16px}
+  #panel .bar button{min-height:40px}
+  #soloGuide .buildGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+  #soloGuide .buildGroup:has(.gear span){order:-1}
+  #soloGuide .buildGroup:has(.gear span),#soloGuide .buildGroup:has(small b){grid-column:1/-1}
+  #soloGuide .buildGroup small{font-size:13px;line-height:1.45}
+  #soloGuide .buildHead{justify-content:space-between}
+}

@@ -10,27 +10,35 @@ function changePool(items,include){
   dirty=true;refreshPool();persist();renderList();
 }
 function renderList(){
+  const top=$('list').scrollTop,active=document.activeElement;
+  const row=active.closest('.row')?.dataset.id;
+  const bottom=$('bottom').contains(active);
   const q=normalizeName($('search').value);
   visible=champions.filter(c=>[c.name,c.id,aliases[c.id]].some(name=>name&&normalizeName(name).includes(q)));
   $('count').textContent='Выбрано '+pool.length+' из '+champions.length;
   const include=visible.some(c=>excluded.has(c.id));
-  $('toggle').textContent=include?'Добавить все':'Исключить все';
+  $('toggle').textContent=(include?'Добавить':'Исключить')+(q?' ('+visible.length+')':' все');
   $('toggle').disabled=!visible.length||(!include&&pool.length<=visible.length);
   $('toggle').style.opacity=$('toggle').disabled ? .4 : 1;
   $('toggle').onclick=()=>changePool(visible,include);
   $('list').innerHTML=visible.map(c=>`<div class="row" data-id="${c.id}">
     <label><input type="checkbox" ${excluded.has(c.id)?'':'checked'} ${pool.length===1&&c===pool[0]?'disabled':''}>
-    ${art(c)}<span>${c.name}<small>${c.roles.map(i=>labels[i]).join(' · ')}</small></span></label>
-</div>`).join('')||'<p class="empty">Никого не нашли</p>';
+    ${art(c)}<span>${effectFor(c)?'<b class="star" aria-label="Легендарный" title="Легендарный">✦</b> ':''}${c.name}<small>${c.roles.map(i=>labels[i]).join(' · ')}</small></span></label>
+</div>`).join('')||($('rosterStatus').textContent?'':'<p class="empty">Никого не нашли</p>');
   $('bottom').innerHTML='<span>Найдено '+visible.length+'</span><button id="reset">Выбрать всех</button>';
   if(q&&visible.length){
     const only=document.createElement('button');
-    only.textContent='Только найденные';
+    only.id='only';only.textContent='Только найденные';
     only.onclick=()=>{
       excluded.clear();
       changePool(champions.filter(c=>!visible.includes(c)),false);
     };
     $('bottom').prepend(only);
+  }
+  $('list').scrollTop=top;
+  if(row||bottom){
+    const target=row?$('list').querySelector('[data-id="'+row+'"] input'):$(active.id);
+    (target&&!target.disabled?target:$('search')).focus({preventScroll:true});
   }
   $('reset').onclick=()=>changePool(champions,true);
 }

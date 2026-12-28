@@ -79,11 +79,11 @@ run('user picker, confirmation, role limits, collection and solo',async()=>{
   const data={values,resolved:{users,members}};
   assert.equal((await send(1,rev,'users',data)).data.flags,64);
   users[id(2)].bot=false;
-  assert.match(await act('users',data),/Применить состав/);
+  assert.match(await act('users',data),/Подтвердить состав/);
   assert.match(await act('confirm'),/Команда 5/);
   const result=await act('roll');
   assert.match(result,/Контрпики/);
-  assert.match(result,/Сменить чемпиона/);
+  assert.match(result,/Заменить одного · роль сохранится/);
   await act('history');assert.match(await act('clear'),/Коллекция  ·  0/);
   await act('players');await act('solo');await act('rules');
   await act('roles',{values:['1']});await act('set',{values:['custom']});

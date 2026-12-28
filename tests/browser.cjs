@@ -22,7 +22,7 @@ let browser,force=false;
 const shot=async(p,name)=>{
   if(screenshots)await p.screenshot({path:path.join(screenshots,name+'.png'),fullPage:true});
 };
-async function open(suffix='',width=1366,height=768,reducedMotion='no-preference',clientRoot=root){
+async function open(suffix='',width=1366,height=768,reducedMotion='no-preference',clientRoot=root,rosterHandler){
   const p=await browser.newPage({viewport:{width,height},reducedMotion,serviceWorkers:'block'});
   p.setDefaultTimeout(15000);
   p.on('pageerror',e=>{errors.push(e);console.error(e)});
@@ -50,6 +50,7 @@ async function open(suffix='',width=1366,height=768,reducedMotion='no-preference
     if(offline.has(p))return route.abort();
     const headers={'access-control-allow-origin':new URL(site).origin};
     if(url.startsWith(api+'/portrait/')&&special.image&&url===api+'/'+special.image)return route.fulfill({headers,path:process.env.LOLROLL_PORTRAIT});
+    if(rosterHandler&&url===api+'/roster')return rosterHandler(route,headers);
     if(!worker&&url===api+'/roster')return route.fulfill({headers,json:snapshot});
     assert(worker);
     const res=await worker.fetch(new Request(url,{method:req.method(),headers:req.headers(),body:req.postData()}));
@@ -491,6 +492,32 @@ async function demo(smoke){
     process.stdin.pause();
   }
 }
+async function catalogSync(){
+  let requests=0;
+  const data={version:randomUUID(),changes:[{...special,name:'Патокин'}]};
+  const p=await open('',360,740,'reduce',root,async(route,headers)=>{
+    const n=++requests;
+    if(n===1)await new Promise(resolve=>setTimeout(resolve,2000));
+    if(n===2)return route.abort();
+    return route.fulfill({headers,json:n===1?data:{...data,version:randomUUID()}});
+  });
+  await p.click('#library');
+  await p.fill('#search','Патокин');
+  assert.match(await p.innerText('#rosterStatus'),/Загружаем/);
+  await p.waitForSelector('#list .star');
+  assert.equal(await p.evaluate(()=>document.activeElement.id),'search');
+  assert.equal(await p.inputValue('#search'),'Патокин');
+  await p.click('#list input');
+  await p.evaluate(()=>window.dispatchEvent(new Event('online')));
+  await p.waitForFunction(()=>document.querySelector('#rosterStatus').textContent.includes('неполным'));
+  assert.equal(await p.locator('#list .row').count(),1);
+  await p.waitForFunction(()=>!document.querySelector('#rosterStatus').textContent);
+  assert.equal(await p.isChecked('#list input'),false);
+  assert.equal(await p.evaluate(()=>document.activeElement.matches('#list input')),true);
+  assert.equal(requests,3);
+  await p.close();
+  console.log('catalog delay, focus, recovery and exclusions OK');
+}
 async function main(){
   const interactive=process.argv.includes('--demo');
   browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH,headless:!interactive});
@@ -499,7 +526,7 @@ async function main(){
       await demo(!interactive);assert.deepEqual(errors,[]);return;
     }
     if(process.env.OLD_CLIENT){await mixedClients();assert.deepEqual(errors,[]);return}
-    if(!process.env.EDITOR_ONLY&&!process.env.EXTENDED_ONLY){await solo();await offlineBuild()}
+    if(!process.env.EDITOR_ONLY&&!process.env.EXTENDED_ONLY){await catalogSync();await solo();await offlineBuild()}
     if(worker){
       if(!process.env.EDITOR_ONLY&&!process.env.EXTENDED_ONLY)await party();
       if(!process.env.EDITOR_ONLY)await rulesAndHistory();
