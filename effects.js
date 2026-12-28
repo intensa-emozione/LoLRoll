@@ -14,7 +14,7 @@ function travel(t){
 
 // Snapshot fields are selectors, never URLs. v2 snapshots have no effect fields.
 const sounds=new Map([
-  ['patokin',{file:'patokin.mp3',bytes:211112,title:'Сергей Патокин'}]
+  ['patokin',{file:'legendary.mp3',bytes:211112,title:'Легендарный звук'}]
 ]);
 const presets=new Map([
   ['user-b75eaf3c-77a7-4408-8e56-b92422fe14d5',{legendary:true,profile:'ember',audio:'patokin'}]

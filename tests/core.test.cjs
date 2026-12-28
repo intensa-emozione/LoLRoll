@@ -31,7 +31,7 @@ test('legacy ID, explicit opt-out, no name matching or arbitrary sound paths',()
   assert(!champions.some(c=>c.id===id));
   assert.equal(effectFor({id,name:'renamed'}).audio,'patokin');
   assert.equal(effectFor({id,legendary:false}),null);
-  assert.equal(effectFor({name:'Сергей Патокин'}),null);
+  assert.equal(effectFor({name:'Тестовая карта'}),null);
   for(const audio of ['../file.mp3','https://invalid.invalid','constructor',null]){
     const effect=effectFor({legendary:true,profile:'<script>',audio});
     assert.equal(effect.audio,'');assert.equal(effect.profile,'ember');
@@ -40,7 +40,7 @@ test('legacy ID, explicit opt-out, no name matching or arbitrary sound paths',()
     assert.match(file,/^[-a-z0-9]+\.mp3$/);
     const data=fs.readFileSync('assets/audio/'+file);
     assert(bytes>0&&bytes<=1024*1024);assert.equal(data.length,bytes);
-    if(file==='patokin.mp3')assert.equal(crypto.createHash('sha256').update(data).digest('hex'),
+    if(file==='legendary.mp3')assert.equal(crypto.createHash('sha256').update(data).digest('hex'),
       '08b0824a7df461afe517a0b2f02951263f6384d8efa88b1e75eec1fe972ccda8');
   }
 });

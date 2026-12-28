@@ -8,7 +8,7 @@ const {randomUUID}=require('node:crypto');
 const root=process.cwd();
 const site='https://intensa-emozione.github.io/LoLRoll/';
 const api='https://lolroll-roster-intensa.flutedaria128.chatgpt.site';
-const special={id:'user-b75eaf3c-77a7-4408-8e56-b92422fe14d5',name:'Сергей Патокин',range:'melee',damage:'AP',roles:[1,4]};
+const special={id:'user-b75eaf3c-77a7-4408-8e56-b92422fe14d5',name:'Тестовая карта',range:'melee',damage:'AP',roles:[1,4]};
 const snapshot={changes:[special],version:randomUUID()};
 if(process.env.LOLROLL_PORTRAIT)special.image='portrait/'+randomUUID()+'.webp';
 const screenshots=process.env.LOLROLL_SHOTS;
@@ -83,7 +83,7 @@ async function solo(){
   for(const s of ['#motion','#sound'])assert.equal(await p.getAttribute(s,'aria-pressed'),'false');
   await p.keyboard.press('Space');await p.waitForSelector('.won');
   assert(await p.evaluate(()=>{const e=prefs.history[0];return e.r===1&&matches(lookup.get(e.id),prefs)}));
-  await p.click('#library');await p.fill('#search','патокин');
+  await p.click('#library');await p.fill('#search','тестовая карта');
   await p.getByText('Только найденные').click();await p.click('#close');
   await p.click('#spin');await p.waitForSelector('.won[data-legend]');
   assert.equal(clips.length,0);
@@ -234,7 +234,7 @@ async function editor(){
   const p=await open('intensa-emozione/#'+checkKey);
   p.on('dialog',d=>d.accept());
   await p.click('#config');assert(!p.url().includes('#'));
-  await p.fill('#find','патокин');await p.click('#entries .row');
+  await p.fill('#find','тестовая карта');await p.click('#entries .row');
   assert(await p.isChecked('#legendary'));
   assert.equal(await p.inputValue('#clip'),'patokin');
   const editable=await p.isEnabled('#legendary');
@@ -344,7 +344,7 @@ async function audioEditor(){
   await p.click('#config');await p.fill('#find','Aatrox');await p.click('#entries .row');
   if(await p.isHidden('#chooseAudio')){await p.close();return}
   await p.check('#legendary');await p.selectOption('#profile','aurora');await p.selectOption('#sparkLevel','2');
-  for(const [mimeType,buffer] of [['audio/mpeg',Buffer.from('<script>')],['text/plain',fs.readFileSync('assets/audio/patokin.mp3')],['audio/mpeg',Buffer.alloc(1048577)]]){
+  for(const [mimeType,buffer] of [['audio/mpeg',Buffer.from('<script>')],['text/plain',fs.readFileSync('assets/audio/legendary.mp3')],['audio/mpeg',Buffer.alloc(1048577)]]){
     await p.setInputFiles('#customAudio',{name:'test.mp3',mimeType,buffer});
     await p.waitForFunction(()=>document.querySelector('#notice').textContent.includes('Не удалось'));
     assert.equal(await p.inputValue('#clip'),'');
@@ -354,7 +354,7 @@ async function audioEditor(){
   assert.equal(await p.inputValue('#clip'),'');
   await p.setInputFiles('#customAudio',{name:'short.wav',mimeType:'audio/wav',buffer:isolatedWorker.wave(12000)});
   await p.waitForFunction(()=>document.querySelector('#notice').textContent.includes('0.5'));
-  await p.setInputFiles('#customAudio','assets/audio/patokin.mp3');
+  await p.setInputFiles('#customAudio','assets/audio/legendary.mp3');
   await p.waitForFunction(()=>document.querySelector('#notice').textContent.includes('5.2'));
   await p.waitForFunction(()=>document.querySelector('#clip').value==='custom');
   clips.length=0;
