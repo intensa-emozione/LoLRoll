@@ -77,8 +77,6 @@ function camera(scene){
   const canvas=document.createElement('canvas');
   canvas.className='trails';canvas.setAttribute('aria-hidden','true');
   scene.append(canvas);
-  const track=document.createElement('div');
-  track.className='track';track.setAttribute('aria-hidden','true');scene.append(track);
   const ctx=canvas.getContext('2d');
   function resize(){
     canvas.width=Math.min(1800,scene.clientWidth);
@@ -109,7 +107,7 @@ function camera(scene){
         ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x+dx*len,y+dy*len);ctx.stroke();
       }
     },
-    close(){observer.disconnect();canvas.remove();track.remove();scene.style.removeProperty('--speed');scene.style.removeProperty('--distance')}
+    close(){observer.disconnect();canvas.remove();scene.style.removeProperty('--speed');scene.style.removeProperty('--distance')}
   };
 }
 function burst(target,effect){

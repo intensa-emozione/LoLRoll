@@ -9,15 +9,15 @@
 <meta property="og:image" content="https://intensa-emozione.github.io/LoLRoll/assets/valley.png">
 <meta name="theme-color" content="#091428">
 <link rel="icon" href="assets/mark.svg">
-<link rel="stylesheet" href="style.css?v=161">
-<script defer src="roster.js?v=160"></script>
-<script defer src="sync.js?v=160"></script>
-<script defer src="effects.js?v=160"></script>
-<script defer src="matchups.js?v=161"></script>
-<script defer src="app.js?v=160"></script>
-<script defer src="panels.js?v=160"></script>
-<script defer src="team.js?v=160"></script>
-<script defer src="rooms.js?v=160"></script>
+<link rel="stylesheet" href="style.css?v=162">
+<script defer src="roster.js?v=162"></script>
+<script defer src="sync.js?v=162"></script>
+<script defer src="effects.js?v=162"></script>
+<script defer src="matchups.js?v=162"></script>
+<script defer src="app.js?v=162"></script>
+<script defer src="panels.js?v=162"></script>
+<script defer src="team.js?v=162"></script>
+<script defer src="rooms.js?v=162"></script>
 </head>
 <body>
 <div id="sky" aria-hidden="true"></div>
@@ -36,7 +36,10 @@
     <div class="kicker" id="resultTag">League of Legends</div>
     <h1>Рулетка чемпионов</h1>
   </section>
-  <div id="stage" aria-hidden="true"><div class="aura"></div><div id="deck"></div><div class="pointer"></div></div>
+  <div class="rollScene">
+    <div id="stage" aria-hidden="true"><div class="aura"></div><div id="deck"></div><div class="pointer"></div></div>
+    <div id="matchup" hidden></div>
+  </div>
   <div class="controls">
     <div id="roles" role="group" aria-label="Выбор роли"></div>
     <div id="filters">
@@ -44,7 +47,6 @@
       <div role="group" aria-label="Основной урон"><span>Урон</span><button data-damage="AD">AD</button><button data-damage="AP">AP</button></div>
     </div>
     <button id="spin" data-icon="dice"><span>Крутить</span></button>
-    <div id="matchup" hidden></div>
     <div class="shortcut"><kbd>Пробел</kbd> для запуска</div>
   </div>
   <div class="sr" id="announcement" role="status"></div>
@@ -68,7 +70,7 @@
   </div>
   <div id="roomHint" role="status"></div>
 </section>
-<footer><span>LolRoll &nbsp; v1.6.1</span><span id="amount" aria-live="polite"></span></footer>
+<footer><span>LolRoll &nbsp; v1.6.2</span><span id="amount" aria-live="polite"></span></footer>
 <dialog id="rules" aria-labelledby="rulesHeading">
   <div class="bar"><h2 id="rulesHeading">Правила комнаты</h2><button id="closeRules" data-icon="close" aria-label="Закрыть"></button></div>
   <div class="bar"><strong>Доступные роли</strong><span id="roleCount"></span></div>

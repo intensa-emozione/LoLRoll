@@ -1,4 +1,4 @@
-# LolRoll 1.6.1
+# LolRoll 1.6.2
 
 [Открыть рулетку](https://intensa-emozione.github.io/LoLRoll/)
 

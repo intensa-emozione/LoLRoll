@@ -144,6 +144,10 @@ const matchups=(()=>{
         };
       }
     }
+
+    const icon=path=>'<svg class="scoutIcon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="'+path+'"/></svg>';
+    a.insertAdjacentHTML('afterbegin',icon('M3 3l4 1 11 12-2 2L4 7zM14 19l5-5m-2 3 4 4M14 9l4-5 3-1-1 4-4 4M10 15l-3 3-2-2 3-3M5 14l5 5M7 17l-4 4'));
+    duo.insertAdjacentHTML('afterbegin',icon('M12 2 3 6v5q0 7 9 11 9-4 9-11V6zM12 6l1.5 4 4 1.5-4 1.5-1.5 4-1.5-4-4-1.5 4-1.5z'));
     return links;
   }
   function describeLineup(picks){

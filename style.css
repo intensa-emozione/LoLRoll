@@ -476,7 +476,6 @@ main:has([data-legend]) #resultTag,.member[data-legend] .pick b{color:#ffe49e;te
   #roles button:first-child span{white-space:normal}
 }
 @media(max-width:370px){.member .matchLink svg{display:none}}
-#matchup:not([hidden])+.shortcut{display:none}
 .matchLink,.noStats{color:#96eee2;font-size:14px;text-decoration:none}
 .matchLink:hover,.matchLink:focus-visible{color:#fff0c1;text-decoration:underline}
 .noStats{font-size:13px;color:#bdcbd3}
@@ -511,9 +510,6 @@ html.still .trails,html.still .action:before,html.still #spin:before{display:non
 .sigil:before,.sigil:after{content:"";position:absolute;width:60%;aspect-ratio:1;border:1px solid #d4ad65aa;rotate:45deg;box-shadow:0 0 .11em #46e9fb26,inset 0 0 .1em #44cfd630}
 .sigil:after{width:53%;border-radius:50%;border-style:dashed}
 .sigil span{font-size:.23em;text-shadow:0 0 15px #41f3ff}
-.track{position:absolute;left:25%;right:25%;bottom:2%;height:2px;background:#d3fcff26;z-index:5;pointer-events:none}
-.track:before{content:"";position:absolute;inset:0;background:linear-gradient(90deg,#009596,#99fff6 70%,#ffe4a0);transform-origin:left;transform:scaleX(var(--distance));box-shadow:0 0 9px #35f7fd}
-#teamCards .track{bottom:-6px}
 #teamCards .member{flex-shrink:0}
 #teamCards.rolling .member{padding-bottom:34px}
 #teamCards.rolling+.teamActions{min-height:50px}
@@ -544,7 +540,6 @@ html.still .trails,html.still .action:before,html.still #spin:before{display:non
   #teamCards:has(.member:nth-child(4)) .reel{height:clamp(90px,14svh,155px)}
   #teamCards:has(.member:nth-child(4)) .pick{min-height:46px}
   #teamCards:has(.member:nth-child(4)) .player{min-height:40px;padding-block:4px}
-  .track{left:10%;right:10%}
   #teamCards:has(.member:nth-child(4)) .matchLink,#teamCards:has(.member:nth-child(4)) .noStats{min-height:30px}
 }
 @media(max-width:350px){
@@ -672,3 +667,28 @@ dialog.opStats[open]{display:block;width:min(456px,94vw);padding:clamp(12px,4vw,
 .opRow small{min-width:72px;text-align:right}
 .opStats .scouting{padding-top:14px;margin-top:12px;border-top:1px solid var(--line);flex-wrap:wrap}
 @media(max-width:390px){.opRow{gap:6px;font-size:14px}.opRow small{font-size:12px;min-width:62px}}
+
+.rollScene{position:relative;width:100%}
+.rollScene #matchup{position:absolute;inset:50% 0 auto;transform:translateY(-50%);height:auto;margin:0;pointer-events:none}
+#matchup .scouting{gap:calc(var(--card)*1.32)}
+#matchup .scouting:after{content:none}
+.rollScene .scouting a,#teamCards .member .scouting a{
+  --tone:255 125 108;--deep:#411724;color:#fff4db;pointer-events:auto;
+  border:1px solid #dcb875;background:linear-gradient(180deg,rgb(var(--tone)/.21),transparent 55%,#05091780),var(--deep);
+  box-shadow:inset 0 0 0 3px #070d18,inset 0 0 0 4px rgb(var(--tone)/.38),0 4px 16px #000b,0 0 18px rgb(var(--tone)/.22);
+  transition:transform .2s,box-shadow .2s;line-height:1.2;text-decoration:none;
+}
+.rollScene .scouting .allyLink,#teamCards .member .scouting .allyLink{--tone:93 255 227;--deep:#063639}
+.rollScene #matchup .scouting a{width:clamp(172px,16vw,224px);min-height:62px;gap:9px;font:600 clamp(17px,1.35vw,22px) var(--serif)}
+.scouting svg.scoutIcon{width:1.35em;height:1.35em;color:rgb(var(--tone));filter:drop-shadow(0 0 5px rgb(var(--tone)/.45))}
+.opStats .scoutIcon{display:none}
+#teamCards .member .scouting{flex-direction:column;gap:4px;padding:4px}
+#teamCards .member .scouting a{width:100%;min-height:38px;gap:5px;font-size:clamp(12px,1vw,15px)}
+#teamCards .scouting svg.scoutIcon{display:block;width:1.15em}
+:is(.rollScene,#teamCards) .scouting a:is(:hover,:focus-visible){transform:translateY(-2px);outline:2px solid #ffe4a3;outline-offset:1px;filter:brightness(1.22)}
+@media(max-width:680px){
+  .rollScene #matchup{position:static;transform:none;margin:4px 0}
+  #matchup .scouting{width:min(96%,420px);gap:8px}
+  .rollScene #matchup .scouting a{flex:1;min-width:0;min-height:46px;font-size:clamp(14px,4vw,17px);gap:5px}
+}
+@media(max-width:380px){#teamCards .scouting svg.scoutIcon{display:none}}

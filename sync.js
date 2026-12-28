@@ -38,7 +38,9 @@ const sharedRoster=(()=>{
     lookup.clear();for(const c of champions)lookup.set(c.id,c);
     for(const id of excluded)if(!lookup.has(id))excluded.delete(id);
     prefs.history=prefs.history.filter(e=>lookup.has(e.id));
-    refreshPool();preview();persist();
+    refreshPool();
+    if($('matchup').hidden)preview();
+    persist();
   }
   async function request(path,body){
     const headers={};
