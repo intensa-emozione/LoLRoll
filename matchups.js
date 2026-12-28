@@ -25,13 +25,37 @@ const matchups=(()=>{
     node.textContent=text;
     return node;
   }
+  // Wait only for active folds, never for a timer on the spin clock.
+  async function collapse(target){
+    const folds=[...target.querySelectorAll('.guideFold:not([inert])')];
+    if(!folds.length)return;
+    target.inert=true;
+    for(const fold of folds){
+      fold.previousElementSibling.setAttribute('aria-expanded','false');
+      fold.inert=true;
+    }
+    if(!document.hidden&&motionEnabled()){
+      const animations=folds.flatMap(fold=>fold.getAnimations());
+      await Promise.allSettled(animations.map(a=>a.finished));
+    }
+    target.inert=false;
+  }
+  function reserve(target,count){
+    const slots=[];
+    for(let i=target.childElementCount;i<count;i++){
+      const slot=document.createElement('div');
+      slot.className='guideSpace';
+      slot.setAttribute('aria-hidden','true');
+      slots.push(slot);
+    }
+    target.append(...slots);
+  }
   let serial=0;
-  function guide(target,c,role){
+  function guide(target,c,role,expanded=false){
     if(!defaults.has(c.id)||!lanes[role])return;
-    const box=element('section',''),head=element('button',''),fold=element('div',''),body=element('div','');
+    const box=element('section',''),head=element(expanded?'div':'button',''),fold=element('div',''),body=element('div','');
     box.className='buildGuide';
     box.dataset.champ=c.id;
-    head.type='button';
     head.className='buildHead';
     const title=element('strong',c.name+' · '+labels[role]);
     const status=element('span','Загрузка…');
@@ -41,23 +65,29 @@ const matchups=(()=>{
     const label=element('span','Сборка и матчи');
     label.className='guideLabel';
     head.append(portrait,title,label,status);
-    fold.id='guide-'+(++serial);
-    fold.className='guideFold';fold.inert=true;
     body.className='guideBody';
-    head.setAttribute('aria-controls',fold.id);
-    head.setAttribute('aria-expanded','false');
-    fold.append(body);box.append(head,fold);target.append(box);
+    if(expanded){
+      box.append(head,body);
+    }else{
+      head.type='button';
+      fold.id='guide-'+(++serial);
+      fold.className='guideFold';fold.inert=true;
+      head.setAttribute('aria-controls',fold.id);
+      head.setAttribute('aria-expanded','false');
+      fold.append(body);box.append(head,fold);
+      // Track natural size even when clipped; no per-frame measurements.
+      const sizes=new ResizeObserver(([entry])=>{
+        fold.style.setProperty('--content-height',Math.ceil(entry.contentRect.height)+'px');
+      });
+      sizes.observe(body);
+      head.onclick=()=>{
+        const open=fold.inert;
+        head.setAttribute('aria-expanded',String(open));
+        fold.inert=!open;
+      };
+    }
+    target.append(box);
     const offline=location.protocol==='file:';
-    // Track natural content size even while clipped. Never measure in the click handler.
-    const sizes=new ResizeObserver(([entry])=>{
-      fold.style.setProperty('--content-height',Math.ceil(entry.contentRect.height)+'px');
-    });
-    sizes.observe(body);
-    head.onclick=()=>{
-      const open=fold.inert;
-      head.setAttribute('aria-expanded',String(open));
-      fold.inert=!open;
-    };
     function unavailable(){
       status.textContent='OP.GG';
       const note=element('div',offline?'Статистика доступна в онлайн-версии.':'OP.GG не ответил для этой роли.');
@@ -218,5 +248,5 @@ const matchups=(()=>{
     const missing=labels.slice(1).filter(name=>!lanes.includes(name));
     return {ad,ap,melee,ranged,lanes,missing};
   }
-  return {guide,shortlist,allies,describeLineup};
+  return {guide,collapse,reserve,shortlist,allies,describeLineup};
 })();

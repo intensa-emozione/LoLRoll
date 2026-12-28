@@ -45,6 +45,7 @@ const sharedRoster=(()=>{
     for(const id of excluded)if(!lookup.has(id))excluded.delete(id);
     prefs.history=prefs.history.filter(e=>lookup.has(e.id));
     refreshPool();
+    document.dispatchEvent(new Event('lolroll:roster'));
     if(!$('stage').classList.contains('won'))preview();
     persist();
     if($('panel').open&&!$('catalog').hidden)renderList();
@@ -68,7 +69,7 @@ const sharedRoster=(()=>{
   }
   function flush(){
     if(!pending||spinning||$('teamCards').classList.contains('rolling')||
-      document.querySelector('dialog[open]:not(#panel)')||($('panel').open&&$('catalog').hidden))return;
+      document.querySelector('dialog[open]:not(#panel):not(#directory)')||($('panel').open&&$('catalog').hidden))return;
     const data=pending;
     pending=null;
     try{

@@ -23,12 +23,13 @@ nav button{min-height:40px}
 #motion,#sound{border:1px solid var(--line);border-radius:50%;width:40px;background:#04152588}
 #motion{margin-right:clamp(-22px,-1vw,-4px)}
 #motion[aria-pressed=false] svg{color:#98a8b7}
-main{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:clamp(20px,4vh,60px) 0 14px;gap:clamp(18px,3.8vh,64px)}
+main{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;padding:clamp(20px,4vh,60px) 0 14px;gap:clamp(18px,3.8vh,64px)}
 .intro{text-align:center;text-shadow:0 3px 20px #000}
 .kicker{font:600 clamp(11px,1.5vh,16px) var(--serif);letter-spacing:.32em;text-transform:uppercase;display:flex;gap:16px;justify-content:center;align-items:center;color:var(--gold)}
 .kicker:before,.kicker:after{content:"";height:7px;width:clamp(36px,6vw,110px);background:linear-gradient(90deg,transparent,var(--gold));clip-path:polygon(0 45%,90% 40%,95% 0,100% 50%,95% 100%,90% 60%,0 55%)}
 .kicker:after{transform:rotate(180deg)}
-main .ornaments{display:flex;gap:4px;max-width:98vw}
+main .ornaments{display:flex;gap:4px;max-width:100%}
+#resultTag{width:min(19em,calc(100vw - 106px));white-space:nowrap}
 .ornaments:before,.ornaments:after{flex-shrink:1;min-width:0}
 .rune{flex:0 0 34px;height:34px;margin:-8px 0;background:none;border:0;color:var(--gold);opacity:.69;touch-action:manipulation;user-select:none}
 .rune svg{width:15px;height:15px;pointer-events:none}
@@ -65,7 +66,7 @@ h1,h2{font:600 clamp(36px,min(5vw,7.3vh),82px)/1.12 var(--serif);margin:10px 0 0
 #spin{margin-top:clamp(20px,3.5vh,46px);width:clamp(275px,23vw,370px);height:clamp(56px,7.3vh,76px);position:relative;background:linear-gradient(#ffe8a6,#e4b464 65%,#be8236);color:#241906;text-transform:uppercase;font:600 20px var(--serif);letter-spacing:.15em;gap:16px;clip-path:polygon(12px 0,calc(100% - 12px) 0,100% 12px,100% calc(100% - 12px),calc(100% - 12px) 100%,12px 100%,0 calc(100% - 12px),0 12px)}
 #spin:after{content:"";position:absolute;inset:4px;border:1px solid #775122;clip-path:inherit}
 #spin svg{width:25px;height:25px;color:inherit}
-#spin:hover{filter:brightness(1.1);transform:translateY(-2px)}
+#spin:hover{filter:brightness(1.1)}
 #spin:focus-visible{background:#fff8ce}
 #spin:disabled{filter:saturate(.6);transform:none}
 #spin:disabled svg{animation:roll 1s linear infinite}
@@ -225,7 +226,7 @@ html.still .back:after,html.still .won .focus:before,html.still .complete .reel:
 @keyframes deal{from{opacity:0;translate:0 12px;scale:.93}to{opacity:1;translate:0;scale:1}}
 dialog[open]{animation:openPanel .2s ease-out}
 @keyframes openPanel{from{opacity:0;translate:0 12px}to{opacity:1;translate:0}}
-main{gap:1.1vh;padding:1.2vh 0 .4vh}
+main{gap:1.1vh;padding:clamp(10px,calc(7svh - 44px),50px) 0 .4vh}
 #spin{margin-top:1.9vh}
 :root{--card:min(17vw,24vh,260px)}
 @media(max-width:850px){:root{--card:min(28vw,24vh)}}
@@ -250,13 +251,13 @@ main{gap:1.1vh;padding:1.2vh 0 .4vh}
  header{height:52px}
  #roles button{height:50px}
  footer{height:22px}
- #spin{margin-top:9px}
+ #spin{margin-top:6px}
 }
 @media(orientation:landscape) and (max-height:540px){
  :root{--card:clamp(112px,32vh,165px)}
  header{height:46px}
  .brand{font-size:20px}
- main{display:grid;grid-template-columns:52% 48%;grid-template-rows:auto 1fr;gap:0;align-items:center}
+ main{display:grid;grid-template-columns:52% 48%;grid-template-rows:auto auto auto;align-content:start;justify-items:center;gap:0;align-items:center}
  .intro{grid-column:1/-1}
  .kicker,.shortcut,footer{display:none}
  h1{font-size:clamp(21px,6.6vh,32px);margin:0}
@@ -330,13 +331,13 @@ nav button{font:700 17px var(--display);letter-spacing:.04em}
 #lobbyError,#roomHint.lost{color:#ffb798}
 #lobbyError:empty{display:none}
 .partyMode nav>:not(#sound):not(#motion),.partyMode #amount{display:none}
-#team{flex:1;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:clamp(15px,3vh,40px);padding:16px 3vw;text-align:center}
+#team{flex:1;display:flex;flex-direction:column;justify-content:flex-start;align-items:center;gap:clamp(15px,3vh,40px);padding:16px 3vw;text-align:center}
 .roomTools,.teamActions{display:flex;align-items:center;justify-content:center;gap:clamp(10px,2vw,35px);flex-wrap:wrap}
 .roomTools button,#shareResults{padding:9px 14px;min-height:42px;border:1px solid var(--line);background:#05121fe8;color:var(--gold)}
 #copyCode b{font-weight:600;letter-spacing:.15em;color:#87f4e3}
 #quit{border-color:transparent;background:none;color:#b9c9d0}
 #teamCards{width:min(100%,1250px);display:flex;gap:clamp(8px,1.4vw,25px);justify-content:center;align-items:stretch}
-.member{position:relative;width:min(17vw,26vh,225px);min-width:0;animation:openPanel .45s ease-out}
+.member{position:relative;width:min(17vw,26vh,225px);min-width:0}
 .player,.pick{display:grid;place-content:center;justify-items:center;gap:3px;position:relative}
 .player{min-height:56px;background:#020c17d9;border:1px solid #785a28;border-bottom:0}
 .player b,.pick b{font:700 clamp(17px,1.6vw,24px)/1.1 var(--display);overflow-wrap:anywhere;max-width:100%}
@@ -388,7 +389,7 @@ nav button{font:700 17px var(--display);letter-spacing:.04em}
  #copyCode span{display:none}
  #teamCards{flex-wrap:wrap}
  .member{width:30%;max-width:152px}
- .member:only-child,.member:first-child:nth-last-child(2),.member:nth-child(2):last-child{width:43%}
+ .member:only-of-type,.member:first-of-type:nth-last-of-type(2),.member:nth-of-type(2):last-of-type{width:43%}
  .reel{height:clamp(110px,19vh,200px)}
  .player{min-height:41px}
  .pick{height:52px}
@@ -455,7 +456,7 @@ main:has([data-legend]) #resultTag,.member[data-legend] .pick b{color:#ffe49e;te
 #roomForm button:disabled{opacity:.6}
 #teamCards .pick{min-height:68px;height:auto;padding:8px 4px}
 #teamCards .player{padding:7px 8px;grid-template-columns:minmax(0,1fr)}
-#teamCards .player:has(.kick:not([hidden])){padding-inline:19px}
+#teamCards .player:has(.kick){padding-inline:19px}
 #teamCards .pick{grid-template-columns:minmax(0,1fr)}
 .player b,.pick b{letter-spacing:.01em}
 .settled .reel{border-color:#ffe8ab}
@@ -478,20 +479,21 @@ footer{color:#afc3d2}
 html.still .rolling .reel,html.still .rolling #deck{transform:none}
 html.still .trails,html.still .action:before,html.still #spin:before{display:none}
 @media(max-width:680px){
-  #connection{flex-basis:100%;justify-content:center}
+  #connection{justify-content:center}
   #teamCards .pick{min-height:54px;padding:5px 2px}
   .player small{font-size:9px}
-  #teamCards .player:has(.kick:not([hidden])){padding-inline:12px}
+  #teamCards .player:has(.kick){padding-inline:12px}
   #teamCards .player{min-height:50px}
   #stage.won{mask-image:linear-gradient(90deg,transparent,#000 15% 85%,transparent)}
   .caption small{letter-spacing:.07em}
   #filters button{min-height:36px}
   .kicker{letter-spacing:.2em;gap:8px}
+  #resultTag{font-size:clamp(10px,3.3vw,13px)}
   #roomForm input{font-size:16px}
 }
 @media(max-width:390px){.brand span{display:none}#teamCards{gap:7px}.member{width:31%}}
 @media(max-height:540px) and (orientation:landscape){
-  #teamCards .pick{min-height:46px}
+  #teamCards .pick{min-height:54px}
 }
 
 /* Keep room to read the result, including a one-champion personal pool. */
@@ -500,13 +502,25 @@ html.still .trails,html.still .action:before,html.still #spin:before{display:non
 .sigil:after{width:53%;border-radius:50%;border-style:dashed}
 .sigil span{font-size:.23em;text-shadow:0 0 15px #41f3ff}
 #teamCards .member{flex-shrink:0}
-#teamCards.rolling .member{padding-bottom:34px}
-#teamCards.rolling+.teamActions{min-height:50px}
+#teamCards.canReroll .member:not(:has(.reroll)){padding-bottom:35px}
+#shareResults:disabled{opacity:.5;cursor:default}
+#teamCards .pick b,#teamCards .player b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#teamCards .pick small{letter-spacing:0;gap:3px;white-space:nowrap}
+@media(max-width:680px){
+  #teamCards.canReroll .member:not(:has(.reroll)){padding-bottom:32px}
+  #teamCards .pick small{font-size:clamp(8px,2.4vw,10px)}
+  #teamCards .pick small svg{width:12px;height:12px}
+  .teamActions{gap:6px}
+  #teamSpin,#shareResults{padding:0 6px;font-size:13px;letter-spacing:0;min-height:44px;gap:4px}
+  #teamSpin svg{width:15px}
+}
 #teamCards.rolling .pick{color:#92efe8}
 #teamCards .player{background-color:#02111bf0}
 #teamCards .mine .player{background:linear-gradient(#074756,#061c29)}
 #teamCards .member.mine .player b{color:#fff7d5}
-#resumeAudio{font-size:13px}
+.roomStatus{display:flex;justify-content:center;align-items:center;gap:12px;width:192px;min-height:32px}
+#team .roomStatus #resumeAudio{font-size:13px;padding:4px 7px;min-height:30px}
+@media(max-width:980px){.roomStatus{flex-basis:100%}}
 #stage .sealed{box-shadow:0 0 22px #fc862d;border-color:#ffbf62}
 #stage .seal:after,.tile .seal:after{border:3px double #ffdb94;outline:1px dashed #ffbf78;outline-offset:7px;animation:orbit 7s linear infinite}
 @keyframes orbit{to{rotate:405deg}}
@@ -526,7 +540,7 @@ html.still .trails,html.still .action:before,html.still #spin:before{display:non
   .partyMode footer{height:22px}
   #team{padding:9px 2vw;gap:10px}
   #teamCards:has(.member:nth-child(4)) .reel{height:clamp(90px,14svh,155px)}
-  #teamCards:has(.member:nth-child(4)) .pick{min-height:46px}
+  #teamCards:has(.member:nth-child(4)) .pick{min-height:48px}
   #teamCards:has(.member:nth-child(4)) .player{min-height:40px;padding-block:4px}
 }
 @media(max-width:350px){
@@ -542,11 +556,9 @@ html.still .trails,html.still .action:before,html.still #spin:before{display:non
 #teamCards .fixed .reel{transform:none;box-shadow:none}
 #teamCards .fixed .reel:before{display:none}
 #teamCards .fixed .reel:after{opacity:1;box-shadow:none}
-#teamCards.rolling .fixed{padding-bottom:0}
 #teamCards.rolling .fixed .pick{color:inherit}
 #teamCards.rolling:has(.fixed) .trails{opacity:.38}
 #teamCards.rolling:has(.fixed) .member:not(.fixed){outline:1px solid #eecc86;box-shadow:0 0 26px #31e5f433}
-#teamCards.rolling:has(.fixed) .member:not(.fixed) .pick{min-height:60px}
 #ruleButton,#teamHistory{color:#97e5da;border-color:#347b80}
 #team{gap:clamp(9px,1.5vh,24px)}
 #team:has(#lineup:not([hidden])) #roomHint:not(.lost){display:none}
@@ -594,7 +606,7 @@ html.still .trails,html.still .action:before,html.still #spin:before{display:non
 #editor #effects button:disabled{opacity:.5}
 @media(min-width:681px) and (max-height:850px){
   #teamCards .reel{height:clamp(140px,26vh,235px)}
-  #teamCards .pick{min-height:58px}
+  #teamCards .pick{min-height:64px}
   #teamCards .player{min-height:45px}
   #team .roomTools{gap:9px}
   #team .roomTools button{padding:5px 10px;font-size:14px}
@@ -606,7 +618,7 @@ html.still .trails,html.still .action:before,html.still #spin:before{display:non
 @media(max-width:680px){
   #team .roomTools{gap:5px}
   .roomTools button{min-height:32px}
-  #connection{flex-basis:auto;font-size:12px}
+  #connection{font-size:12px}
   #teamCards .member .reroll{font-size:12px;min-height:32px}
   #lineup summary{gap:8px;grid-template-columns:1fr 1fr;padding:8px;font-size:12px}
   #lineup strong{grid-column:1/-1;font-size:16px;text-align:center}
@@ -654,7 +666,19 @@ html.still .trails,html.still .action:before,html.still #spin:before{display:non
 #teamCards .trails{height:130%;top:-15%}
 .complete .member[data-legend] .reel{overflow:clip;overflow-clip-margin:18px}
 
-#soloGuide:empty,#teamGuides:empty{display:none}
+/* The guide always has a slot below the controls. Only its contents grow. */
+html{scrollbar-gutter:stable}
+header,footer{flex-shrink:0}
+#soloGuide,#teamGuides{overflow-anchor:none}
+#soloGuide,.guideSpace{min-height:60px}
+#teamGuides{align-content:start}
+.buildGuide{animation:guideIn .24s ease-out}
+@keyframes guideIn{from{opacity:0}to{opacity:1}}
+@media(prefers-reduced-motion:reduce){.buildGuide{animation:none}}
+@media(max-width:680px) and (orientation:portrait){
+  .controls{width:100%;grid-template-columns:100%}
+  #roles,#filters{width:96%}
+}
 #soloGuide,#teamGuides{position:relative;width:min(96%,1160px);grid-column:1/-1;min-width:0}
 #teamGuides{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(345px,100%),1fr));gap:10px}
 .buildGuide{min-width:0;background:linear-gradient(112deg,#0d2c37f7,#051424fa 52%,#0b1a2cfa);border:1px solid #c7a26385;border-radius:5px;text-align:left;box-shadow:0 6px 26px #0006;font:13px/1.35 "Segoe UI",sans-serif;color:#dfeafa;overflow-wrap:anywhere}
@@ -685,20 +709,20 @@ html.still .trails,html.still .action:before,html.still #spin:before{display:non
 @media(max-width:680px){
   #search{font-size:16px}
   #panel .bar button{min-height:40px}
-  #soloGuide .buildGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
-  #soloGuide .buildGroup:has(.gear span){order:-1}
-  #soloGuide .buildGroup:has(.gear span),#soloGuide .buildGroup:has(small b){grid-column:1/-1}
-  #soloGuide .buildGroup small{font-size:13px;line-height:1.45}
+  :is(#soloGuide,#bookGuide) .buildGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+  :is(#soloGuide,#bookGuide) .buildGroup:has(.gear span){order:-1}
+  :is(#soloGuide,#bookGuide) .buildGroup:has(.gear span),:is(#soloGuide,#bookGuide) .buildGroup:has(small b){grid-column:1/-1}
+  :is(#soloGuide,#bookGuide) .buildGroup small{font-size:13px;line-height:1.45}
 }
 
 #soloGuide{max-width:925px}
 #teamGuides{align-items:start}
 .buildGuide{container-type:inline-size;border-radius:6px;border-color:#b994557a}
-.buildHead{position:relative;width:100%;display:grid;grid-template-columns:38px minmax(0,1fr) auto auto 22px;gap:14px;min-height:56px;padding:8px 16px;text-align:left;background:linear-gradient(100deg,#123845,#0a1e2c 46%,#0d2935);box-shadow:inset 0 1px #ffda8d44,inset 0 -1px #dca45333;border:0;border-radius:5px}
+.buildHead{position:relative;width:100%;display:grid;grid-template-columns:38px minmax(0,1fr) auto auto 22px;gap:14px;height:58px;padding:8px 16px;text-align:left;background:linear-gradient(100deg,#123845,#0a1e2c 46%,#0d2935);box-shadow:inset 0 1px #ffda8d44,inset 0 -1px #dca45333;border:0;border-radius:5px}
 .buildHead:hover,.buildHead[aria-expanded=true]{filter:brightness(1.2)}
 .buildHead:focus-visible{outline:2px solid #ffdc93;outline-offset:-3px}
 .buildHead img{width:37px;height:37px;border:1px solid #dbb872;border-radius:50%;object-fit:cover;object-position:center 21%}
-.buildHead strong{font:600 18px/1.1 var(--serif);color:#ffe0a6}
+.buildHead strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:600 18px/1.1 var(--serif);color:#ffe0a6}
 .buildHead span{font:600 14px/1.25 "Segoe UI",sans-serif;color:#8ef6e6}
 .buildHead .guideLabel{font-weight:400;color:#b8cbd0;border-right:1px solid #dcb77166;padding-right:14px}
 .buildHead:after{content:"";width:10px;height:10px;border:solid #f6d08b;border-width:0 2px 2px 0;justify-self:center;transform:translateY(-3px) rotate(45deg);transition:transform .32s ease}
@@ -707,8 +731,8 @@ html.still .trails,html.still .action:before,html.still #spin:before{display:non
 .guideFold[inert]{height:0;opacity:0}
 .guideBody{min-height:0;overflow:hidden;padding-inline:15px}
 .guideMeta{display:flex;flex-wrap:wrap;gap:5px 14px;padding-top:10px;color:#b8cddd;font-size:12px}
-.buildHead [role=status]{min-width:9em;text-align:right;font-variant-numeric:tabular-nums}
-@container (max-width:620px){.buildHead [role=status]{min-width:0;text-align:left}}
+.buildHead [role=status]{width:10em;white-space:nowrap;text-align:right;font-variant-numeric:tabular-nums}
+@container (max-width:620px){.buildHead [role=status]{width:auto;text-align:left}}
 .guideBody>:last-child{margin-bottom:13px}
 .matchPairs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:22px;border-top:1px solid var(--line);margin-top:12px;padding-top:10px}
 .matchGroup h3{margin:0;color:#ffaf95;font:600 17px var(--serif)}
@@ -720,7 +744,7 @@ html.still .trails,html.still .action:before,html.still #spin:before{display:non
 html.still .guideFold,html.still .buildHead,html.still .buildHead:after{transition:none}
 @media(prefers-reduced-motion:reduce){.guideFold,.buildHead,.buildHead:after{transition:none}}
 @container (max-width:620px){
-  .buildHead{grid-template-columns:35px minmax(0,1fr) 20px;gap:3px 10px;padding:9px 11px}
+  .buildHead{grid-template-columns:35px minmax(0,1fr) 20px;gap:3px 10px;padding:8px 11px}
   .buildHead img,.buildHead:after{grid-row:1/3}
   .buildHead:after{grid-column:3}
   .buildHead .guideLabel{display:none}
@@ -733,4 +757,68 @@ html.still .guideFold,html.still .buildHead,html.still .buildHead:after{transiti
 
 @container (max-width:620px){
   .buildGroup:has(>b){grid-column:1/-1;flex-basis:100%}
+}
+
+/* Keep the folded view within the browser's available height, including its footer. */
+@media(min-width:1000px) and (min-height:700px) and (max-height:1100px){
+  header{height:clamp(58px,7.8svh,78px)}
+  footer{height:30px}
+  main{gap:1svh;padding-block:clamp(9px,calc(10svh - 81px),30px) 2px}
+  :root{--card:min(17vw,23.2svh)}
+  .shortcut{margin-top:8px}
+  #team{padding-block:10px;gap:clamp(8px,1.1svh,12px)}
+  #teamCards .reel{height:clamp(165px,calc(50svh - 184px),332px)}
+  #teamCards .pick{min-height:64px}
+  #teamCards .player{min-height:52px}
+  #roomTitle{font-size:min(4vw,5.6svh)}
+  #roomHint{min-height:45px}
+}
+@media(min-width:1750px){
+  #teamGuides:has(>:nth-child(4)){width:min(99%,1800px);grid-template-columns:repeat(auto-fit,minmax(310px,1fr))}
+}
+
+/* Champion directory */
+#stats{padding:0 14px;border:1px solid #bd9757aa;color:#ffe1a3;background:linear-gradient(#43341caa,#100f17cc);box-shadow:inset 0 0 16px #f4b74514}
+#stats:hover{border-color:#efcd8a;box-shadow:inset 0 0 18px #efb64144}
+@media(max-width:1320px){
+  nav{gap:12px}
+  nav button{font-size:15px}
+  #config span,#past span,#library span{display:none}
+}
+@media(max-width:980px){#stats{padding:0}}
+@media(max-width:680px){nav{gap:4px}}
+@media(max-width:465px){.brand span{display:none}}
+body:has(#directory[open]){overflow:hidden}
+#directory{width:min(980px,96vw);max-width:98%;height:min(820px,90dvh);max-height:94dvh;padding:20px;overflow:hidden;border:1px solid #bea16a99;border-radius:6px;background:radial-gradient(ellipse at 50% -40%,#16515b,transparent 65%),#04111f}
+#directory[open]{display:flex;gap:14px}
+#directory .bar{flex:none;gap:10px}
+#directory .bar button{width:34px;flex:none;border:1px solid #bd975766;border-radius:50%}
+#bookTitle{color:#f2d396;font-size:clamp(20px,3vw,30px);line-height:1.12;overflow-wrap:anywhere;flex:1}
+#bookSearch{position:relative;flex:none}
+#bookQuery{font-size:16px;background:#020c18c9;border:1px solid #39717d;padding:11px 90px 11px 14px;width:100%;border-radius:4px}
+#bookCount{position:absolute;right:13px;top:50%;transform:translateY(-50%);color:#89eadd;font-size:14px;pointer-events:none}
+#bookGrid,#bookGuide{min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-color:#976f35 transparent;padding:4px;scroll-padding:5px}
+#bookGrid{display:grid;grid-auto-rows:166px;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));align-content:start;gap:12px}
+#bookGrid button{position:relative;isolation:isolate;height:100%;min-width:0;width:100%;overflow:hidden;align-items:end;border:1px solid #b191558a;border-radius:5px;background:#10293b url(assets/mark.svg) center 38% / 38% no-repeat}
+#bookGrid img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 24%;transition:transform .32s ease;z-index:-1}
+#bookGrid button:hover,#bookGrid button:focus-visible{border-color:#f8da95}
+#bookGrid button:hover img{transform:scale(1.055)}
+#bookGrid span{width:100%;font:600 16px/1.05 var(--serif);padding:30px 3px 9px;color:#ffe6ab;text-shadow:0 1px 5px #000;background:linear-gradient(transparent,#010a13ee 60%);overflow-wrap:anywhere}
+#bookGrid .empty{grid-column:1/-1}
+#bookRoles{display:flex;gap:7px;flex-wrap:wrap}
+#bookRoles button{font-size:14px;padding:5px 12px;border:1px solid var(--line);border-radius:3px}
+#bookRoles button[aria-pressed=true]{border-color:#5cd9d6;background:#0d454c;color:#bcfff5}
+#bookGuide .buildHead{filter:none;align-items:center}
+#bookGuide .buildHead:after{visibility:hidden}
+#bookGuide .buildGuide{animation:none}
+#bookGuide .empty{color:#bed3de}
+@media(max-width:620px){
+  #directory{padding:11px}
+  #directory[open]{gap:9px}
+  #bookGrid{grid-auto-rows:124px;grid-template-columns:repeat(auto-fill,minmax(83px,1fr));gap:7px}
+  #bookGrid span{font-size:14px}
+  #bookCount{display:none}
+  #bookQuery{padding:10px 6px}
+  #bookRoles button{gap:5px;padding:4px 7px}
+  #bookRoles svg{width:16px}
 }

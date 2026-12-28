@@ -2,6 +2,10 @@
 let dirty=false;
 const aliases={MonkeyKing:'Wukong',Nunu:'Nunu and Willump',Renata:'Renata Glasc'};
 const normalizeName=name=>name.toLowerCase().replaceAll('ё','е').replace(/[^a-zа-я0-9]/g,'');
+function findChampions(q){
+  return champions.filter(c=>[c.name,c.id,aliases[c.id],defaults.get(c.id)?.name]
+    .some(name=>name&&normalizeName(name).includes(q)));
+}
 function changePool(items,include){
   for(const c of items){
     if(include)excluded.delete(c.id);
@@ -14,7 +18,7 @@ function renderList(){
   const row=active.closest('.row')?.dataset.id;
   const bottom=$('bottom').contains(active);
   const q=normalizeName($('search').value);
-  visible=champions.filter(c=>[c.name,c.id,aliases[c.id]].some(name=>name&&normalizeName(name).includes(q)));
+  visible=findChampions(q);
   $('count').textContent='Выбрано '+pool.length+' из '+champions.length;
   const include=visible.some(c=>excluded.has(c.id));
   $('toggle').textContent=(include?'Добавить':'Исключить')+(q?' ('+visible.length+')':' все');
@@ -136,3 +140,101 @@ $('panel').onclick=e=>{
   if(e.clientX<left||e.clientX>right||e.clientY<top||e.clientY>bottom)$('panel').close();
 };
 $('close').onclick=()=>$('panel').close();
+
+(()=>{
+  const dialog=$('directory'),grid=$('bookGrid'),query=$('bookQuery'),roles=$('bookRoles'),view=$('bookGuide');
+  let selected,top=0;
+  function showGrid(){
+    view.hidden=roles.hidden=$('bookBack').hidden=true;
+    $('bookSearch').hidden=grid.hidden=false;
+    view.replaceChildren();roles.replaceChildren();
+    $('bookTitle').textContent='Статистика чемпиона';
+  }
+  function cards(){
+    const list=findChampions(normalizeName(query.value));
+    const nodes=document.createDocumentFragment();
+    $('bookCount').textContent=list.length+' / '+champions.length;
+    for(const c of list){
+      const card=document.createElement('button');
+      card.dataset.champ=c.id;
+      const name=document.createElement('span');
+      name.textContent=c.name;
+      const src=basePortrait(c);
+      if(src){
+        const img=new Image();
+        img.loading='lazy';img.decoding='async';img.alt='';
+        img.onerror=()=>img.remove();img.src=src;card.append(img);
+      }
+      card.append(name);
+      card.onclick=()=>{
+        top=grid.scrollTop;
+        selected=c.id;
+        showChampion(c);
+      };
+      nodes.append(card);
+    }
+    if(!list.length){
+      const empty=document.createElement('p');
+      empty.className='empty';empty.textContent='Чемпионы не найдены';
+      nodes.append(empty);
+    }
+    grid.replaceChildren(nodes);
+  }
+  function showChampion(c){
+    $('bookSearch').hidden=grid.hidden=true;
+    view.hidden=$('bookBack').hidden=false;
+    $('bookTitle').textContent=c.name;
+    roles.replaceChildren();view.replaceChildren();
+    roles.hidden=!defaults.has(c.id);
+    if(roles.hidden){
+      const note=document.createElement('p');
+      note.className='empty';
+      note.textContent='Пользовательская карта · '+c.roles.map(i=>labels[i]).join(', ')+'. В OP.GG нет статистики этой карты.';
+      view.append(note);$('bookBack').focus();return;
+    }
+    function choose(role){
+      for(const btn of roles.children)btn.setAttribute('aria-pressed',String(Number(btn.value)===role));
+      view.replaceChildren();view.scrollTop=0;
+      matchups.guide(view,c,role,true);
+    }
+    const available=new Set([...c.roles,...defaults.get(c.id).roles]);
+    for(const role of available){
+      const btn=document.createElement('button');
+      btn.value=role;btn.innerHTML=icon(role)+labels[role];
+      btn.onclick=()=>{if(btn.getAttribute('aria-pressed')!=='true')choose(role)};
+      roles.append(btn);
+    }
+    choose(c.roles[0]);roles.firstChild.focus();
+  }
+  $('stats').onclick=()=>{
+    if(spinning)return;
+    query.value='';selected=null;top=0;showGrid();cards();
+    dialog.showModal();grid.scrollTop=0;query.focus();
+  };
+  $('bookBack').onclick=()=>{
+    showGrid();grid.scrollTop=top;
+    const card=[...grid.children].find(el=>el.dataset.champ===selected);
+    (card||query).focus({preventScroll:true});selected=null;
+  };
+  query.oninput=()=>{cards();grid.scrollTop=0};
+  query.onkeydown=e=>{
+    if(!e.isComposing&&(e.key==='Enter'||e.key==='ArrowDown')){
+      e.preventDefault();
+      const first=grid.querySelector('button');
+      if(e.key==='Enter')first?.click();else first?.focus();
+    }
+  };
+  $('bookClose').onclick=()=>dialog.close();
+  dialog.onclose=()=>{selected=null;view.replaceChildren();grid.replaceChildren()};
+  document.addEventListener('lolroll:roster',()=>{
+    if(!dialog.open)return;
+    const focused=document.activeElement.dataset.champ;
+    const scroll=grid.scrollTop;
+    cards();
+    if(selected&&!lookup.has(selected))$('bookBack').click();
+    else if(!selected){
+      grid.scrollTop=scroll;
+      if(focused)([...grid.children].find(el=>el.dataset.champ===focused)||query).focus({preventScroll:true});
+    }
+  });
+})();

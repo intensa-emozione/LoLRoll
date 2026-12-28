@@ -181,6 +181,43 @@ async function offlineBuild(){
   }
   console.log('PASS file: original and bundled');
 }
+// Use document coordinates so that a deliberate scroll to a button is not a layout shift.
+async function anchors(p,team=false){
+  return p.evaluate(team=>{
+    const selectors=team?['#teamCards','.member','.teamActions','#teamGuides']:['#stage','#roles','#spin','#soloGuide'];
+    return selectors.map(s=>{
+      const r=document.querySelector(s).getBoundingClientRect();
+      return [s,Math.round(r.x+scrollX),Math.round(r.y+scrollY),Math.round(r.width)];
+    });
+  },team);
+}
+async function fitsViewport(p){
+  const [width,height,sw,sh]=await p.evaluate(()=>[innerWidth,innerHeight,
+    document.documentElement.scrollWidth,document.documentElement.scrollHeight]);
+  assert(sw<=width&&sh<=height,'viewport '+width+'x'+height+' document '+sw+'x'+sh);
+}
+async function fullHD(){
+  const p=await open('',1920,940,'reduce');
+  await p.waitForFunction(()=>lookup.has('user-b75eaf3c-77a7-4408-8e56-b92422fe14d5'));
+  await p.evaluate(()=>document.fonts.ready);
+  await p.click('#sound');
+  await p.click('#library');await p.fill('#search','Aatrox');
+  await p.getByText('Только найденные').click();await p.click('#close');
+  for(const height of [940,960,1000,1080]){
+    await p.setViewportSize({width:1920,height});
+    await fitsViewport(p);
+    const before=await anchors(p);
+    await p.click('#spin');await p.waitForSelector('.won .focus');
+    await fitsViewport(p);
+    assert.deepEqual(await anchors(p),before);
+    await p.click('.buildHead');
+    assert.deepEqual(await anchors(p),before);
+    await p.click('#spin');await p.waitForSelector('.buildHead[aria-expanded=false]');
+    assert.deepEqual(await anchors(p),before);await fitsViewport(p);
+  }
+  await p.close();
+  console.log('PASS Full HD folded guide, anchors and restart');
+}
 async function party(){
   const host=await open();
   await host.locator('.rune').first().dblclick();
@@ -192,7 +229,7 @@ async function party(){
   await host.click('#invite');
   assert((await host.evaluate(()=>navigator.clipboard.readText())).includes(site+'?room='+code));
   const pages=[host];
-  const guest=await open('?room='+code,390,844);
+  const guest=await open('?room='+code,320,640);
   await guest.fill('#alias','Лидер');await guest.click('#connect');
   await guest.waitForSelector('#lobbyError:visible');
   assert.match(await guest.innerText('#lobbyError'),/занят/);
@@ -202,12 +239,20 @@ async function party(){
     await Promise.all(pages.map(p=>p.waitForFunction(n=>document.querySelectorAll('.member').length===n,n)));
     assert(await guest.isHidden('#teamSpin'));
     starts.length=0;ends.length=0;intros.length=0;sparkles.length=0;
+    await host.setViewportSize({width:1920,height:[940,960,1000,1080][n-2]});
+    const measure=async()=>{
+      await fitsViewport(host);
+      return Promise.all([host,guest].map(p=>anchors(p,true)));
+    };
+    const before=await measure();
     await host.click('#teamSpin');
     await host.waitForSelector('#teamCards.rolling');
     if(n===2){
       await guest.waitForSelector('.trails');
       await guest.reload();await guest.waitForSelector('#teamCards.rolling');
     }
+    await guest.waitForSelector('#teamCards.rolling');
+    assert.deepEqual(await measure(),before,'room '+n+' start');
     if(n===5&&force){
       await host.waitForSelector('.trails');
       await host.waitForTimeout(2100);await shot(host,'room-speed');
@@ -216,6 +261,7 @@ async function party(){
     await Promise.all(pages.map(p=>p.waitForSelector('#teamCards.complete')));
     assert.equal(await host.locator('#teamCards .fireworks').count(),1);
     if(n===2)await checkStats(guest,'#teamGuides');
+    assert.deepEqual(await measure(),before,'room '+n+' reveal');
     const results=await Promise.all(pages.map(p=>p.locator('.pick').allTextContents()));
     assert(results.every(r=>JSON.stringify(r)===JSON.stringify(results[0])));
     assert.equal(new Set(starts.map(s=>s.id)).size,1);
@@ -226,7 +272,7 @@ async function party(){
     assert(picks.every(x=>x.champ.roles.includes(x.role)));
     for(const p of pages){
       const size=await p.evaluate(()=>[innerWidth,document.documentElement.scrollWidth]);
-      assert.equal(size[0],size[1]);
+      assert(size[1]<=size[0]);
       assert.equal(await p.locator('.member .noStats').count(),0);
       assert.equal(await p.locator('#teamGuides .buildHead').count(),picks.filter(x=>!x.champ.id.startsWith('user-')).length);
     }
@@ -371,8 +417,11 @@ async function rulesAndHistory(){
   const changed=original.find(x=>x.role===1);
   const saved=original.find(x=>x.role===3);
   starts.length=0;
+  const stable=await anchors(host,true);
+  for(const p of pages)await p.locator('#teamGuides .buildHead').first().click();
   await host.locator('.reroll').nth(1-pos).click();
   await guest.waitForSelector('#teamCards.rolling .fixed');
+  assert.deepEqual(await anchors(host,true),stable);
   await guest.reload();await guest.waitForSelector('#teamCards.rolling .fixed');
   await guest.waitForSelector('#teamCards.rolling .belt');
   assert.equal(await guest.locator('.belt').count(),1);
@@ -542,7 +591,9 @@ async function guideRace(){
     const target=document.getElementById('soloGuide');
     target.replaceChildren();matchups.guide(target,defaults.get('Aatrox'),role);
   },role);
+  const stable=await anchors(p);
   await result(1);await waiting;
+  assert.deepEqual(await anchors(p),stable);
   await p.click('.buildHead');
   await p.getByText('Загружаем данные OP.GG…').waitFor();
   await result(2);
@@ -559,6 +610,7 @@ async function guideRace(){
   await result(2);
   assert.equal(await head.getAttribute('aria-expanded'),'false');
   assert.deepEqual(requests,[1,2]);
+  assert.deepEqual(await anchors(p),stable);
   await p.close();
   console.log('PASS pending, partial guide, stale role, new result, cache');
 }
@@ -601,6 +653,63 @@ async function ornaments(){
   console.log('PASS one-shot overrides, cancellation, keyboard, missing card, mute, both pages');
 }
 
+async function directory(){
+  for(const [suffix,width,height] of [['',1920,940],['intensa-emozione/',320,640]]){
+    const p=await open(suffix,width,height,'reduce');
+    await p.waitForFunction(()=>lookup.size===174);
+    const calls=[];
+    let release;
+    const block=new Promise(resolve=>release=resolve);
+    await p.route(api+'/matchups?*',async route=>{
+      const params=new URL(route.request().url()).searchParams;
+      const id=params.get('id'),role=Number(params.get('role'));
+      calls.push([id,role]);
+      if(id==='Aurora'&&role===3)await block;
+      await route.fulfill({headers:{'access-control-allow-origin':'*'},json:{
+        id,role,tier:'emerald_plus',patch:'16.24',build:{percent:role===3?48:53,games:2100,skills:['Q','W','E']}
+      }});
+    });
+    await p.click('#library');await p.fill('#search','Aatrox');
+    await p.getByText('Только найденные').click();await p.click('#close');
+    await p.click('#spin');await p.waitForSelector('#soloGuide .buildGrid',{state:'attached'});
+    await p.click('#soloGuide .buildHead');
+    const before=await anchors(p);
+    await p.click('#stats');await p.waitForSelector('#directory[open]');
+    assert.equal(await p.locator('#bookGrid button').count(),174);
+    assert.deepEqual(calls,[['Aatrox',1]]);
+    const query=p.locator('#bookQuery');
+    assert(await query.evaluate(el=>el===document.activeElement));
+    assert(await p.locator('#bookGrid').evaluate(g=>g.children[3].offsetTop>=g.firstChild.offsetTop+g.firstChild.offsetHeight||g.children[3].offsetLeft>g.firstChild.offsetLeft));
+    await query.fill('zzzzzzzz');await p.waitForSelector('#bookGrid .empty');
+    await query.fill('аврора');await query.press('Enter');
+    await p.waitForSelector('#bookRoles button[value="3"][aria-pressed=true]');
+    await p.click('#bookRoles button[value="1"]');
+    await p.waitForSelector('#bookGuide .buildGrid');
+    const old=p.waitForResponse(r=>r.url().includes('matchups?id=Aurora&role=3'));
+    release();await (await old).finished();
+    assert.match(await p.innerText('#bookGuide .buildHead'),/53%/);
+    assert.equal(await p.locator('#bookGuide a,#bookGuide button').count(),0);
+    await p.click('#bookBack');
+    assert.equal(await query.inputValue(),'аврора');
+    await query.fill('Aatrox');await p.click('#bookGrid button');
+    await p.waitForSelector('#bookGuide .buildGrid');
+    await p.click('#bookBack');await query.fill('Тестовая карта');await p.click('#bookGrid button');
+    assert.equal(await p.locator('#bookGuide .buildGuide').count(),0);
+    assert.equal(await p.locator('#bookRoles button').count(),0);
+    assert.deepEqual(calls,[['Aatrox',1],['Aurora',3],['Aurora',1]]);
+    await p.click('#bookBack');await query.fill('');
+    await p.locator('#bookGrid button').last().click();
+    await p.click('#bookBack');
+    assert(await p.locator('#bookGrid').evaluate(g=>g.scrollTop>0&&g.lastChild===document.activeElement));
+    await p.keyboard.press('Escape');
+    await p.waitForSelector('#directory',{state:'hidden'});
+    assert.equal(await p.getAttribute('#soloGuide .buildHead','aria-expanded'),'true');
+    assert.deepEqual(await anchors(p),before);
+    await p.close();
+  }
+  console.log('PASS directory both pages, search, partial, cache, late response, focus and scroll');
+}
+
 async function main(){
   const interactive=process.argv.includes('--demo');
   browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH,headless:!interactive});
@@ -609,7 +718,7 @@ async function main(){
       await demo(!interactive);assert.deepEqual(errors,[]);return;
     }
     if(process.env.OLD_CLIENT){await mixedClients();assert.deepEqual(errors,[]);return}
-    if(!process.env.EDITOR_ONLY&&!process.env.EXTENDED_ONLY){await catalogSync();await guideRace();await ornaments();await solo();await offlineBuild()}
+    if(!process.env.EDITOR_ONLY&&!process.env.EXTENDED_ONLY){await catalogSync();await guideRace();await directory();await ornaments();await fullHD();await solo();await offlineBuild()}
     if(worker){
       if(!process.env.EDITOR_ONLY&&!process.env.EXTENDED_ONLY)await party();
       if(!process.env.EDITOR_ONLY)await rulesAndHistory();

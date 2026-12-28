@@ -130,6 +130,7 @@ async function action(op,extra={}){
   if(!session||actionPending||running())return;
   initAudio();actionPending=true;clearTimeout(pollTimer);buttons();
   try{
+    if(op==='start'||op==='reroll')await matchups.collapse($('teamGuides'));
     const data=await request(op,session,extra);
     if(op==='leave')return depart();
     connection(false);update(data);
@@ -173,10 +174,11 @@ function buttons(){
   $('ruleButton').disabled=lost||actionPending||run;
   $('teamHistory').disabled=run||actionPending;
   for(const b of $('teamCards').querySelectorAll('.reroll'))b.disabled=lost||run||actionPending;
-  $('teamSpin').hidden=!host||run;
-  $('teamSpin').disabled=lost||actionPending||room.players.length<2;
+  $('teamSpin').hidden=!host;
+  $('teamSpin').disabled=run||lost||actionPending||room.players.length<2;
   $('quit').disabled=run||actionPending;
-  $('shareResults').hidden=!room.round||run;
+  $('shareResults').hidden=false;
+  $('shareResults').disabled=!room.round||run||actionPending;
   $('invite').disabled=run;
   for(const button of $('teamCards').querySelectorAll('.kick'))button.hidden=lost||run||actionPending;
   $('members').textContent='Команда · '+room.players.length+' / 5';
@@ -199,7 +201,18 @@ function render(){
   lockedClock=round?offset:undefined;
   const fresh=round&&doneRound!==round.id&&now()<finishAt(round);
   const cards=$('teamCards');
-  $('teamGuides').replaceChildren();
+  const guides=$('teamGuides');
+  const reserve=()=>{
+    guides.replaceChildren();
+    matchups.reserve(guides,room.players.length);
+  };
+  if(fresh&&guides.querySelector('.guideFold:not([inert])')){
+    // Guests collapse locally without delaying the authoritative round.
+    matchups.collapse(guides).then(()=>{
+      if(room?.round?.id===round.id&&running())reserve();
+    });
+  }else reserve();
+  cards.classList.toggle('canReroll',isHost()&&room.rulesVersion===1);
   cards.replaceChildren();cards.classList.remove('complete','settled','rolling');
   $('lineup').hidden=true;
   if(round&&$('panel').open)$('panel').close();
@@ -308,7 +321,9 @@ function render(){
       showResult(column,result,pick,reel,effect,reveal);
     }
     const current=round.picks.filter(p=>room.players.some(player=>player.id===p.id));
-    for(const result of current)matchups.guide($('teamGuides'),result.champ,result.role);
+    guides.replaceChildren();
+    for(const result of current)matchups.guide(guides,result.champ,result.role);
+    matchups.reserve(guides,room.players.length);
     showLineup(current);
     const mine=current.find(p=>p.id===room.me);
     if(mine&&(!round.changedPlayer||round.changedPlayer===room.me)){

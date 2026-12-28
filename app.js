@@ -1,6 +1,8 @@
 'use strict';
 const $ = id => document.getElementById(id);
 const paths = {
+  stats:'M3 19V9h4v10zM10 19V3h4v16zM17 19v-7h4v7z',
+  back:'M20 12H4M11 5l-7 7 7 7',
   blade:'M5 19l5-5M4 13l7 7M8 12l10-10 4 0 0 4-10 10M3 19l2 2-2 2-2-2z',
   nova:'M12 1l2.5 8.5L23 12l-8.5 2.5L12 23l-2.5-8.5L1 12l8.5-2.5zM12 9v6M9 12h6',
   motion:'M3 8h4M1 12h5M3 16h4M10 5l11 7-11 7z',
@@ -271,11 +273,12 @@ async function spin(){
   while(sequence.length<=end+3){
     sequence.push(sequence.length===end?{c,r,seal:!!effect}:sample(sequence.length<end?c:null));
   }
-  clearReveal();
   $('spin').disabled=true;
   $('spin').querySelector('span').textContent='Подготовка…';
   $('filters').inert=$('roles').inert=true;
-  $('library').disabled=$('past').disabled=true;
+  $('stats').disabled=$('library').disabled=$('past').disabled=true;
+  await matchups.collapse($('soloGuide'));
+  clearReveal();
   const quick=!motionEnabled();
   const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms));
   if(quick&&ready)await Promise.race([ready,delay(1200)]);
@@ -315,7 +318,7 @@ async function spin(){
     $('stage').classList.add('won');
     prefs.history.unshift({id:c.id,r,time:Date.now(),legendary:!!effect});prefs.history.length=Math.min(50,prefs.history.length);
     persist();
-    $('spin').disabled=$('library').disabled=$('past').disabled=false;
+    $('spin').disabled=$('stats').disabled=$('library').disabled=$('past').disabled=false;
     $('filters').inert=$('roles').inert=false;
     $('spin').querySelector('span').textContent='Ещё раз';
     const tag=effect?'Легендарный чемпион':'Ваш чемпион';
