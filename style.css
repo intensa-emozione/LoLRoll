@@ -453,18 +453,9 @@ main:has([data-legend]) #resultTag,.member[data-legend] .pick b{color:#ffe49e;te
 .player b,.pick b{letter-spacing:.01em}
 .settled .reel{border-color:#ffe8ab}
 .member.mine .pick{box-shadow:inset 0 -2px #21baad}
-.member .matchLink,#matchup{display:flex;justify-content:center;align-items:center;min-height:34px;background:#02101ee6;text-align:center;padding:5px 6px;overflow-wrap:anywhere}
-#matchup{margin-top:4px;background:transparent}
 .controls{position:relative}
-@media(min-height:700px) and (max-height:850px) and (min-width:681px),(min-height:690px) and (max-width:680px){
-  .controls{padding-bottom:36px}
-  #matchup{position:absolute;bottom:0}
-}
-@media(min-height:851px) and (min-width:681px){
-  .shortcut,#matchup{margin-top:4px;height:34px;align-content:center}
-}
-.matchLink svg{width:12px;height:12px;flex:none;margin-left:4px}
-#matchup .matchLink:after{margin-left:4px}
+
+
 #editor #effects{align-items:center}
 #effects select{color:#ffebbe;background:#071726;border:1px solid #836c45;padding:5px;max-width:100%}
 #effects label{flex-wrap:wrap}
@@ -475,9 +466,6 @@ main:has([data-legend]) #resultTag,.member[data-legend] .pick b{color:#ffe49e;te
   #roles button span{font-size:clamp(9px,2.7vw,14px)}
   #roles button:first-child span{white-space:normal}
 }
-@media(max-width:370px){.member .matchLink svg{display:none}}
-.matchLink:hover,.matchLink:focus-visible{color:#fff0c1;text-decoration:underline}
-#matchup .scouting:after{content:"OP.GG";color:#adc1cc;font-size:12px}
 #sound[aria-pressed=false] svg{color:#98a8b7}
 footer{color:#afc3d2}
 html.still .rolling .reel,html.still .rolling #deck{transform:none}
@@ -492,13 +480,11 @@ html.still .trails,html.still .action:before,html.still #spin:before{display:non
   .caption small{letter-spacing:.07em}
   #filters button{min-height:36px}
   .kicker{letter-spacing:.2em;gap:8px}
-  #matchup{margin-top:2px}
   #roomForm input{font-size:16px}
 }
 @media(max-width:390px){.brand span{display:none}#teamCards{gap:7px}.member{width:31%}}
 @media(max-height:540px) and (orientation:landscape){
   #teamCards .pick{min-height:46px}
-  #matchup{min-height:24px;margin-top:3px}
 }
 
 /* Keep room to read the result, including a one-champion personal pool. */
@@ -524,7 +510,6 @@ html.still .trails,html.still .action:before,html.still #spin:before{display:non
 .counters summary,.counters a{color:#96eee2;cursor:pointer}
 .counters div{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
 .counters .art{position:relative;width:28px;height:34px}
-#matchup:has(.counters[open]){position:static;height:auto}
 @media(min-width:681px) and (max-height:850px){
   #team{gap:1.75vh;padding:8px 2vw}
   #teamCards .reel{height:clamp(155px,30vh,270px)}
@@ -543,14 +528,6 @@ html.still .trails,html.still .action:before,html.still #spin:before{display:non
 }
 
 /* 1.6 */
-.scouting{display:flex;align-items:center;justify-content:center;gap:12px}
-.scouting a{display:inline-flex;align-items:center;justify-content:center;gap:3px;color:#94eee4;text-decoration:none;font-size:14px}
-.scouting a:hover,.scouting a:focus-visible{color:#fff0b1;text-decoration:underline}
-.scouting svg{width:11px;height:11px;flex:none}
-.member .scouting{background:#020f1dee;gap:0;border-bottom:1px solid #906f4044}
-.member .scouting a{background:none;flex:1;min-height:34px;font-size:clamp(11px,.95vw,14px);padding:2px}
-.member .scouting a+a{border-left:1px solid #89b8bb33}
-.member .scouting svg{display:none}
 .member .reroll{font:600 14px "Segoe UI",sans-serif;width:100%;min-height:35px;color:#f8dba6;background:#061320e8;border:1px solid #bd924b70;gap:6px}
 .reroll svg{width:16px;height:16px}
 .reroll:disabled,#rules button:disabled:not([aria-pressed]),#ruleButton:disabled{opacity:.45}
@@ -616,9 +593,6 @@ html.still .trails,html.still .action:before,html.still #spin:before{display:non
   #team .roomTools button{padding:5px 10px;font-size:14px}
 }
 @media(max-width:950px){
-  .member .scouting{flex-direction:column}
-  .member .scouting a{width:100%;min-height:28px;font-size:12px}
-  .member .scouting a+a{border:0;border-top:1px solid #89b8bb33}
   .roomTools{gap:6px}
   .roomTools button{padding:5px 8px;font-size:13px}
 }
@@ -626,7 +600,6 @@ html.still .trails,html.still .action:before,html.still #spin:before{display:non
   #team .roomTools{gap:5px}
   .roomTools button{min-height:32px}
   #connection{flex-basis:auto;font-size:12px}
-  #teamCards .member .scouting a{min-height:28px;font-size:12px}
   #teamCards .member .reroll{font-size:12px;min-height:32px}
   #lineup summary{gap:8px;grid-template-columns:1fr 1fr;padding:8px;font-size:12px}
   #lineup strong{grid-column:1/-1;font-size:16px;text-align:center}
@@ -643,49 +616,16 @@ html.still .trails,html.still .action:before,html.still #spin:before{display:non
 @media(max-width:360px){
   #roleChoices{gap:2px}
   #roleChoices button{font-size:10px}
-  #matchup .scouting{gap:6px}
-  #matchup .scouting a{font-size:13px}
 }
 
-dialog.opStats[open]{display:block;width:min(456px,94vw);padding:clamp(12px,4vw,22px);overflow:auto;font-size:15px;box-shadow:0 16px 70px #000b}
-.opHeading,.opRow{display:flex;align-items:center;gap:10px}
-.opHeading h2{flex:1;font-size:22px;margin:0}
-.opHeading button{font:26px sans-serif;width:36px}
-.opStats p,.opStats small{color:#bdced7;font:13px/1.45 system-ui,sans-serif}
-.opStats h3{margin:14px 0 0;color:#ebcb86;font-size:18px}
-.opStats section>small{display:block;margin:3px 0 8px}
-.opRow{padding:5px 0;border-top:1px solid #d5bd811c}
+.opRow{display:flex;align-items:center;gap:8px;padding:5px 0;border-top:1px solid #d5bd811c}
 .opRow img{width:34px;height:34px;border-radius:50%;object-fit:cover;object-position:center 22%;border:1px solid #aa9057}
 .opRow span{flex:1;overflow-wrap:anywhere}
 .opRow b{color:#89eee1;font-variant-numeric:tabular-nums}
 .opRow small{min-width:72px;text-align:right}
-.opStats .scouting{padding-top:14px;margin-top:12px;border-top:1px solid var(--line);flex-wrap:wrap}
 @media(max-width:390px){.opRow{gap:6px;font-size:14px}.opRow small{font-size:12px;min-width:62px}}
 
 .rollScene{position:relative;width:100%;display:flow-root}
-.rollScene #matchup{position:absolute;inset:50% 0 auto;transform:translateY(-50%);height:auto;margin:0;pointer-events:none}
-#matchup .scouting{gap:calc(var(--card)*1.32)}
-#matchup .scouting:after{content:none}
-.rollScene .scouting a,#teamCards .member .scouting a{
-  --tone:255 125 108;--deep:#411724;color:#fff4db;pointer-events:auto;
-  border:1px solid #dcb875;background:linear-gradient(180deg,rgb(var(--tone)/.21),transparent 55%,#05091780),var(--deep);
-  box-shadow:inset 0 0 0 3px #070d18,inset 0 0 0 4px rgb(var(--tone)/.38),0 4px 16px #000b,0 0 18px rgb(var(--tone)/.22);
-  transition:transform .2s,box-shadow .2s;line-height:1.2;text-decoration:none;
-}
-.rollScene .scouting .allyLink,#teamCards .member .scouting .allyLink{--tone:93 255 227;--deep:#063639}
-.rollScene #matchup .scouting a{width:clamp(172px,16vw,224px);min-height:62px;gap:9px;font:600 clamp(17px,1.35vw,22px) var(--serif)}
-.scouting svg.scoutIcon{width:1.35em;height:1.35em;color:rgb(var(--tone));filter:drop-shadow(0 0 5px rgb(var(--tone)/.45))}
-.opStats .scoutIcon{display:none}
-#teamCards .member .scouting{flex-direction:column;gap:4px;padding:4px}
-#teamCards .member .scouting a{width:100%;min-height:38px;gap:5px;font-size:clamp(12px,1vw,15px)}
-#teamCards .scouting svg.scoutIcon{display:block;width:1.15em}
-:is(.rollScene,#teamCards) .scouting a:is(:hover,:focus-visible){transform:translateY(-2px);outline:2px solid #ffe4a3;outline-offset:1px;filter:brightness(1.22)}
-@media(max-width:680px){
-  .rollScene #matchup{position:static;transform:none;margin:4px 0}
-  #matchup .scouting{width:min(96%,420px);gap:8px}
-  .rollScene #matchup .scouting a{flex:1;min-width:0;min-height:46px;font-size:clamp(14px,4vw,17px);gap:5px}
-}
-@media(max-width:380px){#teamCards .scouting svg.scoutIcon{display:none}}
 
 /* Keep the deck centred in its original slot, with extra space for light and sparks. */
 .rollScene #stage{
@@ -705,11 +645,7 @@ dialog.opStats[open]{display:block;width:min(456px,94vw);padding:clamp(12px,4vw,
 #soloGuide:empty,#teamGuides:empty{display:none}
 #soloGuide,#teamGuides{position:relative;width:min(96%,1160px);grid-column:1/-1;min-width:0}
 #teamGuides{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(345px,100%),1fr));gap:10px}
-.buildGuide{min-width:0;background:linear-gradient(112deg,#0d2c37f7,#051424fa 52%,#0b1a2cfa);border:1px solid #c7a26385;border-radius:5px;text-align:left;box-shadow:0 6px 26px #0006;font:13px/1.35 "Segoe UI",sans-serif;color:#dfeafa;padding:10px 15px;overflow-wrap:anywhere}
-.buildHead{display:flex;align-items:center;gap:4px 16px;flex-wrap:wrap}
-.buildHead strong{color:#ffe0a6;font:600 17px var(--serif)}
-.buildHead span{color:#91f5df;font-weight:600}
-.buildHead a{margin-left:auto;color:#b5cddb;font-size:12px}
+.buildGuide{min-width:0;background:linear-gradient(112deg,#0d2c37f7,#051424fa 52%,#0b1a2cfa);border:1px solid #c7a26385;border-radius:5px;text-align:left;box-shadow:0 6px 26px #0006;font:13px/1.35 "Segoe UI",sans-serif;color:#dfeafa;overflow-wrap:anywhere}
 .buildGrid{border-top:1px solid #c4a56542;padding-top:8px;margin-top:6px;display:flex;gap:10px 18px;flex-wrap:wrap}
 .buildGroup{min-width:0;flex:1 1 124px}
 .buildGroup:has(.gear span){flex-basis:190px}
@@ -724,11 +660,7 @@ dialog.opStats[open]{display:block;width:min(456px,94vw);padding:clamp(12px,4vw,
 #teamGuides .buildGroup:has(small b){flex-basis:100%}
 #teamGuides .gear img{width:24px;height:24px}
 @media(max-width:680px){
-  .buildGuide{padding:9px}
   .buildGrid{gap:9px}
-  .buildHead{gap:3px 8px}
-  .buildHead strong{font-size:15px}
-  .buildHead a{margin:0}
   .buildGroup,.buildGroup:has(.gear span){flex-basis:45%}
   .gear img{width:24px;height:24px}
   .buildGroup:has(small b){flex-basis:100%}
@@ -745,5 +677,48 @@ dialog.opStats[open]{display:block;width:min(456px,94vw);padding:clamp(12px,4vw,
   #soloGuide .buildGroup:has(.gear span){order:-1}
   #soloGuide .buildGroup:has(.gear span),#soloGuide .buildGroup:has(small b){grid-column:1/-1}
   #soloGuide .buildGroup small{font-size:13px;line-height:1.45}
-  #soloGuide .buildHead{justify-content:space-between}
+}
+
+#soloGuide{max-width:925px}
+#teamGuides{align-items:start}
+.buildGuide{container-type:inline-size;border-radius:6px;border-color:#b994557a}
+.buildHead{position:relative;width:100%;display:grid;grid-template-columns:38px minmax(0,1fr) auto auto 22px;gap:14px;min-height:56px;padding:8px 16px;text-align:left;background:linear-gradient(100deg,#123845,#0a1e2c 46%,#0d2935);box-shadow:inset 0 1px #ffda8d44,inset 0 -1px #dca45333;border:0;border-radius:5px}
+.buildHead:hover,.buildHead[aria-expanded=true]{filter:brightness(1.2)}
+.buildHead:focus-visible{outline:2px solid #ffdc93;outline-offset:-3px}
+.buildHead img{width:37px;height:37px;border:1px solid #dbb872;border-radius:50%;object-fit:cover;object-position:center 21%}
+.buildHead strong{font:600 18px/1.1 var(--serif);color:#ffe0a6}
+.buildHead span{font:600 14px/1.25 "Segoe UI",sans-serif;color:#8ef6e6}
+.buildHead .guideLabel{font-weight:400;color:#b8cbd0;border-right:1px solid #dcb77166;padding-right:14px}
+.buildHead:after{content:"";width:10px;height:10px;border:solid #f6d08b;border-width:0 2px 2px 0;justify-self:center;transform:translateY(-3px) rotate(45deg);transition:transform .32s ease}
+.buildHead[aria-expanded=true]:after{transform:translateY(3px) rotate(225deg)}
+.guideFold{display:grid;grid-template-rows:1fr;opacity:1;transition:grid-template-rows .38s cubic-bezier(.22,.75,.22,1),opacity .26s}
+.guideFold[inert]{grid-template-rows:0fr;opacity:0}
+.guideBody{min-height:0;overflow:hidden;padding-inline:15px}
+.guideMeta{display:flex;flex-wrap:wrap;gap:5px 14px;padding-top:10px;color:#b8cddd;font-size:12px}
+.guideBody a{color:#8ce4da;text-underline-offset:3px}
+.guideBody a:focus-visible{outline:2px solid var(--gold)}
+.guideBody>:last-child{margin-bottom:13px}
+.matchPairs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:22px;border-top:1px solid var(--line);margin-top:12px;padding-top:10px}
+.matchGroup h3{margin:0;color:#ffaf95;font:600 17px var(--serif)}
+.matchGroup+div h3{color:#8ce4da}
+.matchGroup>small{display:block;color:#b8cddd;font-size:12px;margin-bottom:6px}
+.matchGroup .opRow img{width:27px;height:27px}
+.matchGroup:first-child .opRow b{color:#ffb59d}
+.opRow small{color:#bbced5;font-size:12px}
+html.still .guideFold,html.still .buildHead,html.still .buildHead:after{transition:none}
+@media(prefers-reduced-motion:reduce){.guideFold,.buildHead,.buildHead:after{transition:none}}
+@container (max-width:620px){
+  .buildHead{grid-template-columns:35px minmax(0,1fr) 20px;gap:3px 10px;padding:9px 11px}
+  .buildHead img,.buildHead:after{grid-row:1/3}
+  .buildHead:after{grid-column:3}
+  .buildHead .guideLabel{display:none}
+  .buildHead strong{font-size:16px}
+  .buildHead span{font-size:13px}
+  .matchPairs{grid-template-columns:1fr;gap:10px}
+  .guideBody{padding-inline:11px}
+  .buildGrid{gap:10px}
+}
+
+@container (max-width:620px){
+  .buildGroup:has(>b){grid-column:1/-1;flex-basis:100%}
 }

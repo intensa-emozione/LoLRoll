@@ -212,8 +212,6 @@ function render(){
     }
     pick.innerHTML='<b></b><small>'+icon(result.role)+labels[result.role]+'</small>';
     pick.querySelector('b').textContent=result.champ.name;
-    const links=matchups.link(result.champ,result.role);
-    if(links)column.append(links);
     if(isHost()&&room.rulesVersion===1){
       const b=document.createElement('button');b.className='reroll';
       b.title='Сменить чемпиона и сохранить роль';

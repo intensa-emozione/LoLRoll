@@ -13,7 +13,7 @@ const matchups=(()=>{
         if(!response.ok)throw Error('offline');
         return response.json();
       }).then(data=>{
-        if(data.build){if(recent.size>=32)recent.delete(recent.keys().next().value);recent.set(key,{data,until:Date.now()+300000})}
+        if(data.id===id&&data.role===role&&data.tier==="emerald_plus"&&(data.build||data.counters?.length||data.allies?.length)){if(recent.size>=32)recent.delete(recent.keys().next().value);recent.set(key,{data,until:Date.now()+300000})}
         return data;
       }).finally(()=>inFlight.delete(key));
       inFlight.set(key,request);
@@ -25,84 +25,76 @@ const matchups=(()=>{
     node.textContent=text;
     return node;
   }
-  async function showStats(c,role,links,duoFirst){
-    const dialog=document.createElement('dialog');
-    dialog.className='opStats';
-    dialog.setAttribute('aria-label','Статистика OP.GG');
-    const head=element('div','');
-    head.className='opHeading';
-    const close=element('button','×');
-    close.setAttribute('aria-label','Закрыть статистику');
-    close.onclick=()=>dialog.close();
-    head.append(element('h2',c.name+' · '+labels[role]),close);
-    const status=element('p','Загружаем статистику OP.GG…');
-    status.setAttribute('role','status');
-    const body=element('div','');
-    const sources=links.cloneNode(true);
-    sources.prepend(element('span','OP.GG'));
-    dialog.append(head,status,body,sources);
-    dialog.onclose=()=>dialog.remove();
-    document.body.append(dialog);
-    dialog.showModal();
-    try{
-      const data=await load(c.id,role);
-      if(!dialog.open)return;
-      if(data.id!==c.id || data.role!==role || data.tier!=='emerald_plus' ||
-         !/^\d{1,2}\.\d{1,2}$/.test(data.patch)||!/^\d{4}-\d{2}-\d{2}$/.test(data.date)||
-         !Number.isInteger(data.allyRole)||!lanes[data.allyRole]||data.allyRole===role)throw Error('data');
-      status.textContent='Рейтинг · Изумруд+ · от 200 игр · Патч '+data.patch+' · '+data.date.split('-').reverse().join('.');
-      function section(title,caption,rows){
-        const group=element('section','');
-        group.append(element('h3',title),element('small',caption));
-        const seen=new Set();
-        for(const row of Array.isArray(rows)?rows:[]){
-          const champ=defaults.get(row?.id);
-          if(!champ||champ.id===c.id||seen.has(champ.id)||!Number.isSafeInteger(row.games)||row.games<200||
-             !Number.isInteger(row.percent)||row.percent<0||row.percent>100)continue;
-          const line=element('div','');
-          line.className='opRow';
-          const image=document.createElement('img');
-          image.alt='';
-          image.src=basePortrait(champ);
-          line.append(image,element('span',champ.name),element('b',row.percent+'%'),
-            element('small',row.games.toLocaleString('ru-RU')+' игр'));
-          group.append(line);
-          seen.add(champ.id);
-          if(seen.size===5)break;
-        }
-        if(!seen.size)group.append(element('p','Нет данных с выборкой от 200 игр.'));
-        return group;
-      }
-      const counters=section('Контрпики','Винрейт соперника против вашего чемпиона',data.counters);
-      const allies=section('Союзники · '+labels[data.allyRole],'Винрейт пары в одной команде',data.allies);
-      body.append(...(duoFirst?[allies,counters]:[counters,allies]));
-    }catch{
-      status.textContent='Статистика временно недоступна. Откройте нужный раздел на OP.GG.';
-    }
-  }
+  let serial=0;
   function guide(target,c,role){
-    if(!defaults.has(c.id)||!lanes[role]||location.protocol==='file:')return;
-    const box=element('section','');
+    if(!defaults.has(c.id)||!lanes[role])return;
+    const box=element('section',''),head=element('button',''),fold=element('div',''),body=element('div','');
     box.className='buildGuide';
     box.dataset.champ=c.id;
-    box.setAttribute('aria-label','Сборка · '+c.name+' · '+labels[role]);
-    const head=element('div','');
+    head.type='button';
     head.className='buildHead';
     const title=element('strong',c.name+' · '+labels[role]);
-    const status=element('span','Загружаем сборку OP.GG…');
+    const status=element('span','Загрузка…');
     status.setAttribute('role','status');
-    head.append(title,status);box.append(head);target.append(box);
-    load(c.id,role).then(data=>{
-      if(!box.isConnected)return;
-      if(data.id!==c.id||data.role!==role||data.tier!=='emerald_plus'||!/^\d{1,2}\.\d{1,2}$/.test(data.patch))throw Error();
-      const b=data.build;
-      if(!b||!Number.isFinite(b.percent)||b.percent<0||b.percent>100||!Number.isSafeInteger(b.games)||b.games<200){box.remove();return}
+    const portrait=element('img','');
+    portrait.src=basePortrait(c);portrait.alt='';
+    const label=element('span','Сборка и матчи');
+    label.className='guideLabel';
+    head.append(portrait,title,label,status);
+    fold.id='guide-'+(++serial);
+    fold.className='guideFold';fold.inert=true;
+    body.className='guideBody';
+    head.setAttribute('aria-controls',fold.id);
+    head.setAttribute('aria-expanded','false');
+    fold.append(body);box.append(head,fold);target.append(box);
+    const offline=location.protocol==='file:';
+    let failed=false;
+    head.onclick=()=>{
+      const open=fold.inert;
+      head.setAttribute('aria-expanded',String(open));
+      fold.inert=!open;
+      if(open&&failed&&!offline)refresh();
+    };
+    function source(path,title){
+      const a=element('a',title);
+      a.href='https://op.gg/lol/champions/'+c.id.toLowerCase()+'/'+path+'/'+lanes[role]+'?region=global&tier=emerald_plus&type=ranked';
+      a.target='_blank';a.rel='noopener noreferrer';
+      return a;
+    }
+    function unavailable(){
+      failed=true;
+      status.textContent='OP.GG';
+      const note=element('div',offline?'Данные доступны онлайн. ':'Статистика временно недоступна. ');
+      note.className='guideMeta';
+      note.append(source('build','Сборка'),source('counters','Контрпики'),source('synergies','Союзники'));
+      body.replaceChildren(note);
+    }
+    async function refresh(){
+      failed=false;
+      status.textContent='Загрузка…';
+      body.replaceChildren(element('p','Загружаем данные OP.GG…'));
+      try{
+        const data=await load(c.id,role);
+        if(!box.isConnected)return;
+        if(data.id!==c.id||data.role!==role||data.tier!=='emerald_plus'||!/^\d{1,2}\.\d{1,2}$/.test(data.patch))throw Error();
+        render(data);
+      }catch{if(box.isConnected)unavailable()}
+    }
+    function render(data){
+      const b=data.build||{};
       const count=x=>x.toLocaleString('ru-RU'),pct=x=>x.toLocaleString('ru-RU')+'%';
-      const source=element('a','OP.GG · Изумруд+ · '+data.patch);
-      source.href='https://op.gg/lol/champions/'+c.id.toLowerCase()+'/build/'+lanes[role];
-      source.target='_blank';source.rel='noopener noreferrer';
-      status.textContent='Винрейт '+pct(b.percent)+' · '+count(b.games)+' игр';
-      head.append(source);
+      const valid=Number.isFinite(b.percent)&&b.percent>=0&&b.percent<=100&&Number.isSafeInteger(b.games)&&b.games>=200;
+      status.textContent=valid?'Винрейт '+pct(b.percent):'OP.GG';
+      const meta=element('div','');
+      meta.className='guideMeta';
+      meta.append(source('build','OP.GG ↗'),element('span','Изумруд+ · Патч '+data.patch));
+      if(valid)meta.append(element('span',count(b.games)+' игр'));
+      const day=Date.parse(data.date);
+      if(Number.isFinite(day)){
+        const age=Math.floor((Date.now()-day)/86400000);
+        meta.append(element('span',new Date(day).toLocaleDateString('ru-RU',{timeZone:'UTC'})+' · '+(age<=0?'сегодня':age+' дн. назад')));
+      }
+      body.replaceChildren(meta);
       const grid=element('div','');grid.className='buildGrid';
       const group=label=>{
         const el=element('div','');el.className='buildGroup';
@@ -115,7 +107,7 @@ const matchups=(()=>{
           if(row.childElementCount&&ordered)row.append(element('span','→'));
           const icon=element('img','');
           icon.alt=icon.title=item.name;
-          icon.referrerPolicy='no-referrer';
+          icon.loading='lazy';icon.referrerPolicy='no-referrer';
           icon.onerror=()=>icon.replaceWith(element('small',item.name));
           icon.src='https://ddragon.leagueoflegends.com/cdn/'+data.patch+'.1/img/item/'+item.id+'.png';
           row.append(icon);
@@ -123,15 +115,15 @@ const matchups=(()=>{
         parent.append(row);
       }
       if(b.start?.length||b.boots?.length){
-        const start=group('Старт'+(b.boots.length?'  /  Обувь':''));
-        items(start,b.start,false);
-        if(b.boots.length)items(start,b.boots,false);
+        const start=group([b.start?.length&&'Старт',b.boots?.length&&'Обувь'].filter(Boolean).join(' / '));
+        items(start,b.start||[],false);
+        if(b.boots?.length)items(start,b.boots,false);
       }
       if(b.core?.length){
         const core=group('Рекомендуемая сборка');
         items(core,b.core,true);
         core.append(element('small',b.core.map(i=>i.name).join(' → ')));
-        core.append(element('small','Винрейт сборки '+pct(b.corePercent)+' · '+count(b.coreGames)+' игр'+(b.coreGames<200?' · малая выборка':'')));
+        if(Number.isFinite(b.corePercent)&&Number.isSafeInteger(b.coreGames))core.append(element('small','Винрейт сборки '+pct(b.corePercent)+' · '+count(b.coreGames)+' игр'+(b.coreGames<200?' · малая выборка':'')));
       }
       if(b.late?.length){const late=group('Поздние варианты');items(late,b.late,false)}
       if(b.spells||b.skills||b.first){
@@ -147,8 +139,40 @@ const matchups=(()=>{
           line.append(element('b',tree+' · '),names.join(' / '));runes.append(line);
         }
       }
-      box.append(grid);
-    }).catch(()=>{if(box.isConnected)box.remove()});
+
+      if(!b.core?.length)group('Предметы').append(source('build','Сборка на OP.GG ↗'));
+      body.append(grid);
+      function section(title,caption,rows,path){
+        const group=element('div','');
+        group.className='matchGroup';
+        group.append(element('h3',title),element('small',caption));
+        const seen=new Set();
+        for(const row of Array.isArray(rows)?rows:[]){
+          const champ=defaults.get(row?.id);
+          if(!champ||champ.id===c.id||seen.has(champ.id)||!Number.isSafeInteger(row.games)||row.games<200||
+             !Number.isInteger(row.percent)||row.percent<0||row.percent>100)continue;
+          const line=element('div','');
+          line.className='opRow';
+          const image=document.createElement('img');
+          image.alt='';image.loading='lazy';
+          image.src=basePortrait(champ);
+          line.append(image,element('span',champ.name),element('b',row.percent+'%'),
+            element('small',row.games.toLocaleString('ru-RU')+' игр'));
+          group.append(line);
+          seen.add(champ.id);
+          if(seen.size===5)break;
+        }
+
+        if(!seen.size)group.append(source(path,'Смотреть на OP.GG ↗'));
+        return group;
+      }
+      const pairs=element('div','');pairs.className='matchPairs';
+      const lane=lanes[data.allyRole]&&data.allyRole!==role?labels[data.allyRole]:'';
+      pairs.append(section('Контрпики','Винрейт соперника против вас',data.counters,'counters'),
+        section('Союзники'+(lane?' · '+lane:''),'Винрейт пары в одной команде',data.allies,'synergies'));
+      body.append(pairs);
+    }
+    if(offline)unavailable();else refresh();
   }
   function validSample(data,id,role,now){
     if(!data||!lanes[role]||!defaults.has(id)||!/^\d{1,2}\.\d{1,2}$/.test(data.patch)||
@@ -184,43 +208,6 @@ const matchups=(()=>{
       seen.add(row.ally);return true;
     }).sort((a,b)=>b.wins/b.games-a.wins/a.games||b.games-a.games).slice(0,5);
   }
-  function link(c,role){
-    const base=defaults.get(c.id);
-    if(!base||!lanes[role])return null;
-    const a=document.createElement('a');
-    const slug=base.id.toLowerCase();
-    a.href='https://op.gg/lol/champions/'+slug+'/counters/'+lanes[role]+'?region=global&tier=emerald_plus&type=ranked';
-    a.target='_blank';a.rel='noopener noreferrer';
-    a.className='matchLink';
-    a.innerHTML='Контрпики<svg viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M3 13 13 3M4 3h9v9"/></svg>';
-    a.title=base.name+' · '+labels[role]+' · OP.GG · Весь мир · Изумруд+';
-    a.setAttribute('aria-label','Контрпики · '+a.title);
-
-    const links=document.createElement('div');
-    links.className='scouting';
-    const duo=a.cloneNode(true);
-    duo.href=a.href.replace('/counters/','/synergies/');
-    duo.className='allyLink';
-    duo.firstChild.nodeValue='Союзники';
-    duo.setAttribute('aria-label','Союзники · '+a.title);
-    links.append(a,duo);
-    if(location.protocol!=='file:'){
-      for(const link of [a,duo]){
-        link.querySelector('svg')?.remove();
-        link.setAttribute('aria-haspopup','dialog');
-        link.onclick=event=>{
-          if(event.ctrlKey||event.metaKey||event.shiftKey||event.altKey)return;
-          event.preventDefault();
-          showStats(base,role,links,link===duo);
-        };
-      }
-    }
-
-    const icon=path=>'<svg class="scoutIcon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="'+path+'"/></svg>';
-    a.insertAdjacentHTML('afterbegin',icon('M3 3l4 1 11 12-2 2L4 7zM14 19l5-5m-2 3 4 4M14 9l4-5 3-1-1 4-4 4M10 15l-3 3-2-2 3-3M5 14l5 5M7 17l-4 4'));
-    duo.insertAdjacentHTML('afterbegin',icon('M12 2 3 6v5q0 7 9 11 9-4 9-11V6zM12 6l1.5 4 4 1.5-4 1.5-1.5 4-1.5-4-4-1.5 4-1.5z'));
-    return links;
-  }
   function describeLineup(picks){
     const count=(key,value)=>picks.filter(p=>p.champ[key]===value).length;
     const ad=count('damage','AD'),ap=count('damage','AP');
@@ -229,5 +216,5 @@ const matchups=(()=>{
     const missing=labels.slice(1).filter(name=>!lanes.includes(name));
     return {ad,ap,melee,ranged,lanes,missing};
   }
-  return {link,guide,shortlist,allies,describeLineup};
+  return {guide,shortlist,allies,describeLineup};
 })();

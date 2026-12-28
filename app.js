@@ -231,7 +231,6 @@ function clearReveal(){
   $('stage').classList.remove('won');
   delete $('stage').dataset.legend;
   $('soloGuide').replaceChildren();
-  $('matchup').hidden=true;
   $('resultTag').textContent='League of Legends';
   $('stage').querySelectorAll('i').forEach(el=>el.remove());
 }
@@ -305,9 +304,6 @@ async function spin(){
     const tag=effect?'Легендарный чемпион':'Ваш чемпион';
     $('announcement').textContent=tag+' · '+c.name+', '+labels[r];
     $('resultTag').textContent=tag;
-    const links=matchups.link(c,r);
-    $('matchup').replaceChildren(...(links?[links]:[]));
-    $('matchup').hidden=!links;
     matchups.guide($('soloGuide'),c,r);
     if(effect?.audio)stopIntro();
     if(!playClip(effect)){
@@ -333,7 +329,7 @@ function sweep(from,to,len,volume){
 document.addEventListener('keydown',e=>{
   if(!$('team').hidden)return;
   if(e.target.closest('button')&&e.target!==$('spin')&&e.target.matches(':focus-visible'))return;
-  if(e.code==='Space'&&!document.querySelector('dialog[open]')&&!e.altKey&&!e.ctrlKey&&!e.metaKey){
+  if(e.code==='Space'&&!e.target.closest?.('.buildGuide')&&!document.querySelector('dialog[open]')&&!e.altKey&&!e.ctrlKey&&!e.metaKey){
     e.preventDefault();if(!e.repeat)spin();
   }
 });
