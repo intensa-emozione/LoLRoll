@@ -22,6 +22,7 @@ function now(){return performance.now()+(lockedClock??offset)}
 function running(){return !!room?.round&&doneRound!==room.round.id&&now()<finishAt(room.round)}
 function isHost(){return room?.players[0]?.id===room?.me}
 function setMode(active){
+  if(active)armRune(null);
   main.hidden=active;$('team').hidden=!active;
   document.body.classList.toggle('partyMode',active);
   if(active){
@@ -60,7 +61,7 @@ function cleanURL(){
 }
 function depart(message){
   clearTimeout(pollTimer);cancelAnimationFrame(animId);
-  lens?.close();lens=null;stopClip();connection(false);
+  lens?.close();lens=null;stopIntro();stopSparkle();stopClip();connection(false);
   $('rules').close();$('lineup').hidden=true;
   session=null;room=null;latency=Infinity;lockedClock=undefined;doneRound=null;
   remember('team',null);setMode(false);cleanURL();$('teamCards').replaceChildren();
@@ -240,7 +241,7 @@ function render(){
     if(result){
       pick.textContent='Выбор…';
       const idx=round.picks.indexOf(result);
-      const effect=effectFor(result.champ);
+      const effect=effectFor(result.champ,result.role);
       if(round.changedPlayer&&player.id!==round.changedPlayer){
         column.classList.add('fixed');
         showResult(column,result,pick,reel,effect,false);
@@ -270,7 +271,7 @@ function render(){
     cards.append(column);
   }
   if(!round)return;
-  if(fresh){prepareIntro();stopIntro();stopClip();cards.classList.add('rolling')}
+  if(fresh){prepareIntro();stopIntro();stopSparkle();stopClip();cards.classList.add('rolling')}
   let phase='',lastTick=0;
   function animate(){
     const left=finishAt(round)-now(), t=1-left/spinMs;
@@ -301,7 +302,7 @@ function render(){
       }
       animId=requestAnimationFrame(animate);return;
     }
-    lens?.close();lens=null;cards.classList.remove('rolling');
+    stopIntro();lens?.close();lens=null;cards.classList.remove('rolling');
     const reveal=fresh&&doneRound!==round.id&&left>-1250&&!document.hidden;
     for(const {column,result,pick,reel,effect} of holders){
       showResult(column,result,pick,reel,effect,reveal);
@@ -317,7 +318,9 @@ function render(){
     if(reveal&&read('played')!==round.id){
       remember('played',round.id);
       // One clip per room, in the same server pick order on every client.
-      const special=current.filter(p=>!round.changedPlayer||p.id===round.changedPlayer).map(p=>effectFor(p.champ)).find(e=>e?.audio);
+      const special=current.filter(p=>!round.changedPlayer||p.id===round.changedPlayer).map(p=>effectFor(p.champ,p.role)).find(e=>e?.audio);
+      fireworks(cards);
+      if(!special)sparkleSound();
       if(!playClip(special))[330,415,494,660,988].forEach((v,i)=>tone(v,1,.04,i*.09));
     }
     doneRound=round.id;lockedClock=undefined;buttons();
@@ -330,7 +333,7 @@ window.addEventListener('online',()=>{if(session)plan(0);else if(restoring)resto
 function resumeAudio(){
   if(!session)return;
   initAudio();$('resumeAudio').hidden=true;
-  if(running())for(const p of room.round.picks)prepareClip(effectFor(p.champ));
+  if(running())for(const p of room.round.picks)prepareClip(effectFor(p.champ,p.role));
 }
 $('resumeAudio').onclick=resumeAudio;
 document.addEventListener('lolroll:audio',resumeAudio);

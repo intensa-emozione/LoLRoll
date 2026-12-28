@@ -82,7 +82,7 @@ const journal=(()=>{
       sessionStorage.setItem('lolroll-last-finish',String(time));
     }catch{}
     if(log.some(e=>e.time===time))return;
-    store([{id:champ.id,r:role,time,reroll,legendary:!!effectFor(champ)},...log].slice(0,50));
+    store([{id:champ.id,r:role,time,reroll,legendary:!!effectFor(champ,role)},...log].slice(0,50));
   }
   function open(team=false,collection=false){
     $('catalog').hidden=true;$('journal').hidden=false;

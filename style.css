@@ -28,6 +28,13 @@ main{flex:1;display:flex;flex-direction:column;align-items:center;justify-conten
 .kicker{font:600 clamp(11px,1.5vh,16px) var(--serif);letter-spacing:.32em;text-transform:uppercase;display:flex;gap:16px;justify-content:center;align-items:center;color:var(--gold)}
 .kicker:before,.kicker:after{content:"";height:7px;width:clamp(36px,6vw,110px);background:linear-gradient(90deg,transparent,var(--gold));clip-path:polygon(0 45%,90% 40%,95% 0,100% 50%,95% 100%,90% 60%,0 55%)}
 .kicker:after{transform:rotate(180deg)}
+main .ornaments{display:flex;gap:4px;max-width:98vw}
+.ornaments:before,.ornaments:after{flex-shrink:1;min-width:0}
+.rune{flex:0 0 34px;height:34px;margin:-8px 0;background:none;border:0;color:var(--gold);opacity:.69;touch-action:manipulation;user-select:none}
+.rune svg{width:15px;height:15px;pointer-events:none}
+.rune:hover,.rune:focus-visible,.rune[aria-pressed=true]{opacity:1;color:#ffe4a0}
+.rune[aria-pressed=true] svg{filter:drop-shadow(0 0 3px #ffd36d) drop-shadow(0 0 6px #ff8e25)}
+@media(max-width:480px){.ornaments:before,.ornaments:after{display:none}}
 h1,h2{font:600 clamp(36px,min(5vw,7.3vh),82px)/1.12 var(--serif);margin:10px 0 0;letter-spacing:-.03em}
 #stage{width:100%;height:calc(var(--card)*1.78);position:relative;overflow:clip;user-select:none;pointer-events:none}
 #deck{position:absolute;inset:50% auto auto 50%;font-size:var(--card)}
@@ -409,8 +416,8 @@ nav button{font:700 17px var(--display);letter-spacing:.04em}
 .rolling .pointer{translate:0 calc(var(--speed)*125%)}
 .rolling .card:after,.rolling .reel:after{box-shadow:inset 0 0 24px #31e5f477;opacity:var(--speed)}
 .rolling .card .caption{opacity:calc(1 - .7 * var(--speed))}
-.rolling .card{box-shadow:calc(42px * var(--speed)) 0 20px -9px rgb(61 220 255 / calc(.5 * var(--speed)))}
-.rolling .reel{box-shadow:0 calc(-28px * var(--speed)) 22px -12px rgb(61 220 255 / calc(.65 * var(--speed)))}
+.rolling .card{box-shadow:0 0 16px -6px #3ddcff66}
+.rolling .reel{box-shadow:0 0 18px -8px #3ddcff70}
 .tile{position:absolute;inset:0;will-change:transform}
 #stage.won .card:not(.focus){filter:brightness(.46) saturate(.72)!important;transition:filter .55s}
 #stage.won .focus{will-change:auto}
@@ -625,7 +632,12 @@ html.still .trails,html.still .action:before,html.still #spin:before{display:non
 .opRow small{min-width:72px;text-align:right}
 @media(max-width:390px){.opRow{gap:6px;font-size:14px}.opRow small{font-size:12px;min-width:62px}}
 
-.rollScene{position:relative;width:100%;display:flow-root}
+.rollScene{position:relative;width:100%;display:flow-root;isolation:isolate}
+.fireworks{position:absolute;inset:0;pointer-events:none;z-index:-1}
+.fireworks .ray,.fireworks .bloom{position:absolute}
+.fireworks .ray{width:9px;height:2px;border-radius:100%;background:currentColor;box-shadow:0 0 6px currentColor}
+.fireworks .bloom{left:18%;top:8%;width:min(20vw,185px);aspect-ratio:1;translate:-50% -50%;background:radial-gradient(#ffe49b88,transparent 68%)}
+.fireworks .bloom:last-of-type{left:82%;top:18%;background:radial-gradient(#57ffeb88,transparent 68%)}
 
 /* Keep the deck centred in its original slot, with extra space for light and sparks. */
 .rollScene #stage{
@@ -691,12 +703,12 @@ html.still .trails,html.still .action:before,html.still #spin:before{display:non
 .buildHead .guideLabel{font-weight:400;color:#b8cbd0;border-right:1px solid #dcb77166;padding-right:14px}
 .buildHead:after{content:"";width:10px;height:10px;border:solid #f6d08b;border-width:0 2px 2px 0;justify-self:center;transform:translateY(-3px) rotate(45deg);transition:transform .32s ease}
 .buildHead[aria-expanded=true]:after{transform:translateY(3px) rotate(225deg)}
-.guideFold{display:grid;grid-template-rows:1fr;opacity:1;transition:grid-template-rows .38s cubic-bezier(.22,.75,.22,1),opacity .26s}
-.guideFold[inert]{grid-template-rows:0fr;opacity:0}
+.guideFold{height:var(--content-height,0px);overflow:clip;opacity:1;transition:height .44s cubic-bezier(.25,.68,.26,1),opacity .26s}
+.guideFold[inert]{height:0;opacity:0}
 .guideBody{min-height:0;overflow:hidden;padding-inline:15px}
 .guideMeta{display:flex;flex-wrap:wrap;gap:5px 14px;padding-top:10px;color:#b8cddd;font-size:12px}
-.guideBody a{color:#8ce4da;text-underline-offset:3px}
-.guideBody a:focus-visible{outline:2px solid var(--gold)}
+.buildHead [role=status]{min-width:9em;text-align:right;font-variant-numeric:tabular-nums}
+@container (max-width:620px){.buildHead [role=status]{min-width:0;text-align:left}}
 .guideBody>:last-child{margin-bottom:13px}
 .matchPairs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:22px;border-top:1px solid var(--line);margin-top:12px;padding-top:10px}
 .matchGroup h3{margin:0;color:#ffaf95;font:600 17px var(--serif)}

@@ -9,15 +9,15 @@
 <meta property="og:image" content="https://intensa-emozione.github.io/LoLRoll/assets/valley.png">
 <meta name="theme-color" content="#091428">
 <link rel="icon" href="../assets/mark.svg">
-<link rel="stylesheet" href="../style.css?v=166">
-<script defer src="../roster.js?v=166"></script>
-<script defer src="../sync.js?v=166"></script>
-<script defer src="../effects.js?v=166"></script>
-<script defer src="../matchups.js?v=166"></script>
-<script defer src="../app.js?v=166"></script>
-<script defer src="../panels.js?v=166"></script>
-<script defer src="../team.js?v=166"></script>
-<script defer src="../rooms.js?v=166"></script>
+<link rel="stylesheet" href="../style.css?v=167">
+<script defer src="../roster.js?v=167"></script>
+<script defer src="../sync.js?v=167"></script>
+<script defer src="../effects.js?v=167"></script>
+<script defer src="../matchups.js?v=167"></script>
+<script defer src="../app.js?v=167"></script>
+<script defer src="../panels.js?v=167"></script>
+<script defer src="../team.js?v=167"></script>
+<script defer src="../rooms.js?v=167"></script>
 </head>
 <body>
 <div id="sky" aria-hidden="true"></div>
@@ -33,7 +33,11 @@
 </header>
 <main>
   <section class="intro">
-    <div class="kicker" id="resultTag">League of Legends</div>
+    <div class="kicker ornaments">
+      <button type="button" class="rune" aria-label="Меч" aria-pressed="false" data-icon="blade"></button>
+      <span id="resultTag">League of Legends</span>
+      <button type="button" class="rune" aria-label="Звезда" aria-pressed="false" data-icon="nova"></button>
+    </div>
     <h1>Рулетка чемпионов</h1>
   </section>
   <div class="rollScene">
@@ -71,7 +75,7 @@
   </div>
   <div id="roomHint" role="status"></div>
 </section>
-<footer><span>LolRoll &nbsp; v1.6.6</span><span id="amount" aria-live="polite"></span></footer>
+<footer><span>LolRoll &nbsp; v1.6.7</span><span id="amount" aria-live="polite"></span></footer>
 <dialog id="rules" aria-labelledby="rulesHeading">
   <div class="bar"><h2 id="rulesHeading">Правила комнаты</h2><button id="closeRules" data-icon="close" aria-label="Закрыть"></button></div>
   <div class="bar"><strong>Доступные роли</strong><span id="roleCount"></span></div>

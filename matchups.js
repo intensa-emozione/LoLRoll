@@ -10,10 +10,10 @@ const matchups=(()=>{
       const request=fetch(sharedRoster.api+'/matchups?id='+encodeURIComponent(id)+'&role='+role,{
         credentials:'omit',referrerPolicy:'no-referrer',signal:AbortSignal.timeout(9500)
       }).then(response=>{
-        if(!response.ok)throw Error('offline');
+        if(!response.ok)throw Object.assign(Error('offline'),{status:response.status});
         return response.json();
       }).then(data=>{
-        if(data.id===id&&data.role===role&&data.tier==="emerald_plus"&&(data.build||data.counters?.length||data.allies?.length)){if(recent.size>=32)recent.delete(recent.keys().next().value);recent.set(key,{data,until:Date.now()+300000})}
+        if(data.id===id&&data.role===role&&data.tier==="emerald_plus"&&/^\d{1,2}\.\d{1,2}$/.test(data.patch)&&(data.build||data.counters?.length||data.allies?.length)){if(recent.size>=32)recent.delete(recent.keys().next().value);recent.set(key,{data,until:Date.now()+300000})}
         return data;
       }).finally(()=>inFlight.delete(key));
       inFlight.set(key,request);
@@ -48,37 +48,40 @@ const matchups=(()=>{
     head.setAttribute('aria-expanded','false');
     fold.append(body);box.append(head,fold);target.append(box);
     const offline=location.protocol==='file:';
-    let failed=false;
+    // Track natural content size even while clipped. Never measure in the click handler.
+    const sizes=new ResizeObserver(([entry])=>{
+      fold.style.setProperty('--content-height',Math.ceil(entry.contentRect.height)+'px');
+    });
+    sizes.observe(body);
     head.onclick=()=>{
       const open=fold.inert;
       head.setAttribute('aria-expanded',String(open));
       fold.inert=!open;
-      if(open&&failed&&!offline)refresh();
     };
-    function source(path,title){
-      const a=element('a',title);
-      a.href='https://op.gg/lol/champions/'+c.id.toLowerCase()+'/'+path+'/'+lanes[role]+'?region=global&tier=emerald_plus&type=ranked';
-      a.target='_blank';a.rel='noopener noreferrer';
-      return a;
-    }
     function unavailable(){
-      failed=true;
       status.textContent='OP.GG';
-      const note=element('div',offline?'Данные доступны онлайн. ':'Статистика временно недоступна. ');
+      const note=element('div',offline?'Статистика доступна в онлайн-версии.':'OP.GG не ответил для этой роли.');
       note.className='guideMeta';
-      note.append(source('build','Сборка'),source('counters','Контрпики'),source('synergies','Союзники'));
       body.replaceChildren(note);
     }
     async function refresh(){
-      failed=false;
-      status.textContent='Загрузка…';
       body.replaceChildren(element('p','Загружаем данные OP.GG…'));
-      try{
-        const data=await load(c.id,role);
+      for(let attempt=0;attempt<2;attempt++){
+        let data;
+        try{data=await load(c.id,role)}
+        catch(error){
+          if(!box.isConnected)return;
+          if(attempt||error.status<500||!navigator.onLine)break;
+          await new Promise(resolve=>setTimeout(resolve,900+Math.random()*450));
+          if(!box.isConnected)return;
+          continue;
+        }
         if(!box.isConnected)return;
-        if(data.id!==c.id||data.role!==role||data.tier!=='emerald_plus'||!/^\d{1,2}\.\d{1,2}$/.test(data.patch))throw Error();
+        if(data?.id!==c.id||data.role!==role||data.tier!=='emerald_plus'||!/^\d{1,2}\.\d{1,2}$/.test(data.patch))break;
         render(data);
-      }catch{if(box.isConnected)unavailable()}
+        return;
+      }
+      unavailable();
     }
     function render(data){
       const b=data.build||{};
@@ -87,7 +90,7 @@ const matchups=(()=>{
       status.textContent=valid?'Винрейт '+pct(b.percent):'OP.GG';
       const meta=element('div','');
       meta.className='guideMeta';
-      meta.append(source('build','OP.GG ↗'),element('span','Изумруд+ · Патч '+data.patch));
+      meta.append(element('span','OP.GG'),element('span','Изумруд+ · Патч '+data.patch));
       if(valid)meta.append(element('span',count(b.games)+' игр'));
       const day=Date.parse(data.date);
       if(Number.isFinite(day)){
@@ -140,9 +143,8 @@ const matchups=(()=>{
         }
       }
 
-      if(!b.core?.length)group('Предметы').append(source('build','Сборка на OP.GG ↗'));
-      body.append(grid);
-      function section(title,caption,rows,path){
+      if(grid.childElementCount)body.append(grid);
+      function section(title,caption,rows){
         const group=element('div','');
         group.className='matchGroup';
         group.append(element('h3',title),element('small',caption));
@@ -163,13 +165,13 @@ const matchups=(()=>{
           if(seen.size===5)break;
         }
 
-        if(!seen.size)group.append(source(path,'Смотреть на OP.GG ↗'));
+        if(!seen.size)group.append(element('small','Недостаточно матчей'));
         return group;
       }
       const pairs=element('div','');pairs.className='matchPairs';
       const lane=lanes[data.allyRole]&&data.allyRole!==role?labels[data.allyRole]:'';
-      pairs.append(section('Контрпики','Винрейт соперника против вас',data.counters,'counters'),
-        section('Союзники'+(lane?' · '+lane:''),'Винрейт пары в одной команде',data.allies,'synergies'));
+      pairs.append(section('Контрпики','Винрейт соперника против вас',data.counters),
+        section('Союзники'+(lane?' · '+lane:''),'Винрейт пары в одной команде',data.allies));
       body.append(pairs);
     }
     if(offline)unavailable();else refresh();

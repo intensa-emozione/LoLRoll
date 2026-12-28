@@ -26,6 +26,13 @@ test('one continuous acceleration, peak and brake',()=>{
   assert.equal(prev.position,1);assert.equal(prev.speed,0);
 });
 
+test('top lane reveal keeps standard audio and leaves other lanes alone',()=>{
+  const c={id:'Garen'};
+  assert.equal(effectFor(c,1).profile,'ember');
+  assert.equal(effectFor(c,1).audio,'');
+  for(const role of [undefined,2,3,4,5])assert.equal(effectFor(c,role),null);
+});
+
 test('legacy ID, explicit opt-out, no name matching or arbitrary sound paths',()=>{
   const id='user-b75eaf3c-77a7-4408-8e56-b92422fe14d5';
   assert(!champions.some(c=>c.id===id));

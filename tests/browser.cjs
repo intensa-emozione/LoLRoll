@@ -16,7 +16,7 @@ const checkKey=randomUUID().replaceAll('-','').repeat(2);
 const workerDir=process.env.LOLROLL_WORKER;
 const isolatedWorker=require('./worker.cjs');
 const worker=workerDir&&isolatedWorker(workerDir,snapshot,checkKey);
-const intros=[];
+const intros=[],sparkles=[];
 const errors=[],offline=new Set(),clips=[],starts=[],ends=[];
 let browser,force=false;
 const shot=async(p,name)=>{
@@ -26,7 +26,7 @@ async function open(suffix='',width=1366,height=768,reducedMotion='no-preference
   const p=await browser.newPage({viewport:{width,height},reducedMotion,serviceWorkers:'block'});
   p.setDefaultTimeout(15000);
   p.on('pageerror',e=>{errors.push(e);console.error(e)});
-  await p.exposeFunction('onClip',duration=>(Math.abs(duration-2.7)<.01?intros:clips).push({p,duration}));
+  await p.exposeFunction('onClip',duration=>(duration===1?sparkles:Math.abs(duration-7.6)<.01?intros:clips).push({p,duration}));
   await p.exposeFunction('onEnd',time=>ends.push(time));
   await p.addInitScript(()=>{
     const start=AudioBufferSourceNode.prototype.start;
@@ -79,7 +79,7 @@ async function checkStats(page,selector){
     const id=params.get('id'),role=Number(params.get('role'));
     const ids=['Mel','Ahri','Vi','Garen','Leona','Ashe','Azir'].filter(x=>x!==id);
     const rows=ids.map(id=>({id,games:1500,percent:52}));
-    requests++;
+    if(id===await page.locator(selector+' .buildGuide').first().getAttribute('data-champ'))requests++;
     await route.fulfill({headers:{'access-control-allow-origin':'*'},json:{
       id,role,allyRole:role===2?3:2,tier:'emerald_plus',patch:'16.24',date:'2026-12-10',
       counters:rows.slice(0,3),allies:rows.slice(3,6)
@@ -87,7 +87,8 @@ async function checkStats(page,selector){
   });
   const guide=page.locator(selector+' .buildGuide').first();
   const button=guide.locator('.buildHead');
-  await guide.locator('.guideMeta').waitFor({state:'attached'});
+  await guide.locator('.opRow').first().waitFor({state:'attached'});
+  assert.equal(await guide.locator('a').count(),0);
   assert.equal(await button.getAttribute('aria-expanded'),'false');
   await button.focus();await button.press('Enter');
   await guide.locator('.opRow').first().waitFor();
@@ -150,14 +151,15 @@ async function solo(){
   await shot(standard,'full-speed');
   await standard.click('#motion');
   await standard.waitForSelector('.won');
-  assert.equal(await standard.locator('.trails,.spark,.track').count(),0);
+  assert(await standard.evaluate(()=>!introSource));
+  assert.equal(await standard.locator('.trails,.spark,.track,.fireworks').count(),0);
   await standard.close();
   const small=await open('',320,640,'reduce');
   assert.equal(await small.getAttribute('#motion','aria-pressed'),'false');
   await small.click('#library');await small.fill('#search','Aatrox');
   await small.getByText('Только найденные').click();await small.click('#close');
   await small.click('#spin');await small.waitForSelector('#soloGuide .buildHead');
-  assert.match(await small.getAttribute('#soloGuide a[href*="/counters/"]','href'),/aatrox\/counters\/top\?/);
+  assert.equal(await small.locator('#soloGuide a').count(),0);
   assert.equal(await small.locator('.trails,.spark').count(),0);
   await checkStats(small,'#soloGuide');
   for(const [width,height] of [[320,640],[390,844],[768,1024],[844,390],[1366,768]]){
@@ -181,9 +183,11 @@ async function offlineBuild(){
 }
 async function party(){
   const host=await open();
+  await host.locator('.rune').first().dblclick();
   await host.context().grantPermissions(['clipboard-read','clipboard-write']);
   await host.click('#rooms');await host.fill('#alias','Лидер');await host.click('#connect');
   await host.waitForSelector('#team');
+  assert.equal(await host.locator('.rune[aria-pressed=true]').count(),0);
   const code=await host.innerText('#roomCode');
   await host.click('#invite');
   assert((await host.evaluate(()=>navigator.clipboard.readText())).includes(site+'?room='+code));
@@ -197,7 +201,7 @@ async function party(){
   const check=async n=>{
     await Promise.all(pages.map(p=>p.waitForFunction(n=>document.querySelectorAll('.member').length===n,n)));
     assert(await guest.isHidden('#teamSpin'));
-    starts.length=0;ends.length=0;intros.length=0;
+    starts.length=0;ends.length=0;intros.length=0;sparkles.length=0;
     await host.click('#teamSpin');
     await host.waitForSelector('#teamCards.rolling');
     if(n===2){
@@ -210,11 +214,13 @@ async function party(){
       await guest.click('#motion');
     }
     await Promise.all(pages.map(p=>p.waitForSelector('#teamCards.complete')));
+    assert.equal(await host.locator('#teamCards .fireworks').count(),1);
     if(n===2)await checkStats(guest,'#teamGuides');
     const results=await Promise.all(pages.map(p=>p.locator('.pick').allTextContents()));
     assert(results.every(r=>JSON.stringify(r)===JSON.stringify(results[0])));
     assert.equal(new Set(starts.map(s=>s.id)).size,1);
     const picks=starts[0].picks;
+    assert.equal(sparkles.filter(x=>x.p===host).length,picks.some(x=>x.champ.id===special.id)?0:1);
     assert.equal(new Set(picks.map(x=>x.champ.id)).size,n);
     assert.equal(new Set(picks.map(x=>x.role)).size,n);
     assert(picks.every(x=>x.champ.roles.includes(x.role)));
@@ -431,7 +437,7 @@ async function audioEditor(){
   await game.click('#spin');await game.waitForSelector('.won[data-legend=aurora]');
   await game.waitForTimeout(300);assert.equal(clips.length,2);
   assert(Math.abs(clips[1].duration-5.22)<.1);
-  assert.match(await game.getAttribute('#soloGuide a[href*="/synergies/"]','href'),/aatrox\/synergies\/top/);
+  assert.equal(await game.locator('#soloGuide a').count(),0);
   await game.click('#spin');await game.waitForTimeout(500);
   await game.click('#past');await game.click('#collection');
   assert.equal(await game.locator('#list .rareRow').count(),1);
@@ -548,13 +554,53 @@ async function guideRace(){
   assert.match(await head.innerText(),/53%/);
   await head.click();
   await p.waitForFunction(()=>document.querySelector('.guideFold').getAnimations().length===0);
-  assert.equal(await p.locator('.matchPairs a').count(),2);
+  assert.equal(await p.locator('.buildGuide a').count(),0);
+  assert.equal(await p.getByText('Недостаточно матчей').count(),2);
   await result(2);
   assert.equal(await head.getAttribute('aria-expanded'),'false');
   assert.deepEqual(requests,[1,2]);
   await p.close();
   console.log('PASS pending, partial guide, stale role, new result, cache');
 }
+async function ornaments(){
+  for(const path of ['','intensa-emozione/']){
+    const p=await open(path,375,812,'reduce');
+    await p.waitForFunction(()=>lookup.has('user-b75eaf3c-77a7-4408-8e56-b92422fe14d5'));
+    const marks=p.locator('.rune'),sword=marks.first(),star=marks.last();
+    assert.equal(await marks.count(),2);
+    await p.click('#sound');
+    await p.click('#roles button:nth-child(4)');
+    await p.locator('.brand').dblclick();await p.click('h1');
+    const roll=async()=>{
+      const count=await p.evaluate(()=>prefs.history.length);
+      await p.click('#spin');
+      await p.waitForFunction(n=>prefs.history.length>n,count);
+      return p.evaluate(()=>prefs.history[0]);
+    };
+    assert.equal((await roll()).r,3);
+    await sword.dblclick();await sword.dblclick();
+    assert.equal(await sword.getAttribute('aria-pressed'),'false');
+    await star.dblclick();await sword.press('Enter');await sword.press('Enter');
+    assert.equal(await star.getAttribute('aria-pressed'),'false');
+    const a=await roll();assert(a.id==='Garen'&&a.r===1&&a.legendary);
+    assert.equal(await p.getAttribute('#stage','data-legend'),'ember');
+    assert.equal((await roll()).r,3);
+    await star.press('Space');await star.press('Space');
+    const b=await roll();assert(b.id===special.id&&b.r===4&&b.legendary);
+    assert.equal(await p.locator('#soloGuide > *,.spark,.trails').count(),0);
+    assert.equal((await roll()).r,3);
+    await star.dblclick();
+    await p.evaluate(()=>lookup.delete('user-b75eaf3c-77a7-4408-8e56-b92422fe14d5'));
+    const n=await p.evaluate(()=>prefs.history.length);
+    await p.click('#spin');await p.waitForTimeout(100);
+    assert.equal(await p.evaluate(()=>prefs.history.length),n);
+    assert.equal(await p.locator('.rune[aria-pressed=true]').count(),0);
+    assert(!clips.some(x=>x.p===p)&&!intros.some(x=>x.p===p)&&!sparkles.some(x=>x.p===p));
+    await p.close();
+  }
+  console.log('PASS one-shot overrides, cancellation, keyboard, missing card, mute, both pages');
+}
+
 async function main(){
   const interactive=process.argv.includes('--demo');
   browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH,headless:!interactive});
@@ -563,7 +609,7 @@ async function main(){
       await demo(!interactive);assert.deepEqual(errors,[]);return;
     }
     if(process.env.OLD_CLIENT){await mixedClients();assert.deepEqual(errors,[]);return}
-    if(!process.env.EDITOR_ONLY&&!process.env.EXTENDED_ONLY){await catalogSync();await guideRace();await solo();await offlineBuild()}
+    if(!process.env.EDITOR_ONLY&&!process.env.EXTENDED_ONLY){await catalogSync();await guideRace();await ornaments();await solo();await offlineBuild()}
     if(worker){
       if(!process.env.EDITOR_ONLY&&!process.env.EXTENDED_ONLY)await party();
       if(!process.env.EDITOR_ONLY)await rulesAndHistory();

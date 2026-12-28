@@ -1,6 +1,8 @@
 'use strict';
 const $ = id => document.getElementById(id);
 const paths = {
+  blade:'M5 19l5-5M4 13l7 7M8 12l10-10 4 0 0 4-10 10M3 19l2 2-2 2-2-2z',
+  nova:'M12 1l2.5 8.5L23 12l-8.5 2.5L12 23l-2.5-8.5L1 12l8.5-2.5zM12 9v6M9 12h6',
   motion:'M3 8h4M1 12h5M3 16h4M10 5l11 7-11 7z',
   still:'M4 4l16 16M10 5l11 7-3 2M10 10v9l5-3M1 12h5M3 16h4',
   party:'M8 13a4 4 0 1 1 0-8 4 4 0 1 1 0 8ZM1 21a7 7 0 0 1 14 0M15 5a4 4 0 0 1 0 8M17 15q5 1 5 6',
@@ -44,7 +46,7 @@ function showMotion(){
   $('motion').innerHTML=icon(enabled?'motion':'still');
   $('motion').title=enabled?'Выключить анимации':'Включить анимации';
   $('motion').setAttribute('aria-pressed',String(enabled));
-  if(!enabled)document.querySelectorAll('.spark').forEach(el=>el.remove());
+  if(!enabled)document.querySelectorAll('.spark,.fireworks').forEach(el=>el.remove());
 }
 $('motion').onclick=()=>{
   motionOverride=!motionEnabled();
@@ -94,7 +96,7 @@ function tone(hz,duration=.08,volume=.05,delay=0){
 }
 $('sound').onclick=()=>{
   prefs.sound=!prefs.sound;soundState();persist();
-  if(!prefs.sound&&context){stopIntro();stopClip();context.close().catch(()=>{});context=null}
+  if(!prefs.sound&&context){stopIntro();stopSparkle();stopClip();context.close().catch(()=>{});context=null}
   initAudio();tone(660,.25);
   document.dispatchEvent(new Event('lolroll:audio'));
 };
@@ -182,7 +184,8 @@ function paint(pos){
     const edge=Math.max(0,Math.min(1,(2.5-x)*2));
     slot.style.transform=`translate3d(${d*(1.01-.047*depth)}em,${.048*depth}em,0) perspective(4em) rotateY(${-d*9}deg) rotateZ(${d*3.3}deg) scale(${scale})`;
     slot.style.opacity=edge*edge*(3-2*edge);
-    slot.style.zIndex=6-Math.abs(i-base);
+    const z=6-Math.abs(i-base);
+    if(slot.layer!==z){slot.layer=z;slot.style.zIndex=z}
     slot.style.filter='brightness('+Math.max(.58,1-.2*depth)+')';
   }
 }
@@ -210,24 +213,38 @@ function preview(){
   $('announcement').textContent='';
   paint(3);
 }
-const secrets = [['Garen',1],['Draven',4],['Zac',2],['AurelionSol',4]];
-let logoTaps=0, titleTaps=0, lastTap=0;
-const brand=document.querySelector('.brand');
-const title=document.querySelector('h1');
-document.addEventListener('click',e=>{
-  if(spinning||document.querySelector('dialog[open]'))return;
-  const now=performance.now();
-  if(brand.contains(e.target)){
-    logoTaps=now-lastTap<2500&&!titleTaps?logoTaps+1:1;
-    titleTaps=0;
-  }else if(e.target===title&&logoTaps===2&&now-lastTap<2500){
-    titleTaps++;
-  }else if(!$('spin').contains(e.target)){
-    logoTaps=titleTaps=0;
-  }
-  lastTap=now;
-},true);
+const runes=[...document.querySelectorAll('.rune')];
+const runePicks={blade:['Garen',1],nova:['user-b75eaf3c-77a7-4408-8e56-b92422fe14d5',4]};
+let armed=null,firstTap=null,tappedAt=0;
+function armRune(button){
+  firstTap=null;
+  armed=button;
+  for(const rune of runes)rune.setAttribute('aria-pressed',String(rune===button));
+}
+function missingCard(){
+  $('announcement').textContent=$('resultTag').textContent='Карта не загружена';
+}
+for(const button of runes){
+  button.onkeydown=e=>{if(e.repeat)e.preventDefault()};
+  button.onblur=()=>{firstTap=null};
+  button.onclick=()=>{
+    if(spinning||!$('team').hidden||document.querySelector('dialog[open]'))return;
+    const now=performance.now();
+    if(firstTap!==button||now-tappedAt>700){
+      firstTap=button;tappedAt=now;return;
+    }
+    const next=armed===button?null:button;
+    armRune(null);
+    if(next&&!lookup.has(runePicks[next.dataset.icon][0]))return missingCard();
+    if($('resultTag').textContent==='Карта не загружена')$('resultTag').textContent='League of Legends';
+    armRune(next);
+    if(next&&motionEnabled())next.querySelector('svg').animate(
+      [{transform:'scale(1)'},{transform:'scale(1.38)'},{transform:'scale(1)'}],
+      {duration:420,easing:'ease-out'});
+  };
+}
 function clearReveal(){
+  document.querySelector('.rollScene .fireworks')?.remove();
   $('stage').classList.remove('won');
   delete $('stage').dataset.legend;
   $('soloGuide').replaceChildren();
@@ -236,16 +253,17 @@ function clearReveal(){
 }
 async function spin(){
   if(spinning||!$('team').hidden||document.querySelector('dialog[open]'))return;
+  const secret=armed&&runePicks[armed.dataset.icon];
+  armRune(null);
+  if(secret&&!lookup.has(secret[0]))return missingCard();
   spinning=true;
   $('rooms').disabled=true;
   if($('config'))$('config').disabled=true;
   initAudio();
-  const secret=secrets[titleTaps-1];
-  logoTaps=titleTaps=0;
   const r=secret?.[1]||prefs.role||pick([1,2,3,4,5].filter(n=>eligible[n].length));
   const c=secret?lookup.get(secret[0]):pick(eligible[r]);
-  const end=43, effect=effectFor(c);
-  stopClip();
+  const end=43, effect=effectFor(c,r);
+  stopSparkle();stopClip();
   const ready=prepareClip(effect);
   const onAudio=()=>prepareClip(effect);
   document.addEventListener('lolroll:audio',onAudio);
@@ -263,7 +281,6 @@ async function spin(){
   if(quick&&ready)await Promise.race([ready,delay(1200)]);
   $('stage').classList.add('rolling');
   if(!quick){
-    tone(196,.36,.025);
     const sources=new Set([c,...sequence.slice(7).map(item=>item.c).filter(Boolean)].map(basePortrait).filter(Boolean));
     const images=Array.from(sources,url=>{
       const img=new Image();img.src=url;return img;
@@ -271,7 +288,7 @@ async function spin(){
     await Promise.race([Promise.allSettled(images.map(img=>img.decode())),delay(550)]);
     await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
   }
-  if(!quick||!effect?.audio)startIntro();
+  if(!quick)startIntro();
   $('spin').querySelector('span').textContent='Выбор…';
   const lens=quick?null:camera($('stage'));
   let start,tick=3;
@@ -305,12 +322,14 @@ async function spin(){
     $('announcement').textContent=tag+' · '+c.name+', '+labels[r];
     $('resultTag').textContent=tag;
     matchups.guide($('soloGuide'),c,r);
-    if(effect?.audio)stopIntro();
+    stopIntro();
     if(!playClip(effect)){
       const root=[0,293.66,329.63,392,440,349.23][r];
       [1,1.25,1.5,2,3].forEach((v,i)=>tone(root*v,1.1,.053-i*.007,i*.082));
       sweep(root/2,root/4,.75,.07);
     }
+    if(!effect?.audio)sparkleSound();
+    fireworks($('stage').parentElement);
     burst($('stage'),effect);
   }
   requestAnimationFrame(animate);
@@ -328,6 +347,7 @@ function sweep(from,to,len,volume){
 }
 document.addEventListener('keydown',e=>{
   if(!$('team').hidden)return;
+  if(e.target.closest('.rune'))return;
   if(e.target.closest('button')&&e.target!==$('spin')&&e.target.matches(':focus-visible'))return;
   if(e.code==='Space'&&!e.target.closest?.('.buildGuide')&&!document.querySelector('dialog[open]')&&!e.altKey&&!e.ctrlKey&&!e.metaKey){
     e.preventDefault();if(!e.repeat)spin();

@@ -20,7 +20,8 @@ const presets=new Map([
   ['user-b75eaf3c-77a7-4408-8e56-b92422fe14d5',{legendary:true,profile:'ember',audio:'patokin'}]
 ]);
 const validClip=path=>typeof path==='string'&&/^sound\/[a-f0-9-]{36}\.wav$/.test(path);
-function effectFor(c){
+function effectFor(c,role){
+  if(c.id==='Garen'&&role===1)return {legendary:true,profile:'ember',sparks:1,audio:''};
   const settings=typeof c.legendary==='boolean'?c:presets.get(c.id);
   if(!settings?.legendary)return null;
   const custom=settings.audio==='custom'&&validClip(settings.sound);
@@ -79,15 +80,15 @@ function camera(scene){
   scene.append(canvas);
   const ctx=canvas.getContext('2d');
   function resize(){
-    canvas.width=Math.min(1800,scene.clientWidth);
-    canvas.height=Math.min(850,scene.clientHeight);
+    const w=Math.min(1800,scene.clientWidth),h=Math.min(850,scene.clientHeight);
+    if(w!==canvas.width)canvas.width=w;
+    if(h!==canvas.height)canvas.height=h;
   }
   resize();
   const observer=new ResizeObserver(resize);observer.observe(scene);
   return {
     frame({speed,position}){
       scene.style.setProperty('--speed',speed.toFixed(3));
-      scene.style.setProperty('--distance',position.toFixed(4));
       if(!ctx)return;
       const w=canvas.width,h=canvas.height;
       ctx.clearRect(0,0,w,h);
@@ -107,7 +108,7 @@ function camera(scene){
         ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x+dx*len,y+dy*len);ctx.stroke();
       }
     },
-    close(){observer.disconnect();canvas.remove();scene.style.removeProperty('--speed');scene.style.removeProperty('--distance')}
+    close(){observer.disconnect();canvas.remove();scene.style.removeProperty('--speed')}
   };
 }
 function burst(target,effect){
@@ -127,11 +128,76 @@ function burst(target,effect){
   }
 }
 
+// Shared result accent, behind the reels. Animate only transform and opacity.
+function fireworks(scene){
+  if(!motionEnabled()||document.hidden)return;
+  scene.querySelector('.fireworks')?.remove();
+  const layer=document.createElement('div');
+  layer.className='fireworks';layer.setAttribute('aria-hidden','true');
+  scene.append(layer);
+  const narrow=innerWidth<620;
+  for(let side=0;side<2;side++){
+    const bloom=document.createElement('div');
+    bloom.className='bloom';
+    layer.append(bloom);
+    const delay=side*210;
+    bloom.animate([{transform:'scale(.1)',opacity:0},{opacity:.78,offset:.12},
+      {transform:'scale(1.6)',opacity:0}],{delay,duration:740,fill:'both',easing:'ease-out'});
+    const n=narrow?13:19;
+    for(let i=0;i<n;i++){
+      const ray=document.createElement('span');
+      ray.className='ray';
+      ray.style.color=(side+i)%3?'#ffe19a':'#63ffeb';
+      ray.style.left=side?'82%':'18%';
+      ray.style.top=side?'18%':'8%';
+      layer.append(ray);
+      const a=i*2.39996+side,reach=(.56+.44*(i%4)/3)*Math.min(134,innerWidth*.14);
+      const fly=(t,y,k)=>'translate3d('+Math.cos(a)*reach*t+'px,'+
+        (Math.sin(a)*reach*t+y)+'px,0) rotate('+a+'rad) scaleX('+k+')';
+      ray.animate([{transform:fly(0,0,.2),opacity:0},
+        {transform:fly(.35,0,1.3),opacity:1,offset:.14},
+        {transform:fly(.84,6,.6),opacity:.86,offset:.55},
+        {transform:fly(1,26,.1),opacity:0}],
+        {delay:delay+i%3*15,duration:920+i%5*60,fill:'both',easing:'ease-out'});
+    }
+  }
+  setTimeout(()=>layer.remove(),1450);
+}
+// A quiet filtered crackle in the existing Web Audio finish chord.
+let sparkleBuffer,sparkleSource;
+function stopSparkle(){
+  if(sparkleSource){sparkleSource.stop();sparkleSource=null}
+}
+function sparkleSound(){
+  if(!prefs.sound||!context||context.state!=='running'||document.hidden)return;
+  stopSparkle();
+  if(!sparkleBuffer){
+    const rate=24000;
+    sparkleBuffer=context.createBuffer(1,rate,rate);
+    const wave=sparkleBuffer.getChannelData(0);
+    for(let i=0;i<20;i++){
+      const start=i?Math.floor((.08+.81*Math.random())*rate):0;
+      const length=i?760:2900;
+      const level=i ? .12*(1-start/rate):.55;
+      let low=0;
+      for(let j=0;j<length;j++){
+        low+=(Math.random()*2-1-low)*(i ? .55 : .18);
+        wave[start+j]+=low*level*Math.min(1,j/30)*(1-j/length)**4;
+      }
+    }
+  }
+  const src=context.createBufferSource(),gain=context.createGain();
+  src.buffer=sparkleBuffer;gain.gain.value=.18;
+  src.connect(gain);gain.connect(context.destination);
+  src.onended=()=>{if(sparkleSource===src)sparkleSource=null};
+  sparkleSource=src;src.start();
+}
+
 let introBuffer, introSource, introTicket=0;
 function prepareIntro(){
   if(!prefs.sound||!context||introBuffer)return;
   const ctx=context;
-  introBuffer=fetch(window.rollIntro||(adminPage?'../':'')+'assets/audio/start.wav',{signal:AbortSignal.timeout(4500)})
+  introBuffer=fetch(window.rollIntro||(adminPage?'../':'')+'assets/audio/start.wav?v=167',{signal:AbortSignal.timeout(4500)})
     .then(r=>{if(!r.ok)throw Error();return r.arrayBuffer()})
     .then(bytes=>ctx.decodeAudioData(bytes)).catch(()=>{introBuffer=null});
 }
@@ -147,9 +213,9 @@ async function startIntro(offset=0){
   const buffer=await introBuffer;
   const elapsed=offset+(performance.now()-at)/1000;
   if(!buffer||ctx!==context||ctx.state!=='running'||ticket!==introTicket||elapsed>.9)return;
-  const source=ctx.createBufferSource(),gain=ctx.createGain();
-  gain.gain.value=.36;
-  source.buffer=buffer;source.connect(gain);gain.connect(ctx.destination);
+  // The intro file already includes the volume adjustment and fade.
+  const source=ctx.createBufferSource();
+  source.buffer=buffer;source.connect(ctx.destination);
   source.onended=()=>{if(introSource===source)introSource=null};
-  introSource=source;source.start(0,elapsed);
+  introSource=source;source.start(0,elapsed,Math.min(buffer.duration,spinMs/1000)-elapsed);
 }
