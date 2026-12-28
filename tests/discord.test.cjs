@@ -8,7 +8,7 @@ const id=n=>String(1000000000000000000n+BigInt(n));
 let seq=40;
 const workerDir=process.env.LOLROLL_WORKER;
 function fixture(){
-  const worker=require('./worker.cjs')(workerDir,{changes:[],version:'0'},'test',Date,key);
+  const worker=require('./worker.cjs')(workerDir,{changes:[{id:'user-aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',name:'Тест',roles:[1],range:'melee',damage:'AP',legendary:true}],version:'0'},'test',Date,key);
   const nonce=id(++seq);
   const message={id:id(2),channel_id:id(3),author:{id:app},interaction_metadata:{id:nonce}};
   async function send(user,rev,op,extra={},stamp=String(Math.floor(Date.now()/1000)),bad=false){
@@ -29,15 +29,15 @@ run('signed ping, tampering and expired timestamp',async()=>{
   assert.equal(await send(1,0,'ping',{},undefined,true),401);
   assert.equal(await send(1,0,'ping',{},'1600000000'),401);
 });
-for(let n=2;n<=5;n++)run('shared panel '+n,async()=>{
+for(let n=1;n<=5;n++)run('shared panel '+n,async()=>{
   const {send,message}=fixture();
   assert.equal((await send(1)).data.flags,32768);
   let rev=0;
   for(let u=2;u<=n;u++)assert.equal((await send(u,rev++,'join')).type,7);
   assert.equal((await send(2,rev,'roll')).data.flags,64);
-  assert.equal((await send(1,rev,'rules')).type,9);
-  const components=['1 2 3 4 5','Ahri'].map((value,k)=>({component:{custom_id:k?'bans':'roles',value}}));
-  assert.equal((await send(1,rev++,'save',{components})).type,7);
+  assert.equal((await send(1,rev++,'rules')).type,7);
+  assert.equal((await send(1,rev++,'roles',{values:['1','2','3','4','5']})).type,7);
+  assert.equal((await send(1,rev++,'home')).type,7);
   const pair=await Promise.all([send(1,rev,'roll'),send(1,rev,'roll')]);
   assert.deepEqual(pair.map(p=>p.type).sort(),[4,7]);rev++;
   const options=p=>p.data.components[0].components.at(-1).components[0].options;
@@ -46,7 +46,8 @@ for(let n=2;n<=5;n++)run('shared panel '+n,async()=>{
   const after=options(await send(1,rev++,'change',{values:[before[0].value]}));
   assert.deepEqual(before.slice(1),after.slice(1));assert.notEqual(before[0].label,after[0].label);
   assert.equal((await send(1,rev++,'leave')).type,7);
-  assert.equal((await send(2,rev,'rules')).type,9);
+  if(n===1)return;
+  assert.equal((await send(2,rev++,'rules')).type,7);
   message.id=id(10);
   assert.equal((await send(2,rev,'rules')).data.flags,64);
 });
@@ -59,3 +60,39 @@ run('webhook respects Retry-After and expiry',async t=>{
   assert.equal(mock.mock.callCount(),2);
 });
 
+run('user picker, confirmation, role limits, collection and solo',async()=>{
+  const {send}=fixture();await send(1);
+  let rev=0;
+  async function act(op,extra={}){
+    const res=await send(1,rev,op,extra);
+    assert.equal(res.type,7,op+': '+res.data.content);
+    rev++;
+    const json=JSON.stringify(res.data);
+    assert((json.match(/"type":/g)||[]).length<=40);
+    assert(!json.includes('"type":4,'));
+    return json;
+  }
+  assert.match(await act('players'),/"type":5/);
+  const values=[2,3,4,5].map(id),users={},members={};
+  for(const uid of values){users[uid]={id:uid};members[uid]={roles:[]}}
+  users[id(2)].bot=true;
+  const data={values,resolved:{users,members}};
+  assert.equal((await send(1,rev,'users',data)).data.flags,64);
+  users[id(2)].bot=false;
+  assert.match(await act('users',data),/Применить состав/);
+  assert.match(await act('confirm'),/Команда 5/);
+  const result=await act('roll');
+  assert.match(result,/Контрпики/);
+  assert.match(result,/Сменить чемпиона/);
+  await act('history');assert.match(await act('clear'),/Коллекция  ·  0/);
+  await act('players');await act('solo');await act('rules');
+  await act('roles',{values:['1']});await act('set',{values:['custom']});
+  await act('AD');await act('home');
+  assert.equal((await send(1,rev,'roll')).data.flags,64);
+  await act('rules');await act('AP');await act('melee');await act('home');
+  const custom=await act('roll');
+  assert.match(custom,/Авторская карта/);assert(!custom.includes('op.gg'));
+  await act('library');await act('next');await act('prev');
+  assert.match(await act('bans',{values:['Aatrox']}),/Запрещено 1/);
+  assert.match(await act('unban'),/Запрещено 0/);
+});
