@@ -27,23 +27,20 @@ async function discordInteraction(request,ctx){
   if(i.type===1)return Response.json({type:1});
   if(![2,3,5].includes(i.type)||!snowflake(i.id)||!snowflake(i.member?.user?.id)||
      !snowflake(i.guild_id)||!snowflake(i.channel_id)||i.member.user.bot)return reject();
-  const asyncEdit=!!(ctx?.waitUntil&&i.token);
-  const work=botDispatch(i,asyncEdit).catch(()=>botNotice('Не удалось обновить панель. Повторите действие.'));
+  const work=botDispatch(i).catch(()=>botNotice('Не удалось обновить панель. Повторите действие.'));
   if(!ctx?.waitUntil || !i.token)return Response.json(await work);
   // Acknowledge slow storage operations before Discord's 3-second deadline.
   let timer;
   const first=await Promise.race([work,new Promise(resolve=>{timer=setTimeout(()=>resolve(null),1750)})]);
   clearTimeout(timer);
   if(first){
-    if(first.finish)ctx.waitUntil(first.finish().catch(()=>{}));
     return Response.json({type:first.type,data:first.data});
   }
 
   const command=i.type===2;
   ctx.waitUntil(work.then(async response=>{
     const follow=!command && response.type===4;
-    const sent=await botWebhook(i,follow,response.data);
-    if(sent&&response.finish)await response.finish();
+    await botWebhook(i,follow,response.data);
   }).catch(()=>{}));
   return Response.json({type:command?5:6});
 }
@@ -148,66 +145,43 @@ async function voiceRoster(i){
 }
 
 const botTitle="OlegovRoll'sBizzare";
-const botOrigin='https://lolroll-roster-intensa.flutedaria128.chatgpt.site/';
 const lanesBot=['','top','jungle','mid','adc','support'];
-const laneIcon=['','🛡️','🌿','🔮','🏹','💠'];
 const botWindow=6*3600000,shareWindow=30*60000;
 const goldPick=p=>(p.champ.id==='Garen'&&p.role===1)||
   (p.champ.legendary??(p.champ.id==='user-b75eaf3c-77a7-4408-8e56-b92422fe14d5'));
 const botBox=(components,gold=false)=>({type:17,accent_color:gold?0xf6c15f:0x26c8b7,components});
-const botMedia=(url,description)=>({type:12,items:[{media:{url},description}]});
-const divide=()=>({type:14,spacing:1});
-function botPlayer(user){
-  const avatar=/^(a_)?[0-9a-f]{32}$/.test(user.avatar)?user.avatar:null;
-  return {id:user.id,avatar};
+const botPlayer=({id})=>({id});
+function botLine(pick){
+  const {champ,role,id}=pick;
+  const name=champ.name.replace(/[\\`*_~|<>[\]()@#\r\n]/g,' ');
+  const slug=champ.id==='MonkeyKing'?'wukong':champ.id.toLowerCase();
+  const label=champ.id.startsWith('user-')?name:
+    '['+name+'](https://op.gg/lol/champions/'+slug+'/build/'+lanesBot[role]+')';
+  return '<@'+id+'> · '+roleNames[role]+' — **'+label+'**'+(goldPick(pick)?' ✦':'');
 }
-function botAvatar(p){
-  return p.avatar?'https://cdn.discordapp.com/avatars/'+p.id+'/'+p.avatar+'.png?size=128':
-    'https://cdn.discordapp.com/embed/avatars/'+((BigInt(p.id)>>22n)%6n)+'.png';
-}
-function botPanel(r,spinning=false){
+function botPanel(r){
+  const panel=(parts,gold=false)=>({flags:32768,allowed_mentions:noMentions,components:[botBox(parts,gold)]});
+  if(r.closed)return panel([botText('### '+botTitle+' · Сеанс закрыт\n-# Новый сеанс — /lolroll')]);
   const prefix='lr:'+r.nonce+':'+r.rev+':';
-  const link=(name,label,url)=>botRow({type:2,style:5,emoji:{name},label,url});
-  const n=r.players.length;
-  const title='## '+botTitle+'\n-# '+(r.voice==='lost'?'Выбор состава':n===1?'Соло':'Команда · '+n+' / 5')+'   •   Ведущий <@'+r.players[0].id+'>'+
-    (r.voice==='lost'?'\nГолосовой состав недоступен. Выберите друзей или крутите соло.':
-     r.voice==='auto'?'\n-# Состав по голосовому каналу · выбор друзей переключает на ручной режим.':
-     r.voice==='manual'?'\n-# Ручной выбор · очистите список для соло.':'');
-  const cards=[];
-  const controls=[];
-  const result=r.picks.length&&!spinning;
-  if(spinning){
-    cards.push(botBox([botText(title),botMedia(rollSite+'assets/discord/spin.gif','Вращение рулетки')]));
-  }else{
-    if(!result){
-      const team=r.players.map((p,j)=>({type:9,components:[botText('**0'+(j+1)+'**  ·  <@'+p.id+'>')],
-        accessory:{type:11,media:{url:botAvatar(p)},description:'Аватар игрока'}}));
-      cards.push(botBox([botText(title),divide(),...team]));
-    }else{
-      cards.push(botText(title+'\n-# Ссылка на результат действует до 30 минут или до смены состава либо раунда.'));
-      for(const pick of r.picks){
-        const {id,champ:c,role}=pick;
-        const gold=goldPick(pick);
-        const pic=c.image?botOrigin+c.image:c.riotPortrait?'https://ddragon.leagueoflegends.com/cdn/img/champion/loading/'+c.id+'_0.jpg?v='+c.riotPatch:c.picture?rollSite+'assets/champions/'+c.id+(c.id==='Fiddlesticks'?'.png':'.jpg'):null;
-        const content=[botText('### '+(gold?'✦ ':'')+c.name+'  ·  '+laneIcon[role]+' '+roleNames[role]+'\n<@'+id+'>'+(gold?'  ·  **Легендарный**':''))];
-        if(pic)content.push(botMedia(pic,c.name+' · '+roleNames[role]));
-        if(!c.id.startsWith('user-')){
-          const slug=c.id==='MonkeyKing'?'wukong':c.id.toLowerCase();
-          content.push(link('📊','OP.GG','https://op.gg/lol/champions/'+slug+'/build/'+lanesBot[role]));
-        }
-        cards.push(botBox(content,gold));
-      }
-    }
-    const selector={type:5,custom_id:prefix+'users',min_values:0,max_values:4,
-      placeholder:'Друзья · до 4 человек'};
-    if(n>1)selector.default_values=r.players.slice(1).map(p=>({id:p.id,type:'user'}));
-    controls.push(botRow(selector),divide());
-  }
-  controls.push(botRow({type:2,style:1,emoji:{name:result?'🔄':'🎲'},label:result?'Крутить ещё':'Крутить',
-    custom_id:prefix+(spinning?'reveal':'roll')}));
-  controls.push(link('🌐','Открыть сайт',rollSite+(result?'?result='+r.share:'')));
-  cards.push(botBox(controls));
-  return {flags:32768,allowed_mentions:noMentions,components:cards};
+  const result=r.picks.length>0;
+  const mode=r.voice==='lost'?'Голосовой состав недоступен · выберите друзей или играйте соло':
+    r.voice==='auto'?'Авто · голосовой канал':'Ручной состав';
+  const title='### '+botTitle+' · '+(result?'Раунд '+(r.round||1):'Состав')+
+    '\n-# Ведущий <@'+r.players[0].id+'> · '+mode;
+  const body=result?r.picks.map(botLine).join('\n'):
+    r.players.length===1?'**Соло** · можно добавить до 4 друзей':
+    '**Команда · '+r.players.length+'/5**  '+r.players.map(p=>'<@'+p.id+'>').join(' ');
+  const selector={type:5,custom_id:prefix+'users',min_values:0,max_values:4,
+    placeholder:r.voice==='auto'?'Выбрать вручную':'Добавить друзей'};
+  if(r.players.length>1)selector.default_values=r.players.slice(1).map(p=>({id:p.id,type:'user'}));
+  const parts=[botText(title),botText(body)];
+  if(result)parts.push(botText('-# Чемпион → OP.GG · ссылка на раздачу до 30 мин'));
+  parts.push(botRow(selector),botRow(
+    {type:2,style:1,label:result?'Крутить ещё':'Крутить',custom_id:prefix+'roll'},
+    {type:2,style:5,label:result?'Раздача':'Сайт',url:rollSite+(result?'?result='+r.share:'')},
+    {type:2,style:2,label:'Закрыть',custom_id:prefix+'close'}
+  ));
+  return panel(parts,r.picks.some(goldPick));
 }
 async function botSnapshot(request){
   const id=new URL(request.url).searchParams.get('id');
@@ -235,7 +209,7 @@ function botDeal(players,roster,previous){
   }
   return players.map(({id})=>picks.find(p=>p.id===id));
 }
-async function botDispatch(i,animate){
+async function botDispatch(i){
   const user=i.member.user,command=i.type===2;
   if(command&&i.data?.name!=='lolroll')return botNotice('Используйте /lolroll');
   const key='discord/'+i.guild_id+'/'+i.channel_id;
@@ -244,8 +218,9 @@ async function botDispatch(i,animate){
   const active=r?.edition===169&&Date.now()-r.updated<botWindow;
   const oldShare=r?.share;
   const now=Date.now();
-  let spin=false;
+
   if(command){
+    if(r?.closed&&r.nonce===i.id)return botNotice(outdated);
     if(active&&r.nonce===i.id)return r.rev===0?{type:4,data:botPanel(r)}:botNotice(outdated);
     if(active&&!(r.players[0].id===user.id&&i.data.options?.[0]?.value==='reset')){
       return botNotice('Уже открыто · '+(r.message?'https://discord.com/channels/'+i.guild_id+'/'+i.channel_id+'/'+r.message:
@@ -271,7 +246,10 @@ async function botDispatch(i,animate){
       return {type:7,data:botPanel(r)};
     }
     r.message=msg.id;
-    if(op==='users'){
+    if(op==='close'){
+      // A conditional tombstone releases this channel without racing a new session.
+      r={closed:true,nonce:r.nonce,rev:r.rev};
+    }else if(op==='users'){
       const {values=[],resolved}=i.data;
       if(!Array.isArray(values)||values.length>4)return botNotice('Выберите до четырёх друзей.');
       const ids=[...new Set(values)].filter(id=>id!==user.id);
@@ -296,7 +274,7 @@ async function botDispatch(i,animate){
       r.share=crypto.randomUUID().replaceAll('-','');
       const snapshot={expires:now+shareWindow,picks:picks.map(p=>({id:p.champ.id,role:p.role}))};
       await env.BUCKET.put('discord-result/'+r.share,JSON.stringify(snapshot));
-      spin=animate;
+      r.round=(r.round||0)+1;
     }else return botNotice(outdated);
     r.rev++;
   }
@@ -307,9 +285,5 @@ async function botDispatch(i,animate){
     return botNotice(outdated);
   }
   if(oldShare&&oldShare!==r.share)await env.BUCKET.delete('discord-result/'+oldShare).catch(()=>{});
-  return {type:command?4:7,data:botPanel(r,spin),...(spin?{finish:async()=>{
-    await new Promise(resolve=>setTimeout(resolve,3000));
-    const live=await env.BUCKET.get(key);
-    if(live?.etag===saved.etag)await botWebhook(i,false,botPanel(r));
-  }}:{})};
+  return {type:command?4:7,data:botPanel(r)};
 }

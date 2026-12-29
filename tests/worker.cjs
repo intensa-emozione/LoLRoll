@@ -1,7 +1,7 @@
 const {randomUUID,createHash}=require('node:crypto');
 const fs=require('node:fs');
 const path=require('node:path');
-module.exports=function isolatedWorker(workerDir,snapshot,checkKey,clock=Date,publicKey){
+module.exports=function isolatedWorker(workerDir,snapshot,checkKey,clock=Date,publicKey,voice){
   const files=new Map();
   const env={DISCORD_PUBLIC_KEY:publicKey,OWNER_DIGEST:createHash('sha256').update(checkKey).digest('hex'),BUCKET:{
     async get(key){return files.get(key)},
@@ -13,11 +13,12 @@ module.exports=function isolatedWorker(workerDir,snapshot,checkKey,clock=Date,pu
     },
     async delete(key){files.delete(key)}
   }};
+  if(voice)Object.assign(env,{DISCORD_BOT_TOKEN:true,DISCORD_UNWRAP_KEY:true});
   env.BUCKET.put('changes.json',JSON.stringify(snapshot));
   const read=name=>fs.readFileSync(path.join(workerDir,name),'utf8');
   const source=read('worker.mjs').replace(/^import .*cloudflare:workers.*$/m,'')
     .replace('export default {','const worker={');
-  return new Function('env','Date',source+'\nconst BASE='+read('base.json')+';\n'+read('rooms.js')+'\n'+(fs.existsSync(path.join(workerDir,'discord.js'))?read('discord.js'):'')+'\nif(typeof botWebhook===\'function\')worker.webhook=botWebhook;return worker;')(env,clock);
+  return new Function('env','Date','voice',source+'\nconst BASE='+read('base.json')+';\n'+read('rooms.js')+'\n'+(fs.existsSync(path.join(workerDir,'discord.js'))?read('discord.js'):'')+'\nif(voice)voiceRoster=voice;if(typeof botWebhook===\'function\')worker.webhook=botWebhook;return worker;')(env,clock,voice);
 }
 
 module.exports.wave=function wave(samples){

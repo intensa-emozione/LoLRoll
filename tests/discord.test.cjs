@@ -7,10 +7,10 @@ const app='1586730993048490066';
 const id=n=>String(1000000000000000000n+BigInt(n));
 let seq=40;
 const workerDir=process.env.LOLROLL_WORKER;
-function fixture(clock=Date){
+function fixture(clock=Date,voice){
   const tasks=[];
-  const worker=require('./worker.cjs')(workerDir,{changes:[{id:'user-aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',name:'Тест',roles:[1],range:'melee',damage:'AP',legendary:true}],version:'0'},'test',clock,key);
-  const nonce=id(++seq);
+  const worker=require('./worker.cjs')(workerDir,{changes:[{id:'user-aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',name:'Тест',roles:[1],range:'melee',damage:'AP',legendary:true}],version:'0'},'test',clock,key,voice);
+  let nonce=id(++seq);
   const message={id:id(2),channel_id:id(3),author:{id:app},interaction_metadata:{id:nonce}};
   async function send(user,rev,op,extra={},stamp=String(Math.floor(Date.now()/1000)),bad=false,asyncEdit=false){
     const type=op==='ping'?1:!op?2:op==='save'?5:3;
@@ -21,7 +21,11 @@ function fixture(clock=Date){
       headers:{'x-signature-ed25519':signature,'x-signature-timestamp':stamp}}),{},asyncEdit?{waitUntil:task=>tasks.push(task)}:undefined);
     return res.ok?res.json():res.status;
   }
-  return {send,message,tasks,read:url=>worker.fetch(new Request('https://example.org/discord/result?id='+new URL(url).searchParams.get('result')))};
+  function restart(){
+    nonce=id(++seq);message.interaction_metadata.id=nonce;message.id=id(++seq);
+    return send(1);
+  }
+  return {send,message,tasks,restart,read:url=>worker.fetch(new Request('https://example.org/discord/result?id='+new URL(url).searchParams.get('result')))};
 }
 const run=workerDir?test:test.skip;
 run('signed ping, tampering and expired timestamp',async()=>{
@@ -42,29 +46,34 @@ function inspect(p){
   assert((json.match(/"type":/g)||[]).length<=40);
   assert.deepEqual(p.data.allowed_mentions.parse,[]);
   const rows=p.data.components.flatMap(c=>c.components||[]).filter(c=>c.type===1);
-  assert(rows.every(c=>c.components.length===1));
+  assert.equal(p.data.flags,32768);
+  assert.equal(p.data.components.length,1);
+  assert.equal(p.data.components[0].type,17);
+  assert.doesNotMatch(json,/avatar|thumbnail|media|embed|attachment|image|\.gif|\.png|\.jpg|cdn\.discordapp/i);
+  assert(p.data.components[0].components.every(c=>[1,10].includes(c.type)));
+  assert(rows.length===0||rows.length===2&&rows[0].components[0].type===5&&rows[1].components.length===3);
   const buttons=rows.flatMap(c=>c.components).filter(c=>c.type===2);
-  assert(buttons.every(c=>c.emoji?.name&&[1,5].includes(c.style)));
+  assert(buttons.every(c=>[1,2,5].includes(c.style)));
   return buttons;
 }
 for(let n=1;n<=5;n++)run('shared panel '+n,async()=>{
   const {send,message,read}=fixture();
   const start=await send(1);
   assert.equal(start.data.flags,32768);
-  assert.deepEqual(inspect(start).map(b=>b.label),['Крутить','Открыть сайт']);
-  assert.match(JSON.stringify(start),/cdn.discordapp.com/);
+  assert.deepEqual(inspect(start).map(b=>b.label),['Крутить','Сайт','Закрыть']);
+  assert.equal(start.type,4);
   let rev=0;
   if(n>1){
     const changed=await send(1,rev++,'users',team(n));
     assert.equal(changed.type,7);inspect(changed);
-    assert.equal(changed.data.components[0].components.filter(c=>c.type===9).length,n);
+    assert.equal((changed.data.components[0].components[1].content.match(/<@/g)||[]).length,n);
   }
   assert.equal((await send(2,rev,'roll')).data.flags,64);
   assert.equal((await send(1,rev,'rules')).data.flags,64);
   const pair=await Promise.all([send(1,rev,'roll'),send(1,rev,'roll')]);
   assert.deepEqual(pair.map(p=>p.type).sort(),[4,7]);rev++;
   const buttons=inspect(pair.find(p=>p.type===7));
-  const url=buttons.at(-1).url;
+  const url=buttons[1].url;
   assert.match(url,/\/LoLRoll\/\?result=[a-f0-9]{32}$/);
   const before=await (await read(url)).json();
   assert.equal(before.picks.length,n);
@@ -72,15 +81,20 @@ for(let n=1;n<=5;n++)run('shared panel '+n,async()=>{
   assert.equal(new Set(before.picks.map(p=>p.role)).size,n);
   assert.deepEqual(Object.keys(before).sort(),['expires','picks']);
   assert(before.picks.every(p=>Object.keys(p).length===2&&!/^\d+$/.test(p.id)));
-  assert.equal(buttons.length,2+before.picks.filter(p=>!p.id.startsWith('user-')).length);
-  assert.equal(buttons.at(-2).label,'Крутить ещё');
+  assert.deepEqual(buttons.map(b=>b.label),['Крутить ещё','Раздача','Закрыть']);
+  const lines=pair.find(p=>p.type===7).data.components[0].components[1].content.split('\n');
+  assert.equal(lines.length,n);
+  before.picks.forEach(({id:champ,role},j)=>{
+    const slug=champ==='MonkeyKing'?'wukong':champ.toLowerCase();
+    if(!champ.startsWith('user-'))assert(lines[j].includes('https://op.gg/lol/champions/'+slug+'/build/'+['','top','jungle','mid','adc','support'][role]));
+  });
   const next=inspect(await send(1,rev++,'roll'));
-  const after=await (await read(next.at(-1).url)).json();
+  const after=await (await read(next[1].url)).json();
   assert(after.picks.every((p,j)=>p.id!==before.picks[j].id));
   assert.equal((await read(url)).status,404);
   assert.equal((await send(1,rev-1,'roll')).data.flags,64);
   const solo=await send(1,rev++,'users',{values:[]});
-  assert.equal(solo.data.components[0].components.filter(c=>c.type===9).length,1);
+  assert.match(JSON.stringify(solo),/Соло/);
   message.id=id(10);
   assert.equal((await send(1,rev,'roll')).data.flags,64);
 });
@@ -92,20 +106,17 @@ run('reject bots, oversized selection and mismatched message',async()=>{
   message.interaction_metadata.id=id(90);
   assert.equal((await send(1,0,'roll')).data.flags,64);
 });
-run('animation edits the original once and expires read-only results',async t=>{
+run('result edits original directly and expires read-only results',async t=>{
   let time=Date.now();
   const {send,read,tasks}=fixture({now:()=>time});
   await send(1);
   const mock=t.mock.method(global,'fetch',async()=>new Response(null,{status:204}));
   const start=await send(1,0,'roll',{},undefined,false,true);
   assert.equal(start.type,7);
-  assert.match(JSON.stringify(start),/spin\.gif/);
+  const result=inspect(start)[1].url;
   assert.equal((await send(1,1,'reveal')).data.flags,64);
   await Promise.all(tasks);
-  assert.equal(mock.mock.callCount(),1);
-  const [url,opts]=mock.mock.calls[0].arguments;
-  assert(url.endsWith('/messages/@original'));assert.equal(opts.method,'PATCH');
-  const result=inspect({data:JSON.parse(opts.body)}).at(-1).url;
+  assert.equal(mock.mock.callCount(),0);
   assert.equal((await read(result)).status,200);
   time+=31*60000;
   assert.equal((await read(result)).status,410);
@@ -118,4 +129,62 @@ run('webhook respects Retry-After and expiry',async t=>{
   assert.equal(await worker.webhook({id:'1'},false,{}),false);
   assert.equal(await worker.webhook({id:String(BigInt(Date.now()-1420070400000)<<22n)},false,{}),true);
   assert.equal(mock.mock.callCount(),2);
+});
+
+run('host closes one session, invalidates share and permits a new command',async()=>{
+  const {send,read,restart}=fixture();
+  await send(1);
+  const url=inspect(await send(1,0,'roll'))[1].url;
+  assert.equal((await send(2,1,'close')).data.flags,64);
+  assert.equal((await send(1,0,'close')).data.flags,64);
+  const closed=await send(1,1,'close');
+  assert.equal(closed.type,7);
+  assert.deepEqual(inspect(closed),[]);
+  assert.match(JSON.stringify(closed),/Сеанс закрыт/);
+  assert.equal((await read(url)).status,404);
+  assert.equal((await send(1,1,'roll')).data.flags,64);
+  assert.equal((await send(1,1,'close')).data.flags,64);
+  assert.equal((await send(1)).data.flags,64);
+  assert.equal((await restart()).type,4);
+  assert.equal((await send(1,0,'roll')).type,7);
+});
+run('close races roll, exactly one edit',async()=>{
+  const {send}=fixture();await send(1);
+  const responses=await Promise.all(['close','roll'].map(op=>send(1,0,op)));
+  assert.equal(responses.filter(r=>r.type===7).length,1);
+  assert.equal(responses.find(r=>r.type===4).data.flags,64);
+});
+run('voice refresh, failed lookup, manual fallback and solo',async()=>{
+  let calls=0;
+  const {send}=fixture(Date,async()=>++calls===1?[{id:id(1)}]:calls===2?[{id:id(1)},{id:id(2)}]:null);
+  await send(1);
+  const result=await send(1,0,'roll');
+  assert.match(JSON.stringify(result),new RegExp(id(2)));
+  assert.equal((await send(1,1,'roll')).data.flags,64);
+  assert.equal((await send(1,1,'users',team(3))).type,7);
+  assert.equal((await send(1,2,'roll')).type,7);
+  assert.equal((await send(1,3,'close')).type,7);
+  assert.equal(calls,3);
+  const lost=fixture(Date,async()=>null);
+  assert.match(JSON.stringify(await lost.send(1)),/недоступен/);
+  assert.equal((await lost.send(1,0,'roll')).type,7);
+});
+run('slow voice lookup acknowledges then PATCHes only the original panel',async t=>{
+  let release,calls=0;
+  const wait=new Promise(resolve=>release=resolve);
+  const {send,tasks}=fixture(Date,async()=>{
+    if(++calls===2)await wait;
+    return [{id:id(1)}];
+  });
+  await send(1);
+  const mock=t.mock.method(global,'fetch',async()=>new Response(null,{status:204}));
+  const ack=await send(1,0,'roll',{},undefined,false,true);
+  release();
+  assert.equal(ack.type,6);
+  await Promise.all(tasks);
+  assert.equal(mock.mock.callCount(),1);
+  const [url,options]=mock.mock.calls[0].arguments;
+  assert(url.endsWith('/messages/@original'));
+  assert.equal(options.method,'PATCH');
+  assert.equal(inspect({data:JSON.parse(options.body)})[0].label,'Крутить ещё');
 });
