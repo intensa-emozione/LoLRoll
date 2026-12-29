@@ -1,10 +1,16 @@
+/* Original Riot web fonts served by Riot CDN; keep bundled open-font fallbacks. */
+@font-face{font-family:"Beaufort for LOL";src:url(https://lolstatic-a.akamaihd.net/webfonts/live/fonts/beaufort/BeaufortforLOL-Medium.woff) format("woff");font-style:normal;font-weight:600;font-display:swap}
+@font-face{font-family:"Beaufort for LOL";src:url(https://lolstatic-a.akamaihd.net/webfonts/live/fonts/beaufort/BeaufortforLOL-Bold.woff) format("woff");font-style:normal;font-weight:700;font-display:swap}
+@font-face{font-family:"Spiegel";src:url(https://lolstatic-a.akamaihd.net/webfonts/live/fonts/spiegel/Spiegel-Regular.woff) format("woff");font-style:normal;font-weight:400;font-display:swap}
+@font-face{font-family:"Spiegel";src:url(https://lolstatic-a.akamaihd.net/webfonts/live/fonts/spiegel/Spiegel-SemiBold.woff) format("woff");font-style:normal;font-weight:600;font-display:swap}
+@font-face{font-family:"Spiegel";src:url(https://lolstatic-a.akamaihd.net/webfonts/live/fonts/spiegel/Spiegel-Bold.woff) format("woff");font-style:normal;font-weight:700;font-display:swap}
 :root{--valley:url(assets/valley.webp?v=1112)}
 @media(max-aspect-ratio:2/3){:root{--valley:url(assets/valley-portrait.webp)}}
 @font-face{font-family:Spectral;src:url(assets/spectral.woff2);font-weight:600}
-:root{color-scheme:dark;--gold:#edca85;--ink:#07131f;--line:#cfa65b66;--card:min(17vw,26vh,260px);--serif:Spectral,Georgia,serif}
+:root{color-scheme:dark;--gold:#edca85;--ink:#07131f;--line:#cfa65b66;--card:min(17vw,26vh,260px);--serif:"Beaufort for LOL",Spectral,Georgia,serif}
 *{box-sizing:border-box}
 [hidden]{display:none!important}
-body{margin:0;background:#030d18;color:#f8eed6;font:16px "Segoe UI",sans-serif;min-height:100svh;display:flex;flex-direction:column;isolation:isolate}
+body{margin:0;background:#030d18;color:#f8eed6;font:16px Spiegel,"Segoe UI",sans-serif;min-height:100svh;display:flex;flex-direction:column;isolation:isolate}
 body:before,#sky{content:"";position:fixed;inset:0;pointer-events:none;z-index:-1;overflow:hidden}
 body:before{background:linear-gradient(#020a15b8,#05102040 35%,#02111b70 59%,#020b15ed 96%),var(--valley) center/cover}
 #sky i,#stage i{position:absolute;background:#ffdb87;box-shadow:0 0 7px 1px #ffae45;border-radius:100%;animation:drift 7s infinite ease-in-out alternate}
@@ -50,7 +56,7 @@ h1,h2{font:600 clamp(36px,min(5vw,7.3vh),82px)/1.12 var(--serif);margin:10px 0 0
 .card .art:after{content:"";position:absolute;inset:0;background:linear-gradient(transparent 45%,#0208128a 64%,#030d19 90%);box-shadow:inset 0 0 .12em #0009}
 .caption{position:absolute;bottom:.11em;width:100%;text-align:center;text-shadow:0 2px 6px black}
 .caption b{display:block;font:600 .134em/1.2 var(--serif);padding:0 8%;text-wrap:balance}
-.caption small{display:flex;align-items:center;justify-content:center;gap:.45em;color:#f0d195;font:600 .062em "Segoe UI",sans-serif;text-transform:uppercase;letter-spacing:.12em;margin-top:.62em}
+.caption small{display:flex;align-items:center;justify-content:center;gap:.45em;color:#f0d195;font:600 .062em Spiegel,"Segoe UI",sans-serif;text-transform:uppercase;letter-spacing:.12em;margin-top:.62em}
 .caption svg{width:1.29em;height:1.29em}
 .back{background:radial-gradient(circle,#021522 20%,#064052 47%,#041824 68%,#073044 100%)}
 .back:before{content:"";position:absolute;inset:0;background:repeating-conic-gradient(#4eeaff1c 0 1deg,transparent 1deg 4deg);mask-image:radial-gradient(transparent 30%,black 50%,transparent 80%)}
@@ -297,7 +303,7 @@ button{transition:background-color .2s,box-shadow .2s,filter .2s,transform .2s,c
 
 /* LolRoll 1.4 */
 @font-face{font-family:Imperial;src:url(assets/cormorant-sc.woff2);font-weight:700;font-display:swap}
-:root{--gold:#e4c687;--line:#c8aa6e78;--display:Imperial,Georgia,serif}
+:root{--gold:#e4c687;--line:#c8aa6e78;--display:"Beaufort for LOL",Imperial,Georgia,serif}
 body{background:#010a13;color:#f0e6d2}
 header{background:linear-gradient(180deg,#010a13,#091428ed);border-top:2px solid #c8aa6e;border-bottom-color:#785a28}
 .brand{font:700 clamp(19px,1.9vw,31px)/1 var(--display);letter-spacing:.035em;text-align:center;color:#f0e6d2}
@@ -552,7 +558,7 @@ html.still .trails,html.still .action:before,html.still #spin:before{display:non
 }
 
 /* 1.6 */
-.member .reroll{font:600 14px "Segoe UI",sans-serif;width:100%;min-height:35px;color:#f8dba6;background:#061320e8;border:1px solid #bd924b70;gap:6px}
+.member .reroll{font:600 14px Spiegel,"Segoe UI",sans-serif;width:100%;min-height:35px;color:#f8dba6;background:#061320e8;border:1px solid #bd924b70;gap:6px}
 .reroll svg{width:16px;height:16px}
 .reroll:disabled,#rules button:disabled:not([aria-pressed]),#ruleButton:disabled{opacity:.45}
 #teamCards .fixed,#teamCards .fixed *{animation:none!important}
@@ -684,12 +690,12 @@ header,footer{flex-shrink:0}
 }
 #soloGuide,#teamGuides{position:relative;width:min(96%,1160px);grid-column:1/-1;min-width:0}
 #teamGuides{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(345px,100%),1fr));gap:10px}
-.buildGuide{min-width:0;background:linear-gradient(112deg,#0d2c37f7,#051424fa 52%,#0b1a2cfa);border:1px solid #c7a26385;border-radius:5px;text-align:left;box-shadow:0 6px 26px #0006;font:13px/1.35 "Segoe UI",sans-serif;color:#dfeafa;overflow-wrap:anywhere}
+.buildGuide{min-width:0;background:linear-gradient(112deg,#0d2c37f7,#051424fa 52%,#0b1a2cfa);border:1px solid #c7a26385;border-radius:5px;text-align:left;box-shadow:0 6px 26px #0006;font:13px/1.35 Spiegel,"Segoe UI",sans-serif;color:#dfeafa;overflow-wrap:anywhere}
 .buildGrid{border-top:1px solid #c4a56542;padding-top:8px;margin-top:6px;display:flex;gap:10px 18px;flex-wrap:wrap}
 .buildGroup{min-width:0;flex:1 1 124px}
 .buildGroup:has(.gear span){flex-basis:190px}
 .buildGroup:has(small b){flex-basis:275px}
-.buildGroup h3{font:600 13px/1.3 "Segoe UI",sans-serif;margin:0 0 5px;color:#edce95}
+.buildGroup h3{font:600 13px/1.3 Spiegel,"Segoe UI",sans-serif;margin:0 0 5px;color:#edce95}
 .buildGroup small{font-size:12px;display:block;color:#b8cddd;margin-top:3px}
 .buildGroup b{color:#8ce4da}
 .gear{display:inline-flex;gap:3px;align-items:center;flex-wrap:wrap;color:#e5c27c;max-width:100%}
@@ -705,7 +711,7 @@ header,footer{flex-shrink:0}
   .buildGroup:has(small b){flex-basis:100%}
 }
 
-#rosterStatus:not(:empty){padding-top:7px;color:#91e4d7;font:14px/1.4 "Segoe UI",sans-serif}
+#rosterStatus:not(:empty){padding-top:7px;color:#91e4d7;font:14px/1.4 Spiegel,"Segoe UI",sans-serif}
 .row .star{color:#ffda82;text-shadow:0 0 9px #ffa03288}
 .row:focus-within,.row:hover{background:#75cfc912}
 #list{scrollbar-gutter:stable;overscroll-behavior:contain}
@@ -726,7 +732,7 @@ header,footer{flex-shrink:0}
 .buildHead:focus-visible{outline:2px solid #ffdc93;outline-offset:-3px}
 .buildHead img{width:37px;height:37px;border:1px solid #dbb872;border-radius:50%;object-fit:cover;object-position:center 21%}
 .buildHead strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:600 18px/1.1 var(--serif);color:#ffe0a6}
-.buildHead span{font:600 14px/1.25 "Segoe UI",sans-serif;color:#8ef6e6}
+.buildHead span{font:600 14px/1.25 Spiegel,"Segoe UI",sans-serif;color:#8ef6e6}
 .buildHead .guideLabel{font-weight:400;color:#b8cbd0;border-right:1px solid #dcb77166;padding-right:14px}
 .buildHead:after{content:"";width:10px;height:10px;border:solid #f6d08b;border-width:0 2px 2px 0;justify-self:center;transform:translateY(-3px) rotate(45deg);transition:transform .32s ease}
 .buildHead[aria-expanded=true]:after{transform:translateY(3px) rotate(225deg)}
@@ -899,7 +905,7 @@ body:has(#directory[open]){overflow:hidden}
 #duoCards .buildHead:after{visibility:hidden}
 /* Keep the initial title on the same line while Imperial is in flight. */
 @font-face{font-family:TitleFallback;src:local("Georgia Bold"),local("Times New Roman Bold"),local("Liberation Serif Bold"),local("DejaVu Serif Bold");font-weight:700;size-adjust:74%}
-.intro h1{font-family:Imperial,TitleFallback,Georgia,serif}
+.intro h1{font-family:"Beaufort for LOL",Imperial,TitleFallback,Georgia,serif}
 
 /* Navigation and collection controls */
 header{width:100%;padding-inline:clamp(8px,1.6vw,42px);gap:clamp(6px,1vw,22px)}
@@ -955,7 +961,7 @@ header nav :is(#motion,#sound){margin:0;width:var(--h);padding:0;border-radius:5
 .versus{margin-top:12px;padding:10px 12px;border:1px solid #55878380;border-radius:6px;background:#051823}
 .versus>div:first-child,.versus label,.rivals{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .versus label{flex:1;min-width:0;color:#f1d395;font:600 16px/1.2 var(--serif)}
-.versus input{flex:1 1 155px;min-width:0;width:100%;max-width:330px;font:14px/1.35 "Segoe UI",sans-serif;color:#eef8fc;background:#020f19;border:1px solid #51787f;border-radius:4px;padding:7px 10px}
+.versus input{flex:1 1 155px;min-width:0;width:100%;max-width:330px;font:14px/1.35 Spiegel,"Segoe UI",sans-serif;color:#eef8fc;background:#020f19;border:1px solid #51787f;border-radius:4px;padding:7px 10px}
 .versus button{border-radius:4px;border:1px solid #967a4c;padding:6px 10px;color:#ffe1a3;background:#152733;min-height:34px}
 .versus button:hover{border-color:#65d9ce}
 .rivals:not(:empty),.pairReport{margin-top:10px}
@@ -977,13 +983,13 @@ header nav :is(#motion,#sound){margin:0;width:var(--h);padding:0;border-radius:5
 #playerHub section{min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-color:#b99757 transparent;padding:4px}
 #playerHub h2,#playerHub h3{margin:15px 0 6px;font:700 21px/1.2 var(--display);color:#f3daa4;letter-spacing:.02em;overflow-wrap:anywhere}
 #playerHub h3{font-size:18px}
-#playerHub small{display:block;color:#abc6d4;font:13px/1.4 "Segoe UI",sans-serif}
+#playerHub small{display:block;color:#abc6d4;font:13px/1.4 Spiegel,"Segoe UI",sans-serif}
 #playerHub p{margin:2px 0 8px;line-height:1.45}
 .hubTabs,#playerSearch{display:flex;align-items:stretch;gap:8px}
 .hubTabs button,#playerSearch button,#offers button{font:700 16px/1.1 var(--display);padding:9px 14px;border:1px solid #ac925987;border-radius:4px}
 .hubTabs button[aria-pressed=true],#playerSearch button{background:linear-gradient(#155761,#0a3241);border-color:#45b5b2;color:#ddfffb}
 #playerSearch{margin-bottom:6px;flex-wrap:wrap}
-#playerSearch input,#playerSearch select{font:15px "Segoe UI",sans-serif;border:1px solid #8e825f;border-radius:4px;padding:8px 10px;color:#f4ead7;background:#031525;min-width:0}
+#playerSearch input,#playerSearch select{font:15px Spiegel,"Segoe UI",sans-serif;border:1px solid #8e825f;border-radius:4px;padding:8px 10px;color:#f4ead7;background:#031525;min-width:0}
 #playerSearch input{flex:1}
 #playerSearch select:focus-visible,#playerHub summary:focus-visible{outline:2px solid #8ce4da;outline-offset:-2px}
 #playerResult:not(:empty){border-top:1px solid var(--line);margin-top:14px;padding-top:10px}
@@ -1148,7 +1154,7 @@ header nav :is(#duo,#rooms,#stats,#hub,#discounts):active:enabled{filter:brightn
 .formRibbon .LOSE{color:#ffb6a9;background:#6c3436}
 .formMetrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin:10px 0}
 .formMetrics>div{background:#031321a6;padding:8px 10px;border-left:2px solid #ba945a}
-.formMetrics strong{display:block;color:#ffdfa8;font:600 18px/1.35 "Segoe UI",sans-serif;font-variant-numeric:tabular-nums}
+.formMetrics strong{display:block;color:#ffdfa8;font:600 18px/1.35 Spiegel,"Segoe UI",sans-serif;font-variant-numeric:tabular-nums}
 .formGroups{display:flex;align-items:center;gap:5px 12px;flex-wrap:wrap;margin:7px 0;font-size:14px}
 .formGroups b{width:90px;color:#dcbd87}
 .formGroups span{background:#062333;padding:4px 8px;border-radius:4px}
@@ -1170,7 +1176,7 @@ header nav :is(#duo,#rooms,#stats,#hub,#discounts):active:enabled{filter:brightn
  #playerSearch input{min-width:0;width:100%}
  #switchPlayer{grid-column:1/3}
 }
-footer{color:#f2d89f;font:600 clamp(14px,.83vw,17px)/1.2 "Segoe UI",sans-serif;letter-spacing:.015em;text-shadow:0 1px 5px #000}
+footer{color:#f2d89f;font:600 clamp(14px,.83vw,17px)/1.2 Spiegel,"Segoe UI",sans-serif;letter-spacing:.015em;text-shadow:0 1px 5px #000}
 footer>span{display:flex;align-items:center;gap:10px}
 footer>span:before{content:"";width:6px;height:6px;transform:rotate(45deg);border:1px solid #dcb875;background:#087b84;box-shadow:0 0 7px #54d6df77}
 #ruPatch{color:#f3e5c7;margin-left:2px}
