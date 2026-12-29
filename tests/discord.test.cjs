@@ -42,7 +42,8 @@ function team(n){
 }
 function inspect(p){
   const json=JSON.stringify(p.data);
-  assert.match(json,/OlegovRoll'sBizzare/);
+  assert.doesNotMatch(json,/OlegovRoll'sBizzare|Авто · голосовой канал|op\.gg/i);
+  assert.match(p.data.components[0].components[0].content,/^## /);
   assert((json.match(/"type":/g)||[]).length<=40);
   assert.deepEqual(p.data.allowed_mentions.parse,[]);
   const rows=p.data.components.flatMap(c=>c.components||[]).filter(c=>c.type===1);
@@ -50,10 +51,15 @@ function inspect(p){
   assert.equal(p.data.components.length,1);
   assert.equal(p.data.components[0].type,17);
   assert.doesNotMatch(json,/avatar|thumbnail|media|embed|attachment|image|\.gif|\.png|\.jpg|cdn\.discordapp/i);
-  assert(p.data.components[0].components.every(c=>[1,10].includes(c.type)));
+  assert(p.data.components[0].components.every(c=>[1,10,14].includes(c.type)));
   assert(rows.length===0||rows.length===2&&rows[0].components[0].type===5&&rows[1].components.length===3);
   const buttons=rows.flatMap(c=>c.components).filter(c=>c.type===2);
-  assert(buttons.every(c=>[1,2,5].includes(c.style)));
+  if(buttons.length){
+    assert([1,3].includes(buttons[0].style));
+    assert.equal(buttons[1].style,5);assert(!buttons[1].custom_id);
+    assert.equal(buttons[2].style,4);
+    assert.equal(p.data.components[0].components[1].type,14);
+  }
   return buttons;
 }
 for(let n=1;n<=5;n++)run('shared panel '+n,async()=>{
@@ -66,7 +72,7 @@ for(let n=1;n<=5;n++)run('shared panel '+n,async()=>{
   if(n>1){
     const changed=await send(1,rev++,'users',team(n));
     assert.equal(changed.type,7);inspect(changed);
-    assert.equal((changed.data.components[0].components[1].content.match(/<@/g)||[]).length,n);
+    assert.equal((changed.data.components[0].components[2].content.match(/<@/g)||[]).length,n);
   }
   assert.equal((await send(2,rev,'roll')).data.flags,64);
   assert.equal((await send(1,rev,'rules')).data.flags,64);
@@ -81,12 +87,12 @@ for(let n=1;n<=5;n++)run('shared panel '+n,async()=>{
   assert.equal(new Set(before.picks.map(p=>p.role)).size,n);
   assert.deepEqual(Object.keys(before).sort(),['expires','picks']);
   assert(before.picks.every(p=>Object.keys(p).length===2&&!/^\d+$/.test(p.id)));
-  assert.deepEqual(buttons.map(b=>b.label),['Крутить ещё','Раздача','Закрыть']);
-  const lines=pair.find(p=>p.type===7).data.components[0].components[1].content.split('\n');
+  assert.deepEqual(buttons.map(b=>b.label),['Крутить ещё','Сайт','Закрыть']);
+  const lines=pair.find(p=>p.type===7).data.components[0].components[2].content.split('\n');
   assert.equal(lines.length,n);
   before.picks.forEach(({id:champ,role},j)=>{
-    const slug=champ==='MonkeyKing'?'wukong':champ.toLowerCase();
-    if(!champ.startsWith('user-'))assert(lines[j].includes('https://op.gg/lol/champions/'+slug+'/build/'+['','top','jungle','mid','adc','support'][role]));
+    assert.equal(lines[j].match(/\]\(([^)]+)\)/)?.[1],
+      'https://intensa-emozione.github.io/LoLRoll/?catalog=1&champion='+encodeURIComponent(champ)+'&role='+role);
   });
   const next=inspect(await send(1,rev++,'roll'));
   const after=await (await read(next[1].url)).json();

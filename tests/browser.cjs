@@ -731,6 +731,51 @@ async function directory(){
   console.log('PASS directory both pages, search, partial, cache, late response, focus and scroll');
 }
 
+async function catalogLinks(){
+  const path='?catalog=1';
+  let release;
+  const block=new Promise(r=>release=r);
+  const p=await open(path,1920,960,'reduce',root,async(route,headers)=>{
+    await block;await route.fulfill({headers,json:snapshot});
+  });
+  const search=p.locator('#bookQuery');
+  assert(await search.evaluate(el=>document.activeElement===el));
+  await p.keyboard.type('Ahri');release();
+  await p.waitForFunction(()=>lookup.size===174);
+  assert.equal(await search.inputValue(),'Ahri');
+  assert(await search.evaluate(el=>document.activeElement===el));
+  await p.keyboard.press('Enter');await p.waitForSelector('#bookGuide .buildGuide');
+  assert.equal(new URL(p.url()).searchParams.get('champion'),'Ahri');
+  await p.click('#bookBack');assert.equal(await search.inputValue(),'Ahri');
+  assert(p.url().endsWith(path));
+  await search.fill('');await p.keyboard.press('Escape');await p.waitForURL(site);
+  const calls=[];
+  await p.route(api+'/matchups?*',async route=>{
+    const params=new URL(route.request().url()).searchParams;
+    const id=params.get('id'),role=Number(params.get('role'));
+    calls.push([id,role]);
+    await route.fulfill({headers:{'access-control-allow-origin':'*'},json:{
+      id,role,tier:'emerald_plus',patch:'16.24',build:{percent:51,games:800,skills:['Q','W','E']}
+    }});
+  });
+  await p.goto(site+path+'&champion=Aurora&role=1');
+  await p.waitForSelector('#bookGuide .buildGrid');
+  assert.deepEqual(calls,[['Aurora',1]]);
+  await p.click('#bookRoles button[value="3"]');await p.waitForSelector('#bookGuide .buildGrid');
+  assert.equal(new URL(p.url()).searchParams.get('role'),'3');
+  await p.goto(site+path+'&champion=Missing&role=4');
+  await p.waitForSelector('#bookGrid [data-champ]');
+  assert(await search.evaluate(el=>document.activeElement===el));
+  await p.goto(site+path+'&room=ABCDEF23');await p.waitForSelector('#lobby[open]');
+  assert(!await p.locator('#directory').isVisible());
+  await p.close();
+  const mobile=await open('intensa-emozione/'+path+'&champion='+special.id+'&role=4',320,640,'reduce');
+  await mobile.waitForSelector('#bookGuide .empty');
+  assert.equal(await mobile.locator('#bookGuide .buildGuide').count(),0);
+  assert(await mobile.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  await mobile.close();
+  console.log('PASS direct catalog search, late sync, role links, back, unknown ID, room priority and custom mobile');
+}
 async function navigation(){
   for(const suffix of ['',...(worker?['intensa-emozione/#'+checkKey]:[])]){
     const p=await open(suffix);
@@ -777,8 +822,9 @@ async function main(){
       await demo(!interactive);assert.deepEqual(errors,[]);return;
     }
     if(process.env.NAV_ONLY){await navigation();assert.deepEqual(errors,[]);return}
+    if(process.env.LINKS_ONLY){await catalogLinks();await directory();assert.deepEqual(errors,[]);return}
     if(process.env.OLD_CLIENT){await mixedClients();assert.deepEqual(errors,[]);return}
-    if(!process.env.EDITOR_ONLY&&!process.env.EXTENDED_ONLY)await navigation();
+    if(!process.env.EDITOR_ONLY&&!process.env.EXTENDED_ONLY){await navigation();await catalogLinks()}
     if(!process.env.EDITOR_ONLY&&!process.env.EXTENDED_ONLY){await catalogSync();await guideRace();await directory();await ornaments();await fullHD();await solo();await offlineBuild()}
     if(worker){
       if(!process.env.EDITOR_ONLY&&!process.env.EXTENDED_ONLY)await party();

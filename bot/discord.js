@@ -155,8 +155,7 @@ async function voiceRoster(i){
   finally{clearTimeout(timer);try{socket?.close(1000)}catch{}}
 }
 
-const botTitle="OlegovRoll'sBizzare";
-const lanesBot=['','top','jungle','mid','adc','support'];
+const roleMarks=['','🛡️','🌲','🔮','🏹','💠'];
 const botWindow=6*3600000,shareWindow=30*60000;
 const goldPick=p=>(p.champ.id==='Garen'&&p.role===1)||
   (p.champ.legendary??(p.champ.id==='user-b75eaf3c-77a7-4408-8e56-b92422fe14d5'));
@@ -165,32 +164,29 @@ const botPlayer=({id})=>({id});
 function botLine(pick){
   const {champ,role,id}=pick;
   const name=champ.name.replace(/[\\`*_~|<>[\]()@#\r\n]/g,' ');
-  const slug=champ.id==='MonkeyKing'?'wukong':champ.id.toLowerCase();
-  const label=champ.id.startsWith('user-')?name:
-    '['+name+'](https://op.gg/lol/champions/'+slug+'/build/'+lanesBot[role]+')';
-  return '<@'+id+'> · '+roleNames[role]+' — **'+label+'**'+(goldPick(pick)?' ✦':'');
+  const url=rollSite+'?catalog=1&champion='+encodeURIComponent(champ.id)+'&role='+role;
+  return roleMarks[role]+' **'+roleNames[role]+'** · **<@'+id+'>** — **['+name+']('+url+')**'+(goldPick(pick)?' ✦':'');
 }
 function botPanel(r){
   const panel=(parts,gold=false)=>({flags:32768,allowed_mentions:noMentions,components:[botBox(parts,gold)]});
-  if(r.closed)return panel([botText('### '+botTitle+' · Сеанс закрыт\n-# Новый сеанс — /lol')]);
+  if(r.closed)return panel([botText('## 🏁 Сеанс закрыт\n-# Новый сеанс — /lol')]);
   const prefix='lr:'+r.nonce+':'+r.rev+':';
   const result=r.picks.length>0;
-  const mode=r.voice==='lost'?'Голосовой состав недоступен · выберите друзей или играйте соло':
-    r.voice==='auto'?'Авто · голосовой канал':'Ручной состав';
-  const title='### '+botTitle+' · '+(result?'Раунд '+(r.round||1):'Состав')+
-    '\n-# Ведущий <@'+r.players[0].id+'> · '+mode;
+  const title='## '+(result?'🏆 Раунд '+(r.round||1):'🎲 Состав')+
+    '\n👑 Ведущий **<@'+r.players[0].id+'>**'+
+    (r.voice==='lost'?'\n-# Голосовой состав недоступен · выберите друзей или играйте соло':'');
   const body=result?r.picks.map(botLine).join('\n'):
     r.players.length===1?'**Соло** · можно добавить до 4 друзей':
-    '**Команда · '+r.players.length+'/5**  '+r.players.map(p=>'<@'+p.id+'>').join(' ');
+    '**Команда · '+r.players.length+'/5**  '+r.players.map(p=>'**<@'+p.id+'>**').join(' ');
   const selector={type:5,custom_id:prefix+'users',min_values:0,max_values:4,
     placeholder:r.voice==='auto'?'Выбрать вручную':'Добавить друзей'};
   if(r.players.length>1)selector.default_values=r.players.slice(1).map(p=>({id:p.id,type:'user'}));
-  const parts=[botText(title),botText(body)];
-  if(result)parts.push(botText('-# Чемпион → OP.GG · ссылка на раздачу до 30 мин'));
+  const parts=[botText(title),{type:14,divider:true,spacing:1},botText(body)];
+  if(result)parts.push(botText('-# Имя чемпиона открывает карточку · раздача доступна до 30 мин'));
   parts.push(botRow(selector),botRow(
-    {type:2,style:1,label:result?'Крутить ещё':'Крутить',custom_id:prefix+'roll'},
-    {type:2,style:5,label:result?'Раздача':'Сайт',url:rollSite+(result?'?result='+r.share:'')},
-    {type:2,style:2,label:'Закрыть',custom_id:prefix+'close'}
+    {type:2,style:result?1:3,emoji:{name:result?'🔄':'🎲'},label:result?'Крутить ещё':'Крутить',custom_id:prefix+'roll'},
+    {type:2,style:5,label:'Сайт',url:rollSite+(result?'?result='+r.share:'')},
+    {type:2,style:4,label:'Закрыть',custom_id:prefix+'close'}
   ));
   return panel(parts,r.picks.some(goldPick));
 }

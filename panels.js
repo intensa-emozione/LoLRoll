@@ -186,6 +186,19 @@ $('close').onclick=()=>$('panel').close();
 
 (()=>{
   const dialog=$('directory'),grid=$('bookGrid'),query=$('bookQuery'),roles=$('bookRoles'),view=$('bookGuide');
+  const params=new URLSearchParams(location.search);
+  let routed=params.get('catalog')==='1'&&!params.has('room')&&!params.has('result');
+  let pendingId=routed?params.get('champion'):null;
+  const requestedRole=/^[1-5]$/.test(params.get('role'))?Number(params.get('role')):0;
+  function address(id,role){
+    if(!routed||location.protocol==='file:')return;
+    const url=new URL(location.href);
+    for(const key of ['champion','role'])url.searchParams.delete(key);
+    if(id)url.searchParams.set('champion',id);
+    if(role)url.searchParams.set('role',role);
+    if(!dialog.open)url.searchParams.delete('catalog');
+    history.replaceState(history.state,'',url);
+  }
   let selected,top=0;
   const favorites=$('favorites'),storage='lolroll-favorites-1';
   let stars=new Set(),only=false;
@@ -292,24 +305,28 @@ $('close').onclick=()=>$('panel').close();
     }
     grid.replaceChildren(nodes);observePortraits(grid);
   }
-  function showChampion(c){
+  function showChampion(c,requested=0){
+    pendingId=null;
     $('bookSearch').hidden=grid.hidden=true;
     view.hidden=$('bookBack').hidden=false;
     $('bookTitle').textContent=c.name;
     roles.replaceChildren();view.replaceChildren();
     roles.hidden=!defaults.has(c.id);
     if(roles.hidden){
+      address(c.id,c.roles.includes(requested)?requested:c.roles[0]);
       const note=document.createElement('p');
       note.className='empty';
       note.textContent='Пользовательская карта · '+c.roles.map(i=>labels[i]).join(', ')+'. В OP.GG нет статистики этой карты.';
       view.append(note);$('bookBack').focus();return;
     }
     function choose(role){
+      address(c.id,role);
       for(const btn of roles.children)btn.setAttribute('aria-pressed',String(Number(btn.value)===role));
       view.replaceChildren();view.scrollTop=0;
       matchups.guide(view,c,role,true);
     }
     const available=new Set([...c.roles,...defaults.get(c.id).roles]);
+    if(requested)available.add(requested);
     for(const role of available){
       const btn=document.createElement('button');
       btn.value=role;btn.innerHTML=icon(role)+labels[role];
@@ -317,7 +334,7 @@ $('close').onclick=()=>$('panel').close();
       roles.append(btn);
     }
     if(!available.size){view.textContent='Роли ещё не опубликованы.';$('bookBack').focus();return}
-    const initial=available.has(+lane.value)?+lane.value:c.roles[0];
+    const initial=requested||(available.has(+lane.value)?+lane.value:available.values().next().value);
     choose(initial);roles.querySelector('[aria-pressed=true]').focus();
   }
   $('stats').onclick=()=>{
@@ -326,9 +343,10 @@ $('close').onclick=()=>$('panel').close();
     dialog.showModal();grid.scrollTop=0;query.focus();
   };
   $('bookBack').onclick=()=>{
+    address();
     showGrid();grid.scrollTop=top;
     const card=[...grid.querySelectorAll("[data-champ]")].find(el=>el.dataset.champ===selected);
-    (card||query).focus({preventScroll:true});selected=null;
+    (routed?query:card||query).focus({preventScroll:true});selected=null;
   };
   query.oninput=()=>{cards();grid.scrollTop=0};
   query.onkeydown=e=>{
@@ -339,7 +357,27 @@ $('close').onclick=()=>$('panel').close();
     }
   };
   $('bookClose').onclick=()=>dialog.close();
-  dialog.onclose=()=>{pendingImages.get(grid)?.disconnect();tiles.clear();selected=null;view.replaceChildren();grid.replaceChildren()};
+  dialog.onclose=()=>{address();routed=false;pendingId=null;pendingImages.get(grid)?.disconnect();tiles.clear();selected=null;view.replaceChildren();grid.replaceChildren()};
+  function followLink(){
+    if(!pendingId)return;
+    const champ=lookup.get(pendingId);
+    if(!champ){
+      $('metaStatus').textContent='Чемпион не найден в текущем каталоге. Введите имя для поиска.';
+      return;
+    }
+    selected=champ.id;
+    showChampion(champ,requestedRole);
+  }
+  function cancelLink(){
+    if(pendingId){pendingId=null;address()}
+  }
+  dialog.addEventListener('input',cancelLink,true);
+  dialog.addEventListener('pointerdown',cancelLink,true);
+  dialog.addEventListener('keydown',cancelLink,true);
+  if(routed){
+    $('stats').click();
+    followLink();
+  }
   document.addEventListener('lolroll:roster',()=>{
     if(!dialog.open)return;
     tiles.clear();
@@ -347,6 +385,7 @@ $('close').onclick=()=>$('panel').close();
     const focused=active.closest('.bookCard')?.querySelector('[data-champ]')?.dataset.champ;
     const scroll=grid.scrollTop;
     cards();
+    if(pendingId)return followLink();
     if(selected&&!lookup.has(selected))$('bookBack').click();
     else if(!selected){
       grid.scrollTop=scroll;
