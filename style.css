@@ -1,3 +1,4 @@
+@font-face{font-family:"Almendra SC";src:url(assets/almendra-sc.ttf) format("truetype");font-display:swap}
 /* Original Riot web fonts served by Riot CDN; keep bundled open-font fallbacks. */
 @font-face{font-family:"Beaufort for LOL";src:url(https://lolstatic-a.akamaihd.net/webfonts/live/fonts/beaufort/BeaufortforLOL-Medium.woff) format("woff");font-style:normal;font-weight:600;font-display:swap}
 @font-face{font-family:"Beaufort for LOL";src:url(https://lolstatic-a.akamaihd.net/webfonts/live/fonts/beaufort/BeaufortforLOL-Bold.woff) format("woff");font-style:normal;font-weight:700;font-display:swap}
@@ -909,7 +910,12 @@ body:has(#directory[open]){overflow:hidden}
 
 /* Navigation and collection controls */
 header{width:100%;padding-inline:clamp(8px,1.6vw,42px);gap:clamp(6px,1vw,22px)}
-header .brand{flex:none;white-space:nowrap;font-size:clamp(16px,1.55vw,28px);gap:clamp(5px,.65vw,12px)}
+header .brand{flex:none;white-space:nowrap;position:relative;gap:4px;font:400 clamp(16px,1.55vw,29px)/1 "Almendra SC",var(--display);letter-spacing:.01em;color:#f6dfa3;filter:drop-shadow(0 1px 3px #000)}
+header .brand img{height:min(61px,calc(clamp(58px,7.8svh,78px) - 3px));width:34px;object-fit:cover}
+header .brand span{text-align:center;padding:0 6px;background:linear-gradient(#fff9d8 10%,#f0ce84 40%,#c89748 60%);background-clip:text;color:transparent}
+header .brand small{font:400 12px/1 "Almendra SC",var(--display);letter-spacing:.32em;color:#e5ba72;margin:4px 0 0}
+header .brand small::before,header .brand small::after{height:9px;background:linear-gradient(90deg,transparent,#dfb569) center/100% 1px no-repeat,linear-gradient(45deg,transparent 30%,#ecc676 30% 70%,transparent 70%) right center/6px 6px no-repeat;clip-path:polygon(0 45%,90% 45%,95% 0,100% 50%,95% 100%,90% 55%,0 55%)}
+@media(max-width:1100px),(orientation:landscape) and (max-height:540px){header .brand img{height:42px;width:24px}}
 header nav{--h:clamp(36px,4.6vh,44px);--gap:clamp(5px,.5vw,12px);flex:1;justify-content:flex-end;gap:var(--gap);margin:0}
 header nav :is(#duo,button){position:relative;white-space:nowrap;height:var(--h);min-height:0;gap:7px;padding:0 clamp(8px,.85vw,22px);font:700 clamp(14px,1.1vw,18px)/1 var(--display);letter-spacing:.025em;border-radius:4px;border:1px solid #aa8c54a8;color:#f5dcab;background:linear-gradient(#1b2b38,#071421);box-shadow:inset 0 0 12px #cdab660d}
 header nav :is(#motion,#sound){margin:0;width:var(--h);padding:0;border-radius:50%}
