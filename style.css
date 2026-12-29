@@ -1,4 +1,4 @@
-:root{--valley:url(assets/valley.webp)}
+:root{--valley:url(assets/valley.webp?v=1112)}
 @media(max-aspect-ratio:2/3){:root{--valley:url(assets/valley-portrait.webp)}}
 @font-face{font-family:Spectral;src:url(assets/spectral.woff2);font-weight:600}
 :root{color-scheme:dark;--gold:#edca85;--ink:#07131f;--line:#cfa65b66;--card:min(17vw,26vh,260px);--serif:Spectral,Georgia,serif}
@@ -311,9 +311,6 @@ h2,.caption b{font-family:var(--display);font-weight:700}
 .kicker{font-family:var(--display);font-weight:700}
 nav{gap:clamp(12px,2vw,34px)}
 nav button{font:700 17px var(--display);letter-spacing:.04em}
-#rooms{padding:0 16px;color:#c9f8f6;background:linear-gradient(#094055cc,#062531bb);border:1px solid #188c99;box-shadow:inset 0 0 16px #0ac8b923}
-#rooms svg{color:#61e5de}
-#rooms:hover{box-shadow:inset 0 0 22px #0ac8b943,0 0 16px #0ac8b92e}
 #roles,#filters>div{border-radius:1px;background:linear-gradient(#0b1c2aeb,#010a13f7)}
 #roles button,#filters button{border-radius:0}
 #roles button[aria-pressed=true]{background:linear-gradient(#1b2331 10%,#67523290);box-shadow:inset 0 -2px #c8aa6e,inset 0 0 0 1px #b08a4f91}
@@ -378,7 +375,6 @@ nav button{font:700 17px var(--display);letter-spacing:.04em}
  nav button span{display:none}
  #motion{margin-right:0}
  nav button{min-width:36px}
- #rooms{padding:0 10px}
  .member .player{padding:4px 12px}
 }
 @media(max-width:680px){
@@ -785,8 +781,6 @@ html.still .guideFold,html.still .buildHead,html.still .buildHead:after{transiti
 }
 
 /* Champion directory */
-#stats{padding:0 14px;border:1px solid #bd9757aa;color:#ffe1a3;background:linear-gradient(#43341caa,#100f17cc);box-shadow:inset 0 0 16px #f4b74514}
-#stats:hover{border-color:#efcd8a;box-shadow:inset 0 0 18px #efb64144}
 @media(max-width:1320px){
   nav{gap:12px}
   nav button{font-size:15px}
@@ -912,8 +906,6 @@ header{width:100%;padding-inline:clamp(8px,1.6vw,42px);gap:clamp(6px,1vw,22px)}
 header .brand{flex:none;white-space:nowrap;font-size:clamp(16px,1.55vw,28px);gap:clamp(5px,.65vw,12px)}
 header nav{--h:clamp(36px,4.6vh,44px);--gap:clamp(5px,.5vw,12px);flex:1;justify-content:flex-end;gap:var(--gap);margin:0}
 header nav :is(#duo,button){position:relative;white-space:nowrap;height:var(--h);min-height:0;gap:7px;padding:0 clamp(8px,.85vw,22px);font:700 clamp(14px,1.1vw,18px)/1 var(--display);letter-spacing:.025em;border-radius:4px;border:1px solid #aa8c54a8;color:#f5dcab;background:linear-gradient(#1b2b38,#071421);box-shadow:inset 0 0 12px #cdab660d}
-header nav :is(#duo,#rooms){border-color:#308c96;color:#c9f8f6;background:linear-gradient(#114152,#072230)}
-header nav #duo svg{color:#61e5de}
 header nav :is(#motion,#sound){margin:0;width:var(--h);padding:0;border-radius:50%}
 
 #bookGrid button.star{display:grid;place-items:center;top:5px;right:5px;margin:0;padding:0;line-height:0;transition:background .16s,color .16s,border-color .16s}
@@ -1039,8 +1031,6 @@ header nav :is(#motion,#sound){margin:0;width:var(--h);padding:0;border-radius:5
 
 
 /* Unified navigation and anchored controls */
-header nav :is(#duo,#rooms,#stats,#hub,#discounts){flex:1 1 0;min-width:max-content;max-width:320px;padding-inline:clamp(7px,.8vw,20px)}
-header nav :is(#duo,#rooms){flex-grow:1.2}
 header nav #motion{margin-left:calc(2 * var(--gap))}
 header nav #motion:before{content:"";position:absolute;left:calc(-1.5 * var(--gap));height:65%;border-left:1px solid #deb96e60}
 header nav button svg,#past svg,#config svg{width:20px;height:20px}
@@ -1054,28 +1044,18 @@ header nav button span{display:inline}
 #config:is(:hover,:focus-visible){opacity:1}
 .partyMode #config{display:none}
 body:has(#config) footer{padding-right:max(46px,4vw)}
-header nav :is(#duo,button):is(:hover,:focus-visible),#past:is(:hover,:focus-visible),#config:is(:hover,:focus-visible),#duoSpin:is(:hover,:focus-visible){border-color:#ffdf98;box-shadow:inset 0 0 18px #f4cd8329,0 0 12px #42c7e02b}
+header nav :is(#motion,#sound):is(:hover,:focus-visible),#past:is(:hover,:focus-visible),#config:is(:hover,:focus-visible),#duoSpin:is(:hover,:focus-visible){border-color:#ffdf98;box-shadow:inset 0 0 18px #f4cd8329,0 0 12px #42c7e02b}
 :is(header,dialog,.controls) button:focus-visible{outline:2px solid #6be4e6;outline-offset:2px}
 :is(header,dialog,.controls) button:active:enabled{filter:brightness(.91)}
 dialog{border-color:#b897608c;border-radius:6px;box-shadow:0 20px 70px #000b,inset 0 1px #e1bc785c}
 dialog>.bar{padding-bottom:10px;border-bottom:1px solid #b8976047}
 dialog>.bar button[data-icon]{min-width:34px;min-height:34px;border:1px solid #b8976066;border-radius:4px;background:#071929}
-.pennant{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:-1}
-.silk{transform-box:fill-box;transform-origin:right center;animation:flutter 3.8s ease-in-out infinite alternate}
-@keyframes flutter{0%{transform:skewY(-2deg)}45%{transform:scaleX(.96) skewY(1deg)}100%{transform:skewY(3deg)}}
-.still .silk{animation:none}
-.partyMode .pennant{display:none}
-@media(prefers-reduced-motion:reduce){.silk{animation:none}}
-@media(max-width:1199px),(max-aspect-ratio:3/2){.pennant{display:none}}
 @media(max-width:1100px){
- header nav :is(#duo,#rooms,#stats,#hub,#discounts){gap:4px;padding-inline:5px;font-size:13px}
  header .brand span{display:none}
 }
 @media(max-width:820px){
  header nav{--h:clamp(32px,8vw,42px);--gap:clamp(3px,1vw,8px)}
  header nav button span{display:none}
- header nav :is(#duo,#rooms,#stats,#hub,#discounts){min-width:0;padding:0;flex:1;max-width:72px}
- header nav #duo svg{display:block}
  header .brand img{width:clamp(21px,6vw,32px)}
  .launch{margin-top:10px}
 }
@@ -1112,4 +1092,48 @@ html:not(.still) .revealed .duoWindow{animation:twinReveal .65s ease-out}
 @media(min-width:1000px) and (min-height:680px) and (max-height:760px){
  :root{--card:min(17vw,21.5svh)}
  .launch{margin-top:8px}
+}
+
+/* Five equal slots, with a fixed icon column and inset gold ornament. */
+header nav :is(#duo,#rooms,#stats,#hub,#discounts){
+ --icon:clamp(17px,1.18vw,23px);
+ --inset:clamp(7px,.6vw,14px);
+ flex:0 0 calc((100% - 2 * var(--h) - 8 * var(--gap)) / 5 - .2px);
+ min-width:0;max-width:350px;height:var(--h);
+ padding:0 var(--inset);gap:clamp(5px,.5vw,10px);
+ display:grid;grid-template-columns:var(--icon) minmax(0,1fr);align-items:center;
+ border:1px solid #dfb871;border-radius:3px;color:#fff0c8;
+ font:700 clamp(13px,.93vw,19px)/1.04 var(--display);letter-spacing:.005em;
+ background:linear-gradient(112deg,#22b5bf33,transparent 37%),linear-gradient(#0b4a58,#062a3e 55%,#072034);
+ box-shadow:inset 0 0 0 2px #031622,inset 0 0 0 3px #2ca6a488,inset 0 0 16px #00e9da33,0 2px 9px #0007;
+ text-shadow:0 1px 3px #02121d;transition:box-shadow .18s,border-color .18s,filter .18s;
+}
+header nav :is(#duo,#rooms,#stats,#hub,#discounts) svg{
+ width:var(--icon);height:var(--icon);color:#ffdc89;filter:drop-shadow(0 0 4px #f6b85644)
+}
+header nav :is(#duo,#rooms,#stats,#hub,#discounts) span{white-space:normal;text-wrap:balance}
+header nav :is(#duo,#rooms,#stats,#hub,#discounts)::after{
+ content:"";position:absolute;inset:0;pointer-events:none;
+ background:linear-gradient(135deg,#ffe4a3 45%,transparent 50%) top left,
+ linear-gradient(315deg,#ffe4a3 45%,transparent 50%) bottom right,
+ linear-gradient(90deg,transparent,#ffe9a8,transparent) top center;
+ background-repeat:no-repeat;background-size:7px 7px,7px 7px,46% 1px
+}
+header nav :is(#duo,#rooms,#stats,#hub,#discounts):is(:hover,:focus-visible):enabled{
+ border-color:#ffe7ab;filter:brightness(1.16);
+ box-shadow:inset 0 0 0 2px #062235,inset 0 0 0 3px #43ded3,inset 0 0 20px #10cac459,0 0 14px #09c5bb47;
+}
+header nav :is(#duo,#rooms,#stats,#hub,#discounts):active:enabled{filter:brightness(.93);box-shadow:inset 0 0 12px #020e1a}
+#ruPatch{white-space:nowrap;margin-left:10px;padding-left:12px;border-left:1px solid #826f50;color:#e3c88d;font-variant-numeric:tabular-nums}
+@media(min-width:821px) and (max-width:1450px){
+ header nav{--h:clamp(40px,4.7vh,46px)}
+ header nav :is(#duo,#rooms,#stats,#hub,#discounts){--inset:7px;letter-spacing:0;gap:4px}
+}
+@media(max-width:820px){
+ header nav :is(#duo,#rooms,#stats,#hub,#discounts){--icon:18px;display:flex;justify-content:center;padding:0;max-width:72px}
+}
+@media(max-width:540px){
+ footer{font-size:11px;padding-inline:8px;gap:4px}
+ #ruPatch{padding-left:5px;margin-left:3px}
+ #amount{text-align:right}
 }

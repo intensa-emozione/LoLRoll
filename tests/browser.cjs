@@ -872,6 +872,23 @@ async function playerFlow(){
   await p.close();
   console.log('PASS profile input, stale response, match details, sales, privacy');
 }
+async function ruRealm(){
+  const p=await open('',1920,940,'reduce');
+  const realm='https://ddragon.leagueoflegends.com/realms/ru.json';
+  let calls=0;
+  await p.route(realm,r=>{
+    calls++;
+    return r.fulfill({headers:{'access-control-allow-origin':'*'},json:{l:calls===1?'ru_RU':'en_US',v:calls===1?'16.20.2':'17.1.1'}});
+  });
+  await p.reload();
+  await p.waitForFunction(()=>document.getElementById('ruPatch').textContent==='Патч LoL RU: 16.20');
+  await p.reload();assert.equal(calls,1);
+  await p.evaluate(()=>localStorage.setItem('lolroll:realm:ru:1',JSON.stringify({patch:'16.20',at:Date.now()-1900000})));
+  await p.reload();assert.equal(calls,2);assert.match(await p.textContent('#ruPatch'),/16.20 .кэш./);
+  await p.evaluate(()=>localStorage.removeItem('lolroll:realm:ru:1'));
+  await p.reload();assert.equal(await p.textContent('#ruPatch'),'Патч LoL RU: —');
+  await p.close();console.log('PASS RU realm, cache, stale and invalid locale');
+}
 async function navigation(){
   for(const suffix of ['',...(worker?['intensa-emozione/#'+checkKey]:[])]){
     const p=await open(suffix);
@@ -885,6 +902,13 @@ async function navigation(){
           const buttons=[...document.querySelectorAll('header .brand,nav button')];
           const problems=[];
           if(buttons.slice(1).map(b=>b.id).join()!=='duo,stats,discounts,hub,rooms,motion,sound')problems.push('order');
+          const main=buttons.slice(1,6);
+          const presentation=main.map(b=>{
+            const s=getComputedStyle(b),r=b.getBoundingClientRect(),i=b.querySelector('svg').getBoundingClientRect();
+            return [r.width,r.height,s.border,s.padding,s.font,s.background,s.boxShadow,i.width,i.height,i.left-r.left,i.top-r.top].join('|');
+          });
+          if(new Set(presentation).size!==1)problems.push('inconsistent buttons');
+          if(main[1].textContent!=='Чемпионы / Контрпики')problems.push('name');
           const spin=document.getElementById('spin').getBoundingClientRect(),history=document.getElementById('past').getBoundingClientRect();
           if(Math.abs(spin.x+spin.width/2-innerWidth/2)>1||history.right>innerWidth||history.height!==spin.height)problems.push('history '+[spin.x,spin.width,spin.height,history.right,history.height]);
           let edge=0;
@@ -921,13 +945,13 @@ async function main(){
     if(interactive||process.argv.includes('--demo-smoke')){
       await demo(!interactive);assert.deepEqual(errors,[]);return;
     }
-    if(process.env.NAV_ONLY){await navigation();assert.deepEqual(errors,[]);return}
+    if(process.env.NAV_ONLY){await ruRealm();await navigation();assert.deepEqual(errors,[]);return}
     if(process.env.PLAYER_ONLY){await playerFlow();await guideRace();await navigation();assert.deepEqual(errors,[]);return}
     if(process.env.PAIRS_ONLY){await matchupFlow();await guideRace();await directory();assert.deepEqual(errors,[]);return}
     if(process.env.GUIDES_ONLY){await guideRace();await catalogLinks();await directory();await fullHD();await offlineBuild();assert.deepEqual(errors,[]);return}
     if(process.env.LINKS_ONLY){await catalogLinks();await directory();assert.deepEqual(errors,[]);return}
     if(process.env.OLD_CLIENT){await mixedClients();assert.deepEqual(errors,[]);return}
-    if(!process.env.EDITOR_ONLY&&!process.env.EXTENDED_ONLY){await navigation();await catalogLinks();await matchupFlow();await playerFlow()}
+    if(!process.env.EDITOR_ONLY&&!process.env.EXTENDED_ONLY){await ruRealm();await navigation();await catalogLinks();await matchupFlow();await playerFlow()}
     if(!process.env.EDITOR_ONLY&&!process.env.EXTENDED_ONLY){await catalogSync();await guideRace();await directory();await ornaments();await fullHD();await solo();await offlineBuild()}
     if(worker){
       if(!process.env.EDITOR_ONLY&&!process.env.EXTENDED_ONLY)await party();

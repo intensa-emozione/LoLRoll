@@ -402,3 +402,43 @@ document.addEventListener('keydown',e=>{
   }
 });
 refreshPool();preview();
+
+// The RU realm can differ from the global asset version. Only cache this realm's response.
+(()=>{
+  const node=$('ruPatch'),key='lolroll:realm:ru:1',ttl=30*60*1000;
+  if(!node||location.protocol==='file:')return;
+  let timer;
+  function cached(){
+    try{
+      const data=JSON.parse(localStorage.getItem(key));
+      if(typeof data?.patch==='string'&&/^\d{1,2}\.\d{1,2}$/.test(data.patch)
+        &&Number.isSafeInteger(data.at)&&data.at>0&&data.at<=Date.now())return data;
+    }catch{}
+  }
+  function show(data,stale){
+    node.textContent='Патч LoL RU: '+(data?data.patch+(stale?' (кэш)':''):'—');
+    node.title=data?'Riot Data Dragon · RU · проверено '+new Date(data.at).toLocaleString('ru-RU'):'Riot Data Dragon · нет данных RU';
+  }
+  async function check(){
+    clearTimeout(timer);
+    let data=cached();
+    const remaining=data?data.at+ttl-Date.now():0;
+    show(data,remaining<=0);
+    if(remaining>0){timer=setTimeout(check,remaining);return}
+    if(document.hidden){document.addEventListener('visibilitychange',check,{once:true});return}
+    try{
+      const response=await fetch('https://ddragon.leagueoflegends.com/realms/ru.json',{
+        credentials:'omit',referrerPolicy:'no-referrer',cache:'no-cache',signal:AbortSignal.timeout(6000)
+      });
+      if(!response.ok)throw Error();
+      const realm=await response.json();
+      const parts=typeof realm?.v==='string'&&/^(\d{1,2}\.\d{1,2})\.\d{1,3}$/.exec(realm.v);
+      if(!parts||realm.l!=='ru_RU')throw Error();
+      data={patch:parts[1],at:Date.now()};
+      try{localStorage.setItem(key,JSON.stringify(data))}catch{}
+      show(data,false);
+      timer=setTimeout(check,ttl);
+    }catch{timer=setTimeout(check,5*60*1000)}
+  }
+  check();
+})();
