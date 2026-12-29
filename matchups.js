@@ -72,7 +72,7 @@ const matchups=(()=>{
       started=true;
       kit.className='kit';
       kit.textContent='Загружаем умения Riot…';
-      import('./guide.js?v=1122').then(module=>{
+      import('./guide.js?v=1126').then(module=>{
         if(!box.isConnected)return;
         module.matchup(versus,c,role);
         return module.showKit(kit,c.id,role,sharedRoster.catalog?.patch);

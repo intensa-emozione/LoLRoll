@@ -54,7 +54,11 @@ run('player identity, concurrent requests, no private IDs and bound match detail
   assert.equal((await post('detail',{at:'2026-04-03T10:00:00Z'})).status,404);
   assert.equal(calls.length,2);
   assert.equal((await (await post('detail',{at})).json()).gold,9000);
-  advance(610000);set('duplicate');assert.equal((await post('detail',{at})).status,503);
+  advance(181000);set('error');
+  assert.equal((await post('matches')).status,503);
+  assert.equal((await (await post('detail',{at})).json()).gold,9000);
+  for(const other of [{region:'EUW'},{id:'Another#123'}])assert.equal((await post('detail',{at,...other})).status,503);
+  advance(430000);set('duplicate');assert.equal((await post('detail',{at})).status,503);
   set('wrong');assert.equal((await post('profile')).status,503);
 });
 run('sales are active only, RP only, shared cache does not extend an expired deal',async t=>{

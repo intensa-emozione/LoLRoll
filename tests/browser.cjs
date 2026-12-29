@@ -548,6 +548,30 @@ async function demo(smoke){
     process.stdin.pause();
   }
 }
+async function catalogRecovery(){
+  for(const path of ['', 'intensa-emozione/']){
+    const p=await open(path,1280,800,'reduce');
+    await p.waitForFunction(()=>lookup.size===174);
+    const at=Date.now();
+    let ready=false;
+    await p.route(api+'/roster*',r=>r.fulfill({headers:{'access-control-allow-origin':'*'},json:{
+      ...snapshot,catalog:{patch:'18.1.1',at:at+Number(ready),stats:{},
+        ...ready?{}:{statsAt:at-3600000,statsPatch:'17.9.1'},
+        cards:[{id:'NextHero',name:'Следующий',roles:ready?[3]:[],riotPortrait:true}]}
+    }}));
+    await p.evaluate(()=>window.dispatchEvent(new Event('online')));
+    await p.waitForFunction(()=>lookup.has('NextHero'));
+    assert.equal(await p.evaluate(()=>pool.some(c=>c.id==='NextHero')),false);
+    await p.click('#stats');await p.fill('#bookQuery','Следующий');
+    assert.match(await p.innerText('#metaStatus'),/архив при Riot 17.9.1/);
+    await p.click('[data-champ="NextHero"]');await p.getByText('Роли ещё не опубликованы.').waitFor();
+    ready=true;await p.evaluate(()=>window.dispatchEvent(new Event('online')));
+    await p.waitForSelector('#bookRoles button[value="3"]');
+    assert.equal(await p.evaluate(()=>pool.some(c=>c.id==='NextHero')),true);
+    assert.doesNotMatch(await p.textContent('#metaStatus'),/архив/);await p.close();
+  }
+  console.log('PASS Riot-only cards, archive age, verified role recovery on both pages');
+}
 async function catalogSync(){
   let requests=0;
   const data={version:randomUUID(),changes:[{...special,name:'Патокин'}]};
@@ -941,10 +965,59 @@ async function matchupFlow(){
   await p.click('#bookClose');await p.close();
   console.log('PASS matchup search, late reply, reset, cache, partial coverage and mobile');
 }
+async function tipRecovery(){
+  const ctx=await browser.newContext(),p=await ctx.newPage(),other=await ctx.newPage();
+  await ctx.route(site+'**',r=>r.fulfill({contentType:'text/html',body:'<script>const sharedRoster={api:"'+api+'"}</script><body></body>'}));
+  await p.goto(site);
+  const headers={'access-control-allow-origin':'*'};
+  let calls=0,mode='ok',grants=0;
+  await ctx.route(site+'tip-test.js',r=>r.fulfill({contentType:'text/javascript',body:fs.readFileSync('guide.js','utf8')+'\nexport {localTip}'}));
+  await ctx.route(api+'/matchups?*',r=>{grants++;return r.fulfill({headers,json:{allowed:true}})});
+  await ctx.route('https://api.mymemory.translated.net/get?*',r=>{
+    calls++;
+    assert(Buffer.byteLength(new URL(r.request().url()).searchParams.get('q'))<=500);
+    if(mode==='long'){
+      const part=new URL(r.request().url()).searchParams.get('q');
+      return r.fulfill({headers,json:{responseStatus:200,responseData:{translatedText:part.includes('QSS')?'Сохраните QSS.':'Дождитесь рывка.'}}});
+    }
+    if(mode==='network')return r.abort();
+    if(typeof mode==='number')return r.fulfill({headers,status:mode,json:{}});
+    return r.fulfill({headers,json:{responseStatus:200,responseData:{translatedText:mode==='ok'?'Сохраните QSS для контроля.':'Превышен дневной лимит QSS'}}});
+  });
+  await other.goto(site+'intensa-emozione/');
+  const run=(page,source,local=false)=>page.evaluate(async({source,local})=>{
+    Object.defineProperty(window,'Translator',{configurable:true,value:local?{
+      availability:async()=>'downloading',create:async()=>({translate:async()=>'Примените QSS после оглушения.'})
+    }:undefined});
+    const {localTip}=await import('/LoLRoll/tip-test.js');
+    const box=document.createElement('div');box.innerHTML='<small></small><button></button>';document.body.append(box);
+    await localTip(box,{id:'Ahri',role:3,opponent:'Zed',laneTip:{original:source,client:'e'.repeat(64)}},()=>true,()=>{});
+    const result=box.textContent;box.remove();return result;
+  },{source,local});
+  const source='Save QSS for the stun.';
+  for(const result of await Promise.all([run(p,source),run(other,source)]))assert.match(result,/Сохраните QSS/);
+  await p.reload();assert.match(await run(p,source),/Сохраните QSS/);
+  assert.equal(grants,1);assert.equal(calls,1);
+  assert.match(await run(p,source+' Again.',true),/Примените QSS/);
+  await p.reload();assert.match(await run(p,source+' Again.'),/Примените QSS/);assert.equal(grants,1);
+  mode='long';
+  assert.match(await run(p,'Wait for the dash. '.repeat(60)+source),/Дождитесь рывка.*Сохраните QSS/);
+  assert.equal(calls,4);
+  for(mode of [429,403,'network','warning']){
+    const text=source+' '+mode;
+    assert.match(await run(p,text),/недоступен/);
+    const before=calls;
+    assert.match(await run(other,text),/недоступен/);assert.equal(calls,before);
+    await p.evaluate(()=>{const now=Date.now();Date.now=()=>now+3601000});
+    const failure=mode;mode='ok';assert.match(await run(p,text),/Сохраните QSS/);
+    mode=failure;await p.reload();
+  }
+  await ctx.close();console.log('PASS translations across tabs, reload, native download, cooldowns and recovery');
+}
 async function playerFlow(){
   const p=await open('',1600,920,'reduce');
   const calls=[],headers={'access-control-allow-origin':'*'};
-  let release,started;
+  let release,started,historyDown=false;
   const wait=new Promise(resolve=>release=resolve),pending=new Promise(resolve=>started=resolve);
   await p.route(api+'/player',async r=>{
     const body=r.request().postDataJSON();
@@ -953,11 +1026,17 @@ async function playerFlow(){
     if(body.id==='Wrong#404')return r.fulfill({headers,status:503,json:{}});
     if(body.id==='Delayed#111'){started();await wait}
     if(body.mode==='profile')return r.fulfill({headers,json:{ranks:[],pool:[],level:40}});
+    if(historyDown&&body.mode==='matches')return r.fulfill({headers,status:503,json:{}});
     if(body.mode==='matches')return r.fulfill({headers,json:{games:Array.from({length:20},(_,i)=>({champion:'Ари',at:new Date(Date.now()-i*3600000).toISOString(),kills:0,deaths:1,assists:7,result:i%2?'LOSE':'WIN',cs:120,duration:1200,teamKills:14}))}});
     return r.fulfill({headers,json:{items:['Тест'],gold:5000}});
   });
+  let saleCalls=0;
+  const start=Date.now();
   await p.route(api+'/sales',r=>{
-    calls.push('sales');return r.fulfill({headers,json:{checked:Date.now(),items:[]}});
+    calls.push('sales');saleCalls++;
+    if(saleCalls===2)return r.fulfill({headers,status:503,json:{}});
+    const items=[-1,1820000,2000000].map(until=>({name:'Образ',cost:500,rate:.5,from:start-5000,until:start+until}));
+    return r.fulfill({headers,json:{checked:start+(saleCalls>2?1860000:0),items:saleCalls>2?[]:items}});
   });
   await p.click('#hub');assert.deepEqual(calls,[]);
   await p.fill('#publicId','Delayed#111');await p.press('#publicId','Enter');await pending;
@@ -966,10 +1045,20 @@ async function playerFlow(){
   assert.deepEqual(calls,['profile','profile','matches']);
   assert.equal(await p.locator('.recentGames summary').count(),20);assert.match(await p.innerText('.formOverview'),/50%/);
   await p.locator('.recentGames summary').first().click();await p.waitForSelector('.gameMore span');
-  await p.click('#saleTab');await p.waitForSelector('#offers p');
+  await p.clock.install({time:start});
+  await p.click('#saleTab');await p.waitForSelector('#offers article');
+  assert.equal(await p.locator('#offers article').count(),2);
   assert.match(await p.innerText('#salePane'),/RU/);
   await p.click('#playerTab');assert.match(await p.innerText('.playerSummary'),/Tester#123/);
   assert.deepEqual(calls,['profile','profile','matches','detail','sales']);
+  historyDown=true;await p.click('#findPlayer');await p.getByText(/сохранённые матчи/).waitFor();
+  await p.locator('.recentGames summary').first().click();await p.waitForSelector('.gameMore span');
+  assert.equal(calls.filter(x=>x==='detail').length,1);historyDown=false;
+  await p.click('#saleTab');
+  await p.clock.fastForward(1801000);await p.getByText(/OP.GG временно недоступен/).waitFor();
+  assert.equal(await p.locator('#offers article').count(),2);
+  await p.clock.fastForward(21000);assert.equal(await p.locator('#offers article').count(),1);
+  await p.clock.fastForward(41000);await p.waitForSelector('#offers p');assert.equal(saleCalls,3);
   assert(!p.url().includes('Tester'));
   await p.click('#hubClose');await p.waitForFunction(()=>!document.getElementById('publicId').value);
   await p.click('#discounts');await p.waitForSelector('#salePane');assert(await p.isHidden('#publicId'));
@@ -1092,13 +1181,14 @@ async function main(){
     if(process.env.MENU_ONLY){await landing();assert.deepEqual(errors,[]);return}
     if(process.env.NAV_ONLY){await ruRealm();await navigation();assert.deepEqual(errors,[]);return}
     if(process.env.DUO_ONLY){await duoCounts();await duoReel();assert.deepEqual(errors,[]);return}
+    if(process.env.RECOVERY_ONLY){await catalogRecovery();await tipRecovery();await playerFlow();assert.deepEqual(errors,[]);return}
     if(process.env.PLAYER_ONLY){await playerFlow();await matchupFlow();await navigation();await fullHD();assert.deepEqual(errors,[]);return}
     if(process.env.PAIRS_ONLY){await matchupFlow();await guideRace();await directory();assert.deepEqual(errors,[]);return}
     if(process.env.GUIDES_ONLY){await guideRace();await catalogLinks();await directory();await fullHD();await offlineBuild();assert.deepEqual(errors,[]);return}
     if(process.env.LINKS_ONLY){await catalogLinks();await directory();assert.deepEqual(errors,[]);return}
     if(process.env.OLD_CLIENT){await mixedClients();assert.deepEqual(errors,[]);return}
-    if(!process.env.EDITOR_ONLY&&!process.env.EXTENDED_ONLY){await landing();await duoCounts();await ruRealm();await navigation();await catalogLinks();await matchupFlow();await playerFlow()}
-    if(!process.env.EDITOR_ONLY&&!process.env.EXTENDED_ONLY){await catalogSync();await guideRace();await directory();await ornaments();await fullHD();await solo();await offlineBuild()}
+    if(!process.env.EDITOR_ONLY&&!process.env.EXTENDED_ONLY){await landing();await duoCounts();await ruRealm();await navigation();await catalogLinks();await matchupFlow();await tipRecovery();await playerFlow()}
+    if(!process.env.EDITOR_ONLY&&!process.env.EXTENDED_ONLY){await catalogSync();await catalogRecovery();await guideRace();await directory();await ornaments();await fullHD();await solo();await offlineBuild()}
     if(worker){
       if(!process.env.EDITOR_ONLY&&!process.env.EXTENDED_ONLY)await party();
       if(!process.env.EDITOR_ONLY)await rulesAndHistory();

@@ -161,7 +161,25 @@ function statsLine(row){
   if(!Number.isSafeInteger(n)||n<1||!Number.isSafeInteger(w)||w<0||w>n)return '';
   return (100*w/n).toLocaleString('ru-RU',{maximumFractionDigits:2})+'% · '+n.toLocaleString('ru-RU')+' игр'+(n<200?' · малая выборка':'');
 }
-const translationJobs=new Map();
+const translationJobs=new Map(),localTips=new Map();
+const tipStore='lolroll:tips:en-ru:2';
+const warning=s=>/mymemory|quota exceeded|daily limit|квот[аыу]|лимит.{0,30}(?:исчерпан|превышен)|(?:исчерпан|превышен).{0,30}лимит/i.test(s);
+function readTips(){
+  try{return new Map(JSON.parse(localStorage.getItem(tipStore)||'[]').slice(-80))}catch{return new Map()}
+}
+function saveTip(original,result){
+  for(const cache of [localTips,readTips()]){
+    cache.delete(original);cache.set(original,result);
+    while(cache.size>80)cache.delete(cache.keys().next().value);
+    if(cache!==localTips)try{localStorage.setItem(tipStore,JSON.stringify([...cache]))}catch{}
+  }
+  return result;
+}
+function pauseTip(response,status=response.status){
+  const value=response.headers.get('Retry-After');
+  const after=value&&(/^\d+$/.test(value)?Date.now()+1000*Number(value):Date.parse(value));
+  return {retryAt:Math.max(after||0,Date.now()+([429,403].includes(status)?3600000:60000))};
+}
 async function browserGet(data,client,original){
   const chunks=[],enc=new TextEncoder();
   for(const word of original.split(' ')){
@@ -173,73 +191,88 @@ async function browserGet(data,client,original){
   const opts={credentials:'omit',referrerPolicy:'no-referrer',redirect:'error',signal:AbortSignal.timeout(9000)};
   const {id,role,opponent}=data;
   const grant=await fetch(sharedRoster.api+'/matchups?'+new URLSearchParams({id,role,opponent,grant:client}),opts);
-  if(!grant.ok||(await grant.json()).allowed!==true)return;
+  if(!grant.ok)return pauseTip(grant);
+  const permission=await grant.json();
+  if(permission.allowed!==true)return {retryAt:permission.retryAt};
   const lines=[];
   for(const q of chunks){
     const res=await fetch('https://api.mymemory.translated.net/get?'+new URLSearchParams({q,langpair:'en|ru'}),opts);
-    if(!res.ok)return;
+    if(!res.ok)return pauseTip(res);
     const body=await res.json(),line=body.responseData?.translatedText?.trim();
-    if(body.quotaFinished||Number(body.responseStatus)!==200||!line||/mymemory warning|quota exceeded|daily limit|[<>{}@]|https?:/i.test(line))return;
+    if(body.quotaFinished||warning(line))return pauseTip(res,429);
+    if(Number(body.responseStatus)!==200||!line)return pauseTip(res,Number(body.responseStatus));
     lines.push(line);
   }
-  return lines.join(' ').replace(/Фишбоунса/gi,'ракетницы').replace(/Дравен/g,'Дрейвен');
+  return {text:lines.join(' ').replace(/Фишбоунса/gi,'ракетницы').replace(/Дравен/g,'Дрейвен'),provider:'MyMemory'};
 }
-async function localTip(box,data,active){
-  const {original,client}=data.laneTip;
-  if(!original||typeof original!=='string'||original.length>2400)return;
-  const cacheKey='lolroll:tip:'+client;
-  const external=/^[a-f0-9]{64}$/.test(client);
+async function localTip(box,data,active,retry){
+  const {original,client,retryAt}=data.laneTip;
+  if(!original||typeof original!=='string'||original.length>2400||/[<>{}@]|https?:|www\./i.test(original))return;
   const opts={sourceLanguage:'en',targetLanguage:'ru'};
   const key=s=>(s.match(/\b(?:QSS|[QWER])\b/g)||[]).sort().join('');
-  const valid=s=>typeof s==='string'&&s.length<=6000&&/[а-яё]{3}/i.test(s)&&!/[a-z]{3}/.test(s)&&key(original)===key(s);
-  function show(text,provider){
-    if(!valid(text))return false;
-    localTips.set(original,{text,provider});
-    if(active()&&box.isConnected){
-      box.className='laneTip';
-      const line=el('p',text);line.lang='ru';
-      box.replaceChildren(line,el('small','OP.GG · машинный перевод '+provider));
-    }
-    return true;
+  const valid=s=>typeof s==='string'&&s.length<=6000&&/[а-яё]{3}/i.test(s)&&!/[a-z]{3}|[<>{}@]|https?:|www\.|[\u0000-\u001f\u202a-\u202e]/.test(s)&&!warning(s)&&key(original)===key(s);
+  function show({text,provider}){
+    if(!active()||!box.isConnected||!valid(text))return;
+    box.className='laneTip';
+    const line=el('p',text);line.lang='ru';
+    box.replaceChildren(line,el('small','OP.GG · машинный перевод '+provider));
   }
-  async function run(){
+  async function native(){
     let engine;
     try{
       engine=await Translator.create(opts);
-      return show(await engine.translate(original),'в браузере');
-    }catch{}finally{engine?.destroy()}
+      const text=await engine.translate(original);
+      if(valid(text))return saveTip(original,{text,provider:'в браузере'});
+    }catch{}finally{engine?.destroy?.()}
   }
-  const hit=localTips.get(original);
-  if(hit&&show(hit.text,hit.provider))return;
-  if(external)try{
-    if(show(localStorage.getItem(cacheKey),'MyMemory'))return;
-  }catch{}
-  let state;
-  try{state=await globalThis.Translator?.availability(opts)}catch{}
-  if(!active()||!box.isConnected)return;
-  if(state==='available'&&await run())return;
-  if(external){
-    const label=box.firstChild;
-    label.textContent='OP.GG · переводим совет… ';
-    if(!translationJobs.has(client))translationJobs.set(client,browserGet(data,client,original).catch(()=>null).finally(()=>translationJobs.delete(client)));
-    const text=await translationJobs.get(client);
-    if(show(text,'MyMemory')){
-      try{localStorage.setItem(cacheKey,text)}catch{}
-      return;
+  async function translate(){
+    const hit=readTips().get(original)||localTips.get(original);
+    if(valid(hit?.text))return hit;
+    let state;
+    try{state=await globalThis.Translator?.availability(opts)}catch{}
+    if(state==='available'||state==='downloading'){
+      const result=await native();
+      if(result)return result;
     }
-    label.textContent='OP.GG · перевод временно недоступен. ';
+    const until=Math.max(retryAt||0,hit?.retryAt||0);
+    if(until>Date.now())return {retryAt:until,state};
+    if(/^[a-f0-9]{64}$/.test(client)){
+      const result=await browserGet(data,client,original).catch(()=>null);
+      if(valid(result?.text))return saveTip(original,result);
+      const next=result?.retryAt;
+      saveTip(original,{retryAt:next>Date.now()?next:Date.now()+60000});
+      return {...localTips.get(original),state};
+    }
+    return {state,retryAt:Date.now()+60000};
   }
-  if(state==='downloadable'&&active()){
-    const btn=el('button','Скачать языковой пакет и перевести в браузере');
-    btn.type='button';btn.onclick=async()=>{btn.disabled=true;await run();btn.disabled=false};
-    box.append(btn);
+  const [label,btn]=box.children;
+  label.textContent='OP.GG · переводим совет… ';btn.disabled=true;
+  if(!translationJobs.has(original)){
+    const job=navigator.locks?navigator.locks.request(tipStore,translate).catch(translate):translate();
+    translationJobs.set(original,job.finally(()=>translationJobs.delete(original)));
+  }
+  const result=await translationJobs.get(original);
+  if(!active()||!box.isConnected)return;
+  if(result.text)return show(result);
+  label.textContent='OP.GG · перевод временно недоступен. Повтор после '+new Date(result.retryAt).toLocaleTimeString('ru-RU')+'. ';
+  setTimeout(()=>{
+    if(active()&&btn.isConnected){btn.disabled=false;retry(false)}
+  },Math.min(2147483647,Math.max(0,result.retryAt-Date.now()+250)));
+  if(result.state==='downloadable'||result.state==='downloading'){
+    const download=el('button','Скачать языковой пакет и перевести в браузере');
+    download.type='button';download.onclick=async()=>{
+      download.disabled=true;
+      const translated=await native();
+      if(translated)show(translated);
+      download.disabled=false;
+    };
+    box.append(download);
   }
 }
-const localTips=new Map();
 function pairReport(root,data,champ,other,role,retry,active){
   root.replaceChildren();
   const tip=data.laneTip;
-  if(tip?.lang==='ru'&&typeof tip.text==='string'&&!/[a-z]{3}/.test(tip.text)&&tip.text.length>0&&tip.text.length<=6000){
+  if(tip?.lang==='ru'&&typeof tip.text==='string'&&!warning(tip.text)&&!/[a-z]{3}/.test(tip.text)&&tip.text.length>0&&tip.text.length<=6000){
     const note=el('div'),line=el('p',tip.text);
     line.lang=tip.lang;note.className='laneTip';
     const source=tip.machine?' · машинный перевод MyMemory':tip.translated?' · перевод':'';
@@ -251,9 +284,7 @@ function pairReport(root,data,champ,other,role,retry,active){
     btn.type='button';btn.onclick=()=>retry(true);
     box.append(el('small','OP.GG · перевод временно недоступен. '),btn);
     root.append(box);
-    localTip(box,data,active);
-    const delay=Math.max(30000,tip.retryAt-Date.now()+500);
-    if(delay<=3601000)setTimeout(()=>{if(active()&&btn.isConnected)retry(false)},delay);
+    localTip(box,data,active,retry);
   }
   const total=statsLine(data);
   if(!total){root.append(el('small','OP.GG · нет подтверждённой выборки этой пары на выбранной роли.'));return}

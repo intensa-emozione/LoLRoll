@@ -4,7 +4,7 @@ if(location.protocol==='file:')$(id).hidden=true;
 else $(id).onclick=async()=>{
   if(spinning||$('hub').disabled)return;
   try{
-    const module=await import('./player.js?v=1122');
+    const module=await import('./player.js?v=1126');
     if(!spinning&&!document.querySelector('dialog[open]'))module.openHub(id==='hub');
   }catch{sharedRoster.notify('Не удалось открыть профиль. Проверьте соединение.')}
 };
@@ -243,8 +243,8 @@ $('close').onclick=()=>$('panel').close();
   }
   function cards(){
     const meta=catalogData(),role=Number(lane.value),min=Number(win.value);
-    const ago=meta&&Math.max(0,Math.floor((Date.now()-meta.at)/60000));
-    $('metaStatus').textContent=meta?'Riot '+meta.patch+' · OP.GG · '+(ago>=30?'архив · ':'')+ago+' мин назад':'Локальный каталог · винрейты пока недоступны';
+    const ago=meta&&Math.max(0,Math.floor((Date.now()-(meta.statsAt??meta.at))/60000));
+    $('metaStatus').textContent=meta?'Riot '+meta.patch+' · OP.GG · '+(meta.statsAt===0?'нет статистики':(meta.statsAt!=null||ago>=30?'архив при Riot '+(meta.statsPatch||meta.patch)+' · ':'')+ago+' мин назад'):'Локальный каталог · винрейты пока недоступны';
     if(role!==lastLane){tiles.clear();lastLane=role}
     const rates=new Map();
     const list=findChampions(normalizeName(query.value)).filter(c=>{
@@ -336,7 +336,7 @@ $('close').onclick=()=>$('panel').close();
       matchups.guide(view,c,role,true);
     }
     const available=new Set([...c.roles,...defaults.get(c.id).roles]);
-    if(requested)available.add(requested);
+    if(requested&&available.size)available.add(requested);
     for(const role of available){
       const btn=document.createElement('button');
       btn.value=role;btn.innerHTML=icon(role)+labels[role];
@@ -397,7 +397,9 @@ $('close').onclick=()=>$('panel').close();
     cards();
     if(pendingId)return followLink();
     if(selected&&!lookup.has(selected))$('bookBack').click();
-    else if(!selected){
+    else if(selected&&!roles.hidden&&!roles.childElementCount&&lookup.get(selected).roles.length){
+      showChampion(lookup.get(selected));
+    }else if(!selected){
       grid.scrollTop=scroll;
       if(focused){
         const wrap=tiles.get(lookup.get(focused));

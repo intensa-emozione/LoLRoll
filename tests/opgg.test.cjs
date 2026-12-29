@@ -153,8 +153,28 @@ scenario('lane guide uses only the exact opponent and role, coalesces, expires a
   time+=3600001;mode='blocked';
   const fallback=(await (await api(2)).json()).laneTip;
   assert.match(fallback.client,/^[a-f0-9]{64}$/);
+  assert.equal(fallback.retryAt,0);
+  const mismatch=await worker.fetch(new Request('https://test.invalid/matchups?id=Ahri&role=2&opponent=Zed&grant='+'0'.repeat(64)));
+  assert.equal((await mismatch.json()).allowed,false);
   const grant=()=>worker.fetch(new Request('https://test.invalid/matchups?id=Ahri&role=2&opponent=Zed&grant='+fallback.client)).then(r=>r.json());
   assert.equal((await Promise.all([grant(),grant()])).filter(x=>x.allowed).length,1);
   for(mode of ['big','wrong'])assert.equal((await api()).status,503);
   mode='bad';const invalid=await (await api()).json();assert.equal(invalid.games,undefined);assert.equal(invalid.laneTip,undefined);
+});
+
+scenario('translation reservations share 5000 characters and expire after a rolling day',async()=>{
+  const fs=require('node:fs'),path=require('node:path');
+  const src=fs.readFileSync(path.join(dir,'worker.mjs'),'utf8').replace(/^import .*$/m,'').replace('export default {','const worker={');
+  let now=Date.now(),record,version=0;
+  const env={BUCKET:{get:async()=>record,put:async(k,v,{onlyIf})=>{
+    if(onlyIf.etagMatches!==record?.etag)return null;
+    return record={etag:String(++version),json:async()=>JSON.parse(v)};
+  }}};
+  const reserve=new Function('env','Date',src+';return reserveTip')(env,{now:()=>now});
+  assert.equal(await reserve('first',2400),0);
+  assert.equal(await reserve('second',2400),0);
+  const last=await Promise.all([reserve('third',200),reserve('fourth',200)]);
+  assert.deepEqual(last.sort((a,b)=>a-b),[0,now+86400000]);
+  now+=86400000;
+  assert.equal(await reserve('next',2400),0);
 });

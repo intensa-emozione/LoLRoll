@@ -15,6 +15,7 @@ const sharedRoster=(()=>{
     const fresh=snapshot.catalog;
     if(fresh&&(!catalog||fresh.at>=catalog.at)){
       if(!Number.isSafeInteger(fresh.at)||!/^\d+\.\d+\.\d+$/.test(fresh.patch)||!Array.isArray(fresh.cards)||fresh.cards.length>300)throw Error('catalog');
+      if(fresh.statsAt!=null&&(!Number.isSafeInteger(fresh.statsAt)||fresh.statsAt<0||fresh.statsAt>fresh.at))throw Error('stats');
       for(const row of fresh.cards){
         const {id,name,roles}=row;
         if(!/^[A-Z][A-Za-z0-9]{1,28}$/.test(id)||!validName(name)||!Array.isArray(roles)||

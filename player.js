@@ -76,6 +76,7 @@ $('switchPlayer').onclick=()=>{
   clearPlayer();$('publicId').value='';controls();$('publicId').focus();
 };
 $('forgetPlayer').onclick=()=>{
+  details.clear();lastHistory=null;
   try{localStorage.removeItem(savedKey)}catch{}
   $('switchPlayer').click();
 };
@@ -161,7 +162,10 @@ function overview(p,user){
   }else box.append(el('p','OP.GG не указал пул чемпионов.'));
   return box;
 }
+const details=new Map();
+let lastHistory;
 function gameRow(g,user,ticket){
+  const key=JSON.stringify([user.region,user.id,g.at,g.champion]);
   const line=el('details'),head=el('summary'),more=el('div','','gameMore');
   const outcome={WIN:'Победа',LOSE:'Поражение',REMAKE:'Переигровка',DRAW:'Ничья'};
   const result=el('b',outcome[g.result]||'Матч',g.result);
@@ -179,8 +183,13 @@ function gameRow(g,user,ticket){
     if(!line.open||state!=='idle'||ticket!==generation)return;
     state='pending';more.textContent='Загружаем детали…';
     try{
-      const data=await request({...user,mode:'detail',at:g.at});
+      const hit=details.get(key);
+      const data=hit?.until>Date.now()?hit.data:await request({...user,mode:'detail',at:g.at});
       if(ticket!==generation)return;
+      if(data!==hit?.data){
+        if(details.size>=40)details.delete(details.keys().next().value);
+        details.set(key,{data,until:Date.now()+600000});
+      }
       const fields=[['Урон чемпионам',data.damage??g.damage],['Получено урона',data.taken??g.taken],['Лечение',data.healing],['Убийств подряд за короткое время',data.multi],['Куплено тотемов контроля',data.control],['Золото',data.gold??g.gold],['Миньоны',data.minions],['Монстры',data.monsters],['Установлено тотемов',data.wards??g.wards]];
       more.replaceChildren();
       for(const [name,value] of fields)if(value!=null)more.append(el('span',name+' · '+num(value)));
@@ -216,12 +225,20 @@ async function search(refresh){
   controls();
   const history=el('div','Загружаем игры…','recentGames');
   root.replaceChildren(overview(p,user),history);
+  let cached=false;
   try{
-    const {games,checked}=await request({...user,refresh,mode:'matches'});
+    const key=JSON.stringify([region,id]);
+    const {games,checked}=await request({...user,refresh,mode:'matches'}).catch(error=>{
+      if(error.status!==503||lastHistory?.key!==key||lastHistory.until<=Date.now())throw error;
+      cached=true;
+      return lastHistory;
+    });
     if(ticket!==generation)return;
     for(const g of games)g.champion=localName(g.champion,g.riot);
+    if(!cached)lastHistory={key,games,checked,until:Date.now()+600000};
     if(games.length)history.before(analysis(games,checked),el('h3','История · убийства / смерти / помощь'));
     history.replaceChildren(...games.map(g=>gameRow(g,user,ticket)));
+    if(cached)history.prepend(el('small','История временно недоступна. Показаны сохранённые матчи.'));
     if(!games.length)history.textContent='У OP.GG нет недавних игр.';
   }catch(error){if(ticket===generation)history.textContent=errorMsg(error,'История игр временно недоступна.')}
 };
@@ -256,7 +273,7 @@ function paintSales(data){
 }
 async function resolveSkins(missing){
   try{
-    const {skinName}=await import('./guide.js?v=1122');
+    const {skinName}=await import('./guide.js?v=1126');
     for(const {id,skin,title} of missing){
       if(!hub.open||$('salePane').hidden||!title.isConnected)return;
       const name=await skinName(id,skin,sharedRoster.catalog?.patch).catch(()=>'');
@@ -264,23 +281,32 @@ async function resolveSkins(missing){
     }
   }catch{}
 }
-async function sales(){
-  const root=$('offers');
+let retrySales=0;
+function renderSales(){
   clearTimeout(expiry);
-  root.textContent='Загружаем предложения…';
-  try{
-    if(!saleCache||Date.now()-saleCache.checked>=1800000){
-      saleJob??=api(null,AbortSignal.timeout(15000)).finally(()=>{saleJob=null});
-      saleCache=await saleJob;
-    }
-    if(!hub.open||$('salePane').hidden)return;
-    paintSales(saleCache);
-    const now=Date.now(),next=Math.min(saleCache.checked+1800000,...saleCache.items.map(x=>x.until).filter(t=>t>now));
-    clearTimeout(expiry);expiry=setTimeout(sales,Math.max(60000,next-now+1000));
-  }catch(error){
-    root.textContent=errorMsg(error,'Не удалось получить скидки OP.GG. ');
-    const retry=el('button','Обновить');retry.onclick=sales;root.append(retry);
+  if(!hub.open||$('salePane').hidden)return;
+  const root=$('offers'),now=Date.now();
+  if(saleCache)paintSales(saleCache);
+  else root.replaceChildren();
+  if(retrySales>now){
+    const retry=el('button','Обновить');retry.onclick=()=>sales(true);
+    root.prepend(el('small','OP.GG временно недоступен. Повтор через минуту. '),retry);
+  }else if(!saleCache)root.textContent='Загружаем предложения…';
+  const refresh=retrySales||((saleCache?.checked||0)+1800000);
+  const boundaries=(saleCache?.items||[]).flatMap(x=>[x.from,x.until]).filter(t=>t>now);
+  const next=Math.min(saleJob?Infinity:Math.max(now+1000,refresh),...boundaries);
+  if(Number.isFinite(next))expiry=setTimeout(()=>sales(),next-now+1);
+}
+function sales(manual=false){
+  if(!hub.open||$('salePane').hidden)return;
+  if(!saleJob&&(manual||Date.now()>=retrySales)&&(!saleCache||Date.now()-saleCache.checked>=1800000)){
+    retrySales=0;
+    saleJob=api(null,AbortSignal.timeout(15000)).then(data=>{
+      if(!Array.isArray(data.items)||!Number.isFinite(data.checked))throw Error();
+      saleCache=data;
+    }).catch(()=>{retrySales=Date.now()+60000}).finally(()=>{saleJob=null;renderSales()});
   }
+  renderSales();
 }
 function tab(profile){
   $('playerPane').hidden=!profile;$('salePane').hidden=profile;
