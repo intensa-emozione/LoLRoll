@@ -117,7 +117,7 @@ async function solo(){
   for(const s of ['#motion','#sound'])assert.equal(await p.getAttribute(s,'aria-pressed'),'false');
   await p.keyboard.press('Space');await p.waitForSelector('.won');
   assert(await p.evaluate(()=>{const e=prefs.history[0];return e.r===1&&matches(lookup.get(e.id),prefs)}));
-  await p.click('#library');await p.fill('#search','тестовая карта');
+  await p.evaluate(()=>openPool());await p.fill('#search','тестовая карта');
   await p.getByText('Только найденные').click();await p.click('#close');
   await p.click('#spin');await p.waitForSelector('.won[data-legend]');
   assert.equal(clips.length,0);assert.equal(intros.length,0);
@@ -156,7 +156,7 @@ async function solo(){
   await standard.close();
   const small=await open('',320,640,'reduce');
   assert.equal(await small.getAttribute('#motion','aria-pressed'),'false');
-  await small.click('#library');await small.fill('#search','Aatrox');
+  await small.evaluate(()=>openPool());await small.fill('#search','Aatrox');
   await small.getByText('Только найденные').click();await small.click('#close');
   await small.click('#spin');await small.waitForSelector('#soloGuide .buildHead');
   assert.equal(await small.locator('#soloGuide a').count(),0);
@@ -201,7 +201,7 @@ async function fullHD(){
   await p.waitForFunction(()=>lookup.has('user-b75eaf3c-77a7-4408-8e56-b92422fe14d5'));
   await p.evaluate(()=>document.fonts.ready);
   await p.click('#sound');
-  await p.click('#library');await p.fill('#search','Aatrox');
+  await p.evaluate(()=>openPool());await p.fill('#search','Aatrox');
   await p.getByText('Только найденные').click();await p.click('#close');
   for(const height of [940,960,1000,1080]){
     await p.setViewportSize({width:1920,height});
@@ -481,7 +481,7 @@ async function audioEditor(){
   await p.close();
   const game=await open('',390,844,'reduce');
   await game.waitForFunction(()=>lookup.get('Aatrox').audio==='custom');
-  await game.click('#library');await game.fill('#search','Aatrox');
+  await game.evaluate(()=>openPool());await game.fill('#search','Aatrox');
   await game.getByText('Только найденные').click();await game.click('#close');
   await game.click('#spin');await game.waitForSelector('.won[data-legend=aurora]');
   await game.waitForTimeout(300);assert.equal(clips.length,2);
@@ -555,7 +555,7 @@ async function catalogSync(){
     if(n===2)return route.abort();
     return route.fulfill({headers,json:n===1?data:{...data,version:randomUUID()}});
   });
-  await p.click('#library');
+  await p.evaluate(()=>openPool());
   await p.fill('#search','Патокин');
   assert.match(await p.innerText('#rosterStatus'),/Загружаем/);
   await p.waitForSelector('#list .star');
@@ -689,7 +689,7 @@ async function directory(){
         id,role,tier:'emerald_plus',patch:'16.24',build:{percent:role===3?48:53,games:2100,skills:['Q','W','E']}
       }});
     });
-    await p.click('#library');await p.fill('#search','Aatrox');
+    await p.evaluate(()=>openPool());await p.fill('#search','Aatrox');
     const check=p.locator('#list [data-id="Aatrox"] input');
     await check.uncheck();
     assert(await check.evaluate(input=>input===document.activeElement));
@@ -741,7 +741,9 @@ async function directory(){
     await p.route(api+'/duo',route=>route.fulfill({headers:{'access-control-allow-origin':'*'},json:{
       patch:'16.24',rows:Array.from({length:10},()=>({adc:'Jinx',support:'Thresh',wins:5216,games:9754}))
     }}));
-    await p.click('#duo');await p.waitForSelector('#duoCards article:nth-child(2) .buildGrid');
+    await p.click('#duo');assert.equal(await p.locator('#duoScene .back').count(),2);
+    assert(await p.locator('#duoScene .back>svg').first().evaluate(svg=>svg.getBoundingClientRect().width>80));
+    await p.click('#duoSpin');await p.waitForSelector('#duoCards article:nth-child(2) .buildGrid');
     assert.match(await p.innerText('#duoSummary'),/53.48%/);
     assert.deepEqual(calls.slice(-2).sort(),[['Jinx',4],['Thresh',5]]);
     assert(await p.locator('#duoPanel').evaluate(el=>el.scrollWidth<=el.clientWidth+1));
@@ -863,6 +865,7 @@ async function playerFlow(){
   assert.deepEqual(calls,['profile','profile','matches','detail','sales']);
   assert(!p.url().includes('Tester'));
   await p.click('#hubClose');await p.waitForFunction(()=>!document.getElementById('publicId').value);
+  await p.click('#discounts');await p.waitForSelector('#salePane');assert(await p.isHidden('#publicId'));
   await p.close();
   console.log('PASS profile input, stale response, match details, sales, privacy');
 }
@@ -878,6 +881,9 @@ async function navigation(){
           const header=document.querySelector('header').getBoundingClientRect();
           const buttons=[...document.querySelectorAll('header .brand,nav button')];
           const problems=[];
+          if(buttons.slice(1).map(b=>b.id).join()!=='duo,stats,discounts,hub,rooms,motion,sound')problems.push('order');
+          const spin=document.getElementById('spin').getBoundingClientRect(),history=document.getElementById('past').getBoundingClientRect();
+          if(Math.abs(spin.x+spin.width/2-innerWidth/2)>1||history.right>innerWidth||history.height!==spin.height)problems.push('history '+[spin.x,spin.width,spin.height,history.right,history.height]);
           let edge=0;
           for(const el of buttons){
             const r=el.getBoundingClientRect();

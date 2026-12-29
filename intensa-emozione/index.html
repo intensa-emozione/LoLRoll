@@ -11,34 +11,46 @@
 <link rel="icon" href="../assets/mark.svg">
 <link rel="preload" as="font" type="font/woff2" href="../assets/cormorant-sc.woff2" crossorigin>
 <link rel="preconnect" href="https://lolroll-roster-intensa.flutedaria128.chatgpt.site" crossorigin>
-<link rel="stylesheet" href="../style.css?v=1105">
-<script defer src="../roster.js?v=1105"></script>
-<script defer src="../sync.js?v=1105"></script>
-<script defer src="../effects.js?v=1105"></script>
-<script defer src="../matchups.js?v=1105"></script>
-<script defer src="../app.js?v=1105"></script>
-<script defer src="../panels.js?v=1105"></script>
-<script defer src="../team.js?v=1105"></script>
-<script defer src="../rooms.js?v=1105"></script>
-<script defer src="../snapshot.js?v=1105"></script>
+<link rel="stylesheet" href="../style.css?v=1110">
+<script defer src="../roster.js?v=1110"></script>
+<script defer src="../sync.js?v=1110"></script>
+<script defer src="../effects.js?v=1110"></script>
+<script defer src="../matchups.js?v=1110"></script>
+<script defer src="../app.js?v=1110"></script>
+<script defer src="../panels.js?v=1110"></script>
+<script defer src="../team.js?v=1110"></script>
+<script defer src="../rooms.js?v=1110"></script>
+<script defer src="../snapshot.js?v=1110"></script>
 </head>
 <body>
+<svg class="pennant" viewBox="0 0 1672 941" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+  <defs><linearGradient id="silk"><stop stop-color="#081830"/><stop offset=".37" stop-color="#174461"/><stop offset=".75" stop-color="#091a31"/><stop offset="1" stop-color="#23546c"/></linearGradient></defs>
+  <g transform="translate(1520 537)">
+    <path d="M0 0V-97" stroke="#382312" stroke-width="4"/><path d="M-1 0V-97" stroke="#cf9955" stroke-width="1.6"/>
+    <path d="M0-108l4 9-4 5-4-5Z" fill="#ffda8c"/>
+    <g class="silk">
+      <path d="M0-91C-41-104-66-78-135-91l14 20-14 21C-78-39-45-65 0-51Z" fill="url(#silk)" stroke="#d4aa64" stroke-width="1.6"/>
+      <path d="M-3-87C-45-98-72-75-126-86M-126-53C-69-46-48-69-3-56" fill="none" stroke="#ae8647"/>
+      <text x="-64" y="-65" text-anchor="middle" fill="#ffe5aa" font-family="Georgia,serif" font-size="18" font-weight="bold" transform="rotate(-3 -64 -71)">Хаснуллин</text>
+    </g>
+  </g>
+</svg>
 <div id="sky" aria-hidden="true"></div>
 <header>
   <div class="brand"><img src="../assets/mark.svg" alt=""><span>Olegov codding <small>presented</small></span></div>
-  <nav>
-    <button id="duo" data-icon="dice" aria-haspopup="dialog">Дуо на бот 🫛</button>
-    <button id="rooms" aria-label="Комната друзей" title="Комната друзей" data-icon="party"><span>Комната друзей</span></button>
-    <button id="stats" aria-label="Статистика чемпиона" aria-haspopup="dialog" title="Статистика чемпиона" data-icon="stats"><span>Статистика чемпиона</span></button>
-    <button id="library" aria-label="Чемпионы" title="Чемпионы" data-icon="cards"><span>Чемпионы</span></button>
-    <button id="past" aria-label="История" title="История" data-icon="history"><span>История</span></button>
-    <button id="hub" data-icon="player" aria-haspopup="dialog" aria-label="Профиль и скидки" title="Профиль и скидки"><span>Профиль и скидки</span></button>
+  <nav aria-label="Разделы">
+    <button id="duo" data-icon="dice" aria-haspopup="dialog" title="Дуо на бот 🫛" aria-label="Дуо на бот 🫛"><span>Дуо на бот 🫛</span></button>
+    <button id="stats" data-icon="cards" aria-haspopup="dialog" title="Чемпионы" aria-label="Чемпионы"><span>Чемпионы</span></button>
+    <button id="discounts" data-icon="sale" aria-haspopup="dialog" title="Скидки" aria-label="Скидки"><span>Скидки</span></button>
+    <button id="hub" data-icon="player" aria-haspopup="dialog" title="Профиль" aria-label="Профиль"><span>Профиль</span></button>
+    <button id="rooms" data-icon="party" aria-haspopup="dialog" title="Комната друзей" aria-label="Комната друзей"><span>Комната друзей</span></button>
     <button id="motion" aria-label="Анимации"></button>
     <button id="sound" aria-label="Звук"></button>
   </nav>
 </header>
 <dialog id="duoPanel" aria-labelledby="duoTitle">
   <div class="bar"><h2 id="duoTitle">Дуо на бот 🫛</h2><button id="duoClose" data-icon="close" aria-label="Закрыть Дуо на бот 🫛"></button></div>
+  <div id="duoScene" aria-hidden="true"></div>
   <div id="duoSummary" role="status"></div>
   <button id="duoSpin">Выбрать пару</button>
   <div id="duoCards"></div>
@@ -47,7 +59,7 @@
 <dialog id="directory" aria-labelledby="bookTitle">
   <div class="bar">
     <button id="bookBack" aria-label="К списку чемпионов" data-icon="back" hidden></button>
-    <h2 id="bookTitle">Статистика чемпиона</h2>
+    <h2 id="bookTitle">Чемпионы</h2>
     <button id="bookClose" data-icon="close" aria-label="Закрыть справочник"></button>
   </div>
   <div id="bookSearch">
@@ -89,7 +101,7 @@
       <div role="group" aria-label="Тип боя"><span>Бой</span><button data-range="melee">Ближний</button><button data-range="ranged">Дальний</button></div>
       <div role="group" aria-label="Основной урон"><span>Урон</span><button data-damage="AD">AD</button><button data-damage="AP">AP</button></div>
     </div>
-    <button id="spin" data-icon="dice"><span>Крутить</span></button>
+    <div class="launch"><button id="spin" data-icon="dice"><span>Крутить</span></button><button id="past" data-icon="history" aria-label="История" title="История" aria-haspopup="dialog"></button></div>
     <div class="shortcut"><kbd>Пробел</kbd> для запуска</div>
   </div>
   <div id="soloGuide"></div>
@@ -117,7 +129,7 @@
   <div id="lineup" hidden></div>
   <div id="roomHint" role="status"></div>
 </section>
-<footer><span>LolRoll &nbsp; v1.10.5</span><span id="amount" aria-live="polite"></span></footer>
+<footer><span>LolRoll &nbsp; v1.11.0</span><span id="amount" aria-live="polite"></span></footer>
 <dialog id="rules" aria-labelledby="rulesHeading">
   <div class="bar"><h2 id="rulesHeading">Правила комнаты</h2><button id="closeRules" data-icon="close" aria-label="Закрыть"></button></div>
   <div class="bar"><strong>Доступные роли</strong><span id="roleCount"></span></div>

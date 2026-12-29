@@ -128,7 +128,7 @@ const sharedRoster=(()=>{
         if(!/^[a-f0-9]{64}$/.test(key))throw Error('Некорректная ссылка редактора.');
         const data=await request('/check',{});
         pending=prepare(data);flush();
-        const {setup}=await import('./editor.js?v=170');
+        const {setup}=await import('./editor.js?v=1110');
         setup({
           overrides,canEditEffects:data.effectsVersion===1,canUpload:data.audioVersion===1,
           async reload(){await edit('/check',{})},

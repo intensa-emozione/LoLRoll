@@ -100,7 +100,7 @@ async function run(browser,entry,mode){
   }
   const id=mode==='stats'?'bookGrid':'list';
   const m0=await metrics();
-  data.open=await p.evaluate(mode=>{let start=performance.now();document.getElementById(mode).click();return new Promise(ok=>requestAnimationFrame(()=>requestAnimationFrame(()=>ok(performance.now()-start))))},mode);
+  data.open=await p.evaluate(mode=>{let start=performance.now();mode==='library'?openPool():document.getElementById(mode).click();return new Promise(ok=>requestAnimationFrame(()=>requestAnimationFrame(()=>ok(performance.now()-start))))},mode);
   await p.waitForTimeout(500);
   const m1=await metrics();
   data.task=(m1.TaskDuration-m0.TaskDuration)*1000;

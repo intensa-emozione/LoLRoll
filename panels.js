@@ -1,12 +1,14 @@
 'use strict';
-if(location.protocol==='file:')$('hub').hidden=true;
-else $('hub').onclick=async()=>{
+for(const id of ['hub','discounts']){
+if(location.protocol==='file:')$(id).hidden=true;
+else $(id).onclick=async()=>{
   if(spinning||$('hub').disabled)return;
   try{
-    const module=await import('./player.js?v=1105');
-    if(!spinning&&!document.querySelector('dialog[open]'))module.openHub();
+    const module=await import('./player.js?v=1110');
+    if(!spinning&&!document.querySelector('dialog[open]'))module.openHub(id==='hub');
   }catch{sharedRoster.notify('Не удалось открыть профиль. Проверьте соединение.')}
 };
+}
 let dirty=false;
 const aliases={MonkeyKing:'Wukong',Nunu:'Nunu and Willump',Renata:'Renata Glasc'};
 const normalizeName=name=>name.toLowerCase().replaceAll('ё','е').replace(/[^a-zа-я0-9]/g,'');
@@ -104,7 +106,7 @@ $('list').onchange=e=>{
   $('list').querySelector('[data-id="'+id+'"] input')?.focus({preventScroll:true});
 };
 $('search').oninput=()=>{renderList();$('list').scrollTop=0};
-$('library').onclick=()=>{
+function openPool(){
   $('journal').hidden=true;
   $('heading').textContent='Чемпионы';
   $('catalog').hidden=false;
@@ -237,7 +239,7 @@ $('close').onclick=()=>$('panel').close();
     view.hidden=roles.hidden=$('bookBack').hidden=true;
     $('bookSearch').hidden=grid.hidden=false;
     view.replaceChildren();roles.replaceChildren();
-    $('bookTitle').textContent='Статистика чемпиона';
+    $('bookTitle').textContent='Чемпионы';
   }
   function cards(){
     const meta=catalogData(),role=Number(lane.value),min=Number(win.value);
@@ -428,46 +430,102 @@ $('close').onclick=()=>$('panel').close();
       }).finally(()=>{pending=null});
     return pending;
   }
+  const scene=$('duoScene');
+  const lanes=['adc','support'];
+  function reset(){
+    cards.replaceChildren();
+    scene.classList.remove('revealed');
+    scene.replaceChildren(...lanes.map((lane,i)=>{
+      const box=document.createElement('div');
+      box.className='duoLane';
+      const back=face(null).replace(/(id="|#)(gold|star|crown)/g,'$1'+lane+'-$2');
+      box.innerHTML='<b>'+icon(i+4)+(i?'Support':'ADC')+'</b><div class="duoWindow"><div class="duoTrack"><div class="back">'+back+'</div></div></div>';
+      return box;
+    }));
+    summary.textContent='Два чемпиона · один общий винрейт';
+    spin.textContent='Крутить';
+    spin.disabled=false;
+    dialog.scrollTop=0;
+  }
+  function roll(choices,pair,token){
+    const tracks=[...scene.querySelectorAll('.duoTrack')];
+    const rows=motionEnabled()?Array.from({length:23},()=>pick(choices)):[];
+    rows.push(pair);
+    for(const [i,track] of tracks.entries()){
+      for(const row of rows){
+        const champion=lookup.get(row[lanes[i]]);
+        const tile=document.createElement('div'),image=new Image(),label=document.createElement('span');
+        image.alt='';image.decoding='async';
+        image.fetchPriority=row===pair?'high':'low';
+        image.src=basePortrait(champion);
+        label.textContent=champion.name;
+        tile.append(image,label);track.append(tile);
+      }
+    }
+    if(motionEnabled())startIntro();
+    return new Promise(resolve=>{
+      const start=performance.now();
+      let previous=0;
+      function frame(now){
+        if(token!==run||!dialog.open)return resolve(false);
+        const t=motionEnabled()?Math.min(1,Math.max(0,(now-start)/spinMs)):1;
+        const distance=rows.length*(1-Math.cos(t*Math.PI))/2;
+        const zoom=1-.19*Math.sin(Math.PI*t);
+        for(const track of tracks){
+          track.style.transform='translate3d(0,'+(-100*distance)+'%,0)';
+          track.parentElement.style.transform='scale('+zoom+')';
+        }
+        if(t===1){
+          stopIntro();
+          for(const track of tracks){
+            track.replaceChildren(track.lastElementChild);
+            track.style.transform='';track.parentElement.style.transform='';
+          }
+          scene.classList.add('revealed');
+          return resolve(true);
+        }
+        if(Math.floor(distance)>previous){previous=Math.floor(distance);tone(410+previous*12,.055,.018)}
+        requestAnimationFrame(frame);
+      }
+      requestAnimationFrame(frame);
+    });
+  }
   async function draw(){
+    if(spin.disabled||!dialog.open)return;
     const token=++run;
-    initAudio(false);spin.disabled=true;cards.replaceChildren();
+    initAudio(motionEnabled());reset();spin.disabled=true;
     summary.textContent='Подбираем пару…';
     try{
       const data=await load();
-      if(token!==run)return;
-      const choices=data.rows.filter(r=>lookup.has(r.adc)&&lookup.has(r.support)&&r!==last);
-      if(!choices.length)throw Error();
-      const pair=pick(choices);
-      const nodes=[4,5].map(role=>{
+      if(token!==run||!dialog.open)return;
+      const valid=data.rows.filter(r=>r&&r.adc!==r.support&&lookup.has(r.adc)&&lookup.has(r.support)
+        &&Number.isInteger(r.games)&&r.games>=500&&Number.isInteger(r.wins)&&r.wins>=0&&r.wins<=r.games);
+      if(!valid.length)throw Error();
+      const choices=valid.filter(r=>r.adc!==last?.adc||r.support!==last?.support);
+      const pair=pick(choices.length?choices:valid);
+      spin.textContent='Крутим…';
+      if(!await roll(valid,pair,token)||token!==run||!dialog.open)return;
+      const nodes=lanes.map((lane,i)=>{
         const node=document.createElement('article');
-        const label=document.createElement('strong');
-        label.textContent=role===4?'ADC':'Support';
-        node.append(label);return node;
+        node.setAttribute('aria-label',(i?'Support':'ADC')+' · '+lookup.get(pair[lane]).name);
+        return node;
       });
       cards.append(...nodes);
-      const frames=motionEnabled()?10:0;
-      for(let i=0;i<=frames;i++){
-        if(token!==run)return;
-        const row=i===frames?pair:pick(choices);
-        nodes[0].firstChild.textContent='ADC · '+lookup.get(row.adc).name;
-        nodes[1].firstChild.textContent='Support · '+lookup.get(row.support).name;
-        if(i<frames){tone(450+i*28,.06,.021);await new Promise(resolve=>setTimeout(resolve,48+i*14))}
-      }
       last=pair;
-      summary.textContent=(100*pair.wins/pair.games).toFixed(2)+'% побед вместе · '+pair.games.toLocaleString('ru')+' игр · '+(data.archive?'архив ':'патч ')+data.patch+' · топ-'+data.rows.length+' среди 8 популярных ADC';
+      summary.textContent=lookup.get(pair.adc).name+' + '+lookup.get(pair.support).name+' · '+(100*pair.wins/pair.games).toFixed(2)+'% побед вместе · '+pair.games.toLocaleString('ru')+' игр · '+(data.archive?'архив ':'патч ')+data.patch+' · топ-'+data.rows.length+' среди 8 популярных ADC';
       const tip=document.createElement('p');
-      tip.textContent=advice[pair.adc]||({Braum:'После замедления Q Браума атакуйте отмеченную цель.',Thresh:'Дождитесь попадания Q Треша, прежде чем сближаться.',Blitzcrank:'Освободите линию от миньонов для Q Блицкранка.'}[pair.support]||'Договоритесь о цели до начала размена и сохраняйте дистанцию для взаимной помощи.');
-      if(advice[pair.adc]||['Braum','Thresh','Blitzcrank'].includes(pair.support))tip.textContent+=' · Умения Riot Data Dragon';
-      summary.append(tip);
+      tip.textContent=advice[pair.adc]||({Braum:'После замедления Q Браума атакуйте отмеченную цель.',Thresh:'Дождитесь попадания Q Треша, прежде чем сближаться.',Blitzcrank:'Освободите линию от миньонов для Q Блицкранка.'}[pair.support]||'');
+      if(tip.textContent)tip.textContent+=' · Умения Riot Data Dragon';
+      if(tip.textContent)summary.append(tip);
       matchups.guide(nodes[0],lookup.get(pair.adc),4,true);
       matchups.guide(nodes[1],lookup.get(pair.support),5,true);
       tone(880,.18,.04);spin.textContent='Ещё пара';
     }catch{
-      if(token===run){cards.replaceChildren();summary.textContent='Достоверной статистики пар сейчас нет. Попробуйте позже.'}
+      if(token===run){stopIntro();reset();summary.textContent='Достоверной статистики пар сейчас нет. Попробуйте позже.'}
     }finally{if(token===run)spin.disabled=false}
   }
-  $('duo').onclick=()=>{if(!spinning){dialog.showModal();draw()}};
+  $('duo').onclick=()=>{if(!spinning){reset();dialog.showModal();spin.focus({preventScroll:true})}};
   $('duoClose').onclick=()=>dialog.close();
-  dialog.onclose=()=>{run++;cards.replaceChildren()};
+  dialog.onclose=()=>{run++;stopIntro();scene.replaceChildren();cards.replaceChildren()};
   spin.onclick=draw;
 })();

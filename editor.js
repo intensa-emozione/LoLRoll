@@ -41,7 +41,7 @@ document.body.insertAdjacentHTML('beforeend',`<dialog id="editor" aria-labelledb
     <div class="bar"><button type="button" id="cancel">Назад</button><button type="button" id="restore"></button><button id="save">Опубликовать</button></div>
   </form>
 </dialog>`);
-$('library').insertAdjacentHTML('afterend',`<button id="config" aria-label="Редактор чемпионов" title="Редактор чемпионов" data-icon="edit"><span>Редактор</span></button>`);
+document.body.insertAdjacentHTML('beforeend',`<button id="config" aria-label="Редактор чемпионов" title="Редактор чемпионов" data-icon="edit"></button>`);
 for(const b of document.querySelectorAll('#config,#editor [data-icon]'))b.insertAdjacentHTML('afterbegin',icon(b.dataset.icon));
 for(const [id,sound] of sounds)$('clip').add(new Option(sound.title,id));
 let pendingAudio,previewId=0;

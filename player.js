@@ -176,4 +176,4 @@ $('playerTab').onclick=()=>tab(true);
 $('saleTab').onclick=()=>tab(false);
 $('hubClose').onclick=()=>hub.close();
 hub.onclose=()=>{clearPlayer();clearTimeout(expiry);$('publicId').value='';$('offers').replaceChildren()};
-export function openHub(){hub.showModal();tab(true)}
+export function openHub(profile=true){hub.showModal();tab(profile)}
