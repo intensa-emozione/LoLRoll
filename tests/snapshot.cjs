@@ -52,7 +52,7 @@ const ok={'access-control-allow-origin':'*'};
     for(let n=1;n<=5;n++){
       await p.setViewportSize({width:n%2?320:1366,height:n%2?680:768});
       payload=snapshot(players.slice(0,n));
-      await open(n===2?'room=ABCD2345&catalog=1&result='+key:undefined);
+      await open(n===2?'room=ABCD2345&catalog=1&profile=1&duo=1&result='+key:undefined);
       assert(!await p.locator('#directory').isVisible());
       const cards=p.locator('.snapCards button');
       await p.waitForSelector('#snapGuide .buildGrid');

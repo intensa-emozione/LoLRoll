@@ -1,14 +1,30 @@
 'use strict';
-for(const id of ['hub','discounts']){
-if(location.protocol==='file:')$(id).hidden=true;
-else $(id).onclick=async()=>{
+async function openPlayerHub(profile){
   if(spinning||$('hub').disabled)return;
   try{
-    const module=await import('./player.js?v=1126');
-    if(!spinning&&!document.querySelector('dialog[open]'))module.openHub(id==='hub');
-  }catch{sharedRoster.notify('Не удалось открыть профиль. Проверьте соединение.')}
-};
+    const module=await import('./player.js?v=1130');
+    if(!spinning&&!document.querySelector('dialog[open]'))return module.openHub(profile);
+  }catch{sharedRoster.notify('Не удалось открыть раздел. Проверьте соединение.')}
 }
+for(const id of ['hub','discounts']){
+  if(location.protocol==='file:')$(id).hidden=true;
+  else $(id).onclick=()=>openPlayerHub(id==='hub');
+}
+document.addEventListener('DOMContentLoaded',async()=>{
+  const section=document.body.dataset.entryPanel;
+  if(!section)return;
+  function backToMenu(){
+    const url=new URL(location.href);
+    url.searchParams.delete('profile');
+    url.searchParams.delete('duo');
+    history.replaceState(history.state,'',url);
+    showMenu(true);
+  }
+  if(section==='duo')$('duo').click();
+  const dialog=section==='duo'?$('duoPanel'):await openPlayerHub(true);
+  if(dialog?.open)dialog.addEventListener('close',backToMenu,{once:true});
+  else if(!document.querySelector('dialog[open]'))backToMenu();
+});
 let dirty=false;
 const aliases={MonkeyKing:'Wukong',Nunu:'Nunu and Willump',Renata:'Renata Glasc'};
 const normalizeName=name=>name.toLowerCase().replaceAll('ё','е').replace(/[^a-zа-я0-9]/g,'');
@@ -415,7 +431,7 @@ $('close').onclick=()=>$('panel').close();
 
 (()=>{
   const dialog=$('duoPanel'),summary=$('duoSummary'),cards=$('duoCards'),spin=$('duoSpin');
-  let pool,pending,last,run=0;
+  let pool,pending,last,timer,checks,run=0;
   const advice={
     Yunara:'Включайте Q, когда поддержка удерживает соперников рядом. Атаки заденут обоих.',
     Jhin:'Пусть поддержка первой нанесёт урон. Подхватите атаку дальним W, пока цель открыта.',
@@ -431,7 +447,7 @@ $('close').onclick=()=>$('panel').close();
     if(!pending)pending=fetch(sharedRoster.api+'/duo',{credentials:'omit',signal:AbortSignal.timeout(20000)})
       .then(res=>{if(!res.ok)throw Error();return res.json()})
       .then(data=>{
-        if(!Array.isArray(data.rows)||(data.rows.length>0&&data.rows.length<10))throw Error();
+        if(!Array.isArray(data.rows)||!/^\d{1,2}\.\d{1,2}$/.test(data.patch))throw Error();
         pool={at:Date.now(),data};return data;
       }).finally(()=>{pending=null});
     return pending;
@@ -441,10 +457,20 @@ $('close').onclick=()=>$('panel').close();
     const unique=new Map();
     for(const r of data.rows){
       if(r&&r.adc!==r.support&&lookup.has(r.adc)&&lookup.has(r.support)
-        &&Number.isInteger(r.games)&&r.games>=500&&Number.isInteger(r.wins)&&r.wins>=0&&r.wins<=r.games)
+        &&Number.isSafeInteger(r.games)&&r.games>=50&&Number.isSafeInteger(r.wins)&&r.wins/r.games>=.51&&r.wins<=r.games)
         unique.set(JSON.stringify([r.adc,r.support]),r);
     }
-    count.textContent='Метовых пар: '+unique.size;
+    count.textContent='Метовых пар: '+unique.size+(data.archive?' · архив '+data.patch:'')+
+      (data.partial?' · неполные данные':'');
+    clearTimeout(timer);
+    if((data.partial||data.archive)&&checks>0){
+      timer=setTimeout(()=>{
+        if(!dialog.open)return;
+        checks--;
+        pool=null;
+        options(run);
+      },12000);
+    }
     return [...unique.values()];
   }
   async function options(token){
@@ -553,7 +579,7 @@ $('close').onclick=()=>$('panel').close();
       if(token!==run||!dialog.open)return;
       if(!result)throw Error();
       const {data,valid}=result;
-      if(!valid.length){summary.textContent='Нет доступных пар.';return}
+      if(!valid.length){summary.textContent=data.partial?'Сбор пар ещё не завершён.':data.archive?'В архиве нет доступных пар.':'Нет доступных пар.';return}
       const choices=valid.filter(r=>r.adc!==last?.adc||r.support!==last?.support);
       const pair=pick(choices.length?choices:valid);
       spin.textContent='Крутим…';
@@ -565,7 +591,7 @@ $('close').onclick=()=>$('panel').close();
       });
       cards.append(...nodes);
       last=pair;
-      summary.textContent=lookup.get(pair.adc).name+' + '+lookup.get(pair.support).name+' · '+(100*pair.wins/pair.games).toFixed(2)+'% побед вместе · '+pair.games.toLocaleString('ru')+' игр · '+(data.archive?'архив ':'патч ')+data.patch;
+      summary.textContent=lookup.get(pair.adc).name+' + '+lookup.get(pair.support).name+' · '+(100*pair.wins/pair.games).toFixed(2)+'% побед вместе · '+pair.games.toLocaleString('ru')+' игр'+(pair.games<500?' · малая выборка':'')+(data.partial?' · неполные данные':'')+' · '+(data.archive?'архив ':'патч ')+data.patch;
       const tip=document.createElement('p');
       tip.textContent=advice[pair.adc]||({Braum:'После замедления Q Браума атакуйте отмеченную цель.',Thresh:'Дождитесь попадания Q Треша, прежде чем сближаться.',Blitzcrank:'Освободите линию от миньонов для Q Блицкранка.'}[pair.support]||'');
       if(tip.textContent)tip.textContent+=' · Умения Riot Data Dragon';
@@ -577,10 +603,10 @@ $('close').onclick=()=>$('panel').close();
       if(token===run){stopSound();reset();summary.textContent='Достоверной статистики пар сейчас нет. Попробуйте позже.'}
     }finally{if(token===run)spin.disabled=false}
   }
-  $('duo').onclick=()=>{if(!spinning){reset();dialog.showModal();spin.focus({preventScroll:true});options(++run)}};
+  $('duo').onclick=()=>{if(!spinning){checks=6;reset();dialog.showModal();spin.focus({preventScroll:true});options(++run)}};
   $('duoClose').onclick=()=>dialog.close();
   dialog.onclose=()=>{
-    run++;reelAnimation?.cancel();reelAnimation=null;stopSound();
+    clearTimeout(timer);run++;reelAnimation?.cancel();reelAnimation=null;stopSound();
     scene.classList.remove('rolling');scene.replaceChildren();cards.replaceChildren();
   };
   spin.onclick=draw;

@@ -4,12 +4,13 @@ const crypto=require('node:crypto');
 const {privateKey,publicKey}=crypto.generateKeyPairSync('ed25519');
 const key=publicKey.export({format:'der',type:'spki'}).subarray(-32).toString('hex');
 const app='1586730993048490066';
+const site='https://intensa-emozione.github.io/LoLRoll/';
 const id=n=>String(1000000000000000000n+BigInt(n));
 let seq=40;
 const workerDir=process.env.LOLROLL_WORKER;
 function fixture(clock=Date,voice){
-  const tasks=[];
-  const worker=require('./worker.cjs')(workerDir,{changes:[{id:'user-aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',name:'Тест',roles:[1],range:'melee',damage:'AP',legendary:true}],version:'0'},'test',clock,key,voice);
+  const tasks=[],files=new Map();
+  const worker=require('./worker.cjs')(workerDir,{changes:[{id:'user-aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',name:'Тест',roles:[1],range:'melee',damage:'AP',legendary:true}],version:'0'},'test',clock,key,voice,files);
   let nonce=id(++seq);
   const message={id:id(2),channel_id:id(3),author:{id:app},interaction_metadata:{id:nonce}};
   async function send(user,rev,op,extra={},stamp=String(Math.floor(Date.now()/1000)),bad=false,asyncEdit=false){
@@ -25,7 +26,9 @@ function fixture(clock=Date,voice){
     nonce=id(++seq);message.interaction_metadata.id=nonce;message.id=id(++seq);
     return send(1);
   }
-  return {send,message,tasks,restart,read:url=>worker.fetch(new Request('https://example.org/discord/result?id='+new URL(url).searchParams.get('result')))};
+  const share=async()=>(await files.get('discord/'+id(4)+'/'+id(3)).json()).share;
+  const read=share=>worker.fetch(new Request('https://example.org/discord/result?id='+share));
+  return {send,message,tasks,restart,share,read};
 }
 const run=workerDir?test:test.skip;
 run('signed ping, tampering and expired timestamp',async()=>{
@@ -52,21 +55,41 @@ function inspect(p){
   assert.equal(p.data.components[0].type,17);
   assert.doesNotMatch(json,/avatar|thumbnail|media|embed|attachment|image|\.gif|\.png|\.jpg|cdn\.discordapp/i);
   assert(p.data.components[0].components.every(c=>[1,10,14].includes(c.type)));
-  assert(rows.length===0||rows.length===2&&rows[0].components[0].type===5&&rows[1].components.length===3);
-  const buttons=rows.flatMap(c=>c.components).filter(c=>c.type===2);
-  if(buttons.length){
-    assert([1,3].includes(buttons[0].style));
-    assert.equal(buttons[1].style,5);assert(!buttons[1].custom_id);
-    assert.equal(buttons[2].style,4);
+  if(rows.length){
     assert.equal(p.data.components[0].components[1].type,14);
+    assert.equal(rows[0].components.length,1);
+    assert.equal(rows[0].components[0].type,5);
   }
-  return buttons;
+  return rows.map(row=>row.components);
+}
+function inspectResult(result,nonce,rev){
+  const [selector,...rows]=inspect(result);
+  const prefix='lr:'+nonce+':'+rev+':';
+  assert.equal(selector[0].custom_id,prefix+'users');
+  assert.deepEqual(rows,[
+    [{type:2,style:1,emoji:{name:'🎲'},label:'Крутить ещё',custom_id:prefix+'roll'}],
+    [
+      {type:2,style:5,emoji:{name:'📚'},label:'Чемпионы / Контрпики',url:site+'?catalog=1'},
+      {type:2,style:5,emoji:{name:'👤'},label:'Профиль игрока',url:site+'?profile=1'},
+      {type:2,style:5,emoji:{name:'🫛'},label:'Дуо на бот',url:site+'?duo=1'}
+    ],
+    [{type:2,style:4,emoji:{name:'🛑'},label:'Закрыть',custom_id:prefix+'close'}]
+  ]);
 }
 for(let n=1;n<=5;n++)run('shared panel '+n,async()=>{
-  const {send,message,read}=fixture();
+  const {send,message,share,read}=fixture();
   const start=await send(1);
   assert.equal(start.data.flags,32768);
-  assert.deepEqual(inspect(start).map(b=>b.label),['Крутить','Сайт','Закрыть']);
+  const initial=inspect(start);
+  const nonce=message.interaction_metadata.id;
+  const prefix='lr:'+nonce+':0:';
+  assert.equal(initial.length,2);
+  assert.equal(initial[0][0].custom_id,prefix+'users');
+  assert.deepEqual(initial[1],[
+    {type:2,style:3,emoji:{name:'🎲'},label:'Крутить',custom_id:prefix+'roll'},
+    {type:2,style:5,label:'Сайт',url:site},
+    {type:2,style:4,label:'Закрыть',custom_id:prefix+'close'}
+  ]);
   assert.equal(start.type,4);
   let rev=0;
   if(n>1){
@@ -78,26 +101,28 @@ for(let n=1;n<=5;n++)run('shared panel '+n,async()=>{
   assert.equal((await send(1,rev,'rules')).data.flags,64);
   const pair=await Promise.all([send(1,rev,'roll'),send(1,rev,'roll')]);
   assert.deepEqual(pair.map(p=>p.type).sort(),[4,7]);rev++;
-  const buttons=inspect(pair.find(p=>p.type===7));
-  const url=buttons[1].url;
-  assert.match(url,/\/LoLRoll\/\?result=[a-f0-9]{32}$/);
-  const before=await (await read(url)).json();
+  const result=pair.find(p=>p.type===7);
+  inspectResult(result,nonce,rev);
+  const beforeId=await share();
+  assert.match(beforeId,/^[a-f0-9]{32}$/);
+  const before=await (await read(beforeId)).json();
   assert.equal(before.picks.length,n);
   assert.equal(new Set(before.picks.map(p=>p.id)).size,n);
   assert.equal(new Set(before.picks.map(p=>p.role)).size,n);
   assert.deepEqual(Object.keys(before).sort(),['expires','picks']);
   assert(before.picks.every(p=>Object.keys(p).length===2&&!/^\d+$/.test(p.id)));
-  assert.deepEqual(buttons.map(b=>b.label),['Крутить ещё','Сайт','Закрыть']);
-  const lines=pair.find(p=>p.type===7).data.components[0].components[2].content.split('\n');
+  const lines=result.data.components[0].components[2].content.split('\n');
   assert.equal(lines.length,n);
   before.picks.forEach(({id:champ,role},j)=>{
     assert.equal(lines[j].match(/\]\(([^)]+)\)/)?.[1],
-      'https://intensa-emozione.github.io/LoLRoll/?catalog=1&champion='+encodeURIComponent(champ)+'&role='+role);
+      site+'?catalog=1&champion='+encodeURIComponent(champ)+'&role='+role);
   });
-  const next=inspect(await send(1,rev++,'roll'));
-  const after=await (await read(next[1].url)).json();
+  const next=await send(1,rev++,'roll');
+  assert.equal(next.type,7);
+  inspectResult(next,nonce,rev);
+  const after=await (await read(await share())).json();
   assert(after.picks.every((p,j)=>p.id!==before.picks[j].id));
-  assert.equal((await read(url)).status,404);
+  assert.equal((await read(beforeId)).status,404);
   assert.equal((await send(1,rev-1,'roll')).data.flags,64);
   const solo=await send(1,rev++,'users',{values:[]});
   assert.match(JSON.stringify(solo),/Соло/);
@@ -114,12 +139,12 @@ run('reject bots, oversized selection and mismatched message',async()=>{
 });
 run('result edits original directly and expires read-only results',async t=>{
   let time=Date.now();
-  const {send,read,tasks}=fixture({now:()=>time});
+  const {send,share,read,tasks}=fixture({now:()=>time});
   await send(1);
   const mock=t.mock.method(global,'fetch',async()=>new Response(null,{status:204}));
   const start=await send(1,0,'roll',{},undefined,false,true);
   assert.equal(start.type,7);
-  const result=inspect(start)[1].url;
+  const result=await share();
   assert.equal((await send(1,1,'reveal')).data.flags,64);
   await Promise.all(tasks);
   assert.equal(mock.mock.callCount(),0);
@@ -138,16 +163,17 @@ run('webhook respects Retry-After and expiry',async t=>{
 });
 
 run('host closes one session, invalidates share and permits a new command',async()=>{
-  const {send,read,restart}=fixture();
+  const {send,message,share,read,restart}=fixture();
   await send(1);
-  const url=inspect(await send(1,0,'roll'))[1].url;
+  inspectResult(await send(1,0,'roll'),message.interaction_metadata.id,1);
+  const result=await share();
   assert.equal((await send(2,1,'close')).data.flags,64);
   assert.equal((await send(1,0,'close')).data.flags,64);
   const closed=await send(1,1,'close');
   assert.equal(closed.type,7);
   assert.deepEqual(inspect(closed),[]);
   assert.match(JSON.stringify(closed),/Сеанс закрыт/);
-  assert.equal((await read(url)).status,404);
+  assert.equal((await read(result)).status,404);
   assert.equal((await send(1,1,'roll')).data.flags,64);
   assert.equal((await send(1,1,'close')).data.flags,64);
   assert.equal((await send(1)).data.flags,64);
@@ -164,7 +190,7 @@ run('overlapping authorized clicks refresh voice once and release the guard on f
   let release,entered,calls=0;
   const pending=new Promise(resolve=>release=resolve);
   const started=new Promise(resolve=>entered=resolve);
-  const {send,read}=fixture(Date,async()=>{
+  const {send,message,share,read}=fixture(Date,async()=>{
     if(++calls===2){entered();await pending;return null}
     return [{id:id(1)},{id:id(2)}];
   });
@@ -178,8 +204,8 @@ run('overlapping authorized clicks refresh voice once and release the guard on f
     assert.equal(calls,2);
   }finally{release()}
   assert.equal((await first).data.flags,64);
-  const result=inspect(await send(1,0,'roll'))[1];
-  assert.equal((await (await read(result.url)).json()).picks.length,2);
+  inspectResult(await send(1,0,'roll'),message.interaction_metadata.id,1);
+  assert.equal((await (await read(await share())).json()).picks.length,2);
   assert.equal(calls,3);
 });
 run('transient PATCH errors retry, stale and non-idempotent deliveries do not',async t=>{
@@ -215,7 +241,7 @@ run('voice refresh, failed lookup, manual fallback and solo',async()=>{
 run('slow voice lookup acknowledges then PATCHes only the original panel',async t=>{
   let release,calls=0;
   const wait=new Promise(resolve=>release=resolve);
-  const {send,tasks}=fixture(Date,async()=>{
+  const {send,message,tasks}=fixture(Date,async()=>{
     if(++calls===2)await wait;
     return [{id:id(1)}];
   });
@@ -229,7 +255,7 @@ run('slow voice lookup acknowledges then PATCHes only the original panel',async 
   const [url,options]=mock.mock.calls[0].arguments;
   assert(url.endsWith('/messages/@original'));
   assert.equal(options.method,'PATCH');
-  assert.equal(inspect({data:JSON.parse(options.body)})[0].label,'Крутить ещё');
+  inspectResult({data:JSON.parse(options.body)},message.interaction_metadata.id,1);
 });
 
 run('short slash command and signed rename preserve the command ID and sessions',async()=>{

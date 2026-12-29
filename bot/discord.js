@@ -182,12 +182,19 @@ function botPanel(r){
     placeholder:r.voice==='auto'?'Выбрать вручную':'Добавить друзей'};
   if(r.players.length>1)selector.default_values=r.players.slice(1).map(p=>({id:p.id,type:'user'}));
   const parts=[botText(title),{type:14,divider:true,spacing:1},botText(body)];
-  if(result)parts.push(botText('-# Имя чемпиона открывает карточку · раздача доступна до 30 мин'));
-  parts.push(botRow(selector),botRow(
-    {type:2,style:result?1:3,emoji:{name:result?'🔄':'🎲'},label:result?'Крутить ещё':'Крутить',custom_id:prefix+'roll'},
-    {type:2,style:5,label:'Сайт',url:rollSite+(result?'?result='+r.share:'')},
-    {type:2,style:4,label:'Закрыть',custom_id:prefix+'close'}
-  ));
+  if(result)parts.push(botText('-# Имя чемпиона открывает карточку'));
+  parts.push(botRow(selector));
+  const roll={type:2,style:result?1:3,emoji:{name:'🎲'},label:result?'Крутить ещё':'Крутить',custom_id:prefix+'roll'};
+  const close={type:2,style:4,label:'Закрыть',custom_id:prefix+'close'};
+  if(result){
+    parts.push(botRow(roll),botRow(
+      {type:2,style:5,emoji:{name:'📚'},label:'Чемпионы / Контрпики',url:rollSite+'?catalog=1'},
+      {type:2,style:5,emoji:{name:'👤'},label:'Профиль игрока',url:rollSite+'?profile=1'},
+      {type:2,style:5,emoji:{name:'🫛'},label:'Дуо на бот',url:rollSite+'?duo=1'}
+    ),botRow({...close,emoji:{name:'🛑'}}));
+  }else{
+    parts.push(botRow(roll,{type:2,style:5,label:'Сайт',url:rollSite},close));
+  }
   return panel(parts,r.picks.some(goldPick));
 }
 async function botSnapshot(request){

@@ -813,7 +813,19 @@ async function duoCounts(){
   assert.equal(calls,2);
   assert(await p.isEnabled('#duoSpin'));
   await p.close();
-  console.log('PASS Duo count loading, failure, retry and empty selection');
+  const small=await open('intensa-emozione/',375,812,'reduce');
+  const pair={adc:'Jinx',support:'Thresh',games:50,wins:26};
+  await small.route(api+'/duo',route=>route.fulfill({headers,status:202,json:{
+    patch:'16.24',partial:true,rows:[pair,pair,{...pair,adc:'Ashe',games:49},
+      {...pair,adc:'Lucian',games:501,wins:255}]
+  }}));
+  await small.click('#duo');
+  await small.getByText('Метовых пар: 1 · неполные данные',{exact:true}).waitFor();
+  await small.click('#duoSpin');
+  await small.waitForSelector('#duoScene.revealed');
+  assert.match(await small.innerText('#duoSummary'),/52.00%.*малая выборка.*неполные данные/);
+  await small.close();
+  console.log('PASS Duo count loading, failure, retry, empty selection and partial small sample');
 }
 async function duoReel(){
   const p=await open('',1920,1080);
@@ -1031,30 +1043,45 @@ async function tipRecovery(){
   await ctx.close();console.log('PASS translations across tabs, reload, native download, cooldowns and recovery');
 }
 async function playerFlow(){
-  const p=await open('',1600,920,'reduce');
-  const calls=[],headers={'access-control-allow-origin':'*'};
+  const p=await open('',1920,1080,'reduce');
+  const calls=[],headers={'access-control-allow-origin':'*'},start=Date.now();
   let release,started,historyDown=false;
   const wait=new Promise(resolve=>release=resolve),pending=new Promise(resolve=>started=resolve);
   await p.route(api+'/player',async r=>{
     const body=r.request().postDataJSON();
-    assert.equal(r.request().method(),'POST');assert.equal(body.region,'RU');
+    assert.equal(r.request().method(),'POST');assert.equal(body.region,body.id==='NewPlayer#321'?'EUW':'RU');
     calls.push(body.mode);
     if(body.id==='Wrong#404')return r.fulfill({headers,status:503,json:{}});
     if(body.id==='Delayed#111'){started();await wait}
     if(body.mode==='profile')return r.fulfill({headers,json:{ranks:[],pool:[],level:40}});
     if(historyDown&&body.mode==='matches')return r.fulfill({headers,status:503,json:{}});
-    if(body.mode==='matches')return r.fulfill({headers,json:{games:Array.from({length:20},(_,i)=>({champion:'Ари',at:new Date(Date.now()-i*3600000).toISOString(),kills:0,deaths:1,assists:7,result:i%2?'LOSE':'WIN',cs:120,duration:1200,teamKills:14}))}});
+    if(body.mode==='matches')return r.fulfill({headers,json:{games:Array.from({length:20},(_,i)=>({champion:'Ари',at:new Date(start-i*3600000).toISOString(),kills:0,deaths:1,assists:7,result:i%2?'LOSE':'WIN',cs:120,duration:1200,teamKills:14}))}});
     return r.fulfill({headers,json:{items:['Тест'],gold:5000}});
   });
   let saleCalls=0;
-  const start=Date.now();
   await p.route(api+'/sales',r=>{
     calls.push('sales');saleCalls++;
     if(saleCalls===2)return r.fulfill({headers,status:503,json:{}});
-    const items=[-1,1820000,2000000].map(until=>({name:'Образ',cost:500,rate:.5,from:start-5000,until:start+until}));
+    const offer={cost:500,rate:.5,from:start-5000,until:start+2000000};
+    const items=[
+      {...offer,name:'Хуже',rate:.25},
+      {...offer,name:'Янтарь',cost:null},
+      {...offer,name:'Выгодно',originalCost:1000,until:start+1820000},
+      {...offer,name:'Аметист'},
+      {...offer,name:'Лучшая скидка',rate:.75},
+      {...offer,name:'Экономия',originalCost:900},
+      {...offer,name:'Просрочено',rate:.95,until:start-1}
+    ];
     return r.fulfill({headers,json:{checked:start+(saleCalls>2?1860000:0),items:saleCalls>2?[]:items}});
   });
   await p.click('#hub');assert.deepEqual(calls,[]);
+  assert.equal(await p.locator('#hubTitle').textContent(),'Профиль игрока');
+  assert.deepEqual(await p.locator('#playerSearch button').allTextContents(),['Обновить']);
+  const geometry=()=>p.locator('#playerPane').evaluate(pane=>{
+    const heights=[...pane.querySelectorAll('input,select,button')].map(el=>el.offsetHeight);
+    return {heights:[...new Set(heights)],fits:pane.scrollWidth<=pane.clientWidth+1};
+  });
+  assert.deepEqual(await geometry(),{heights:[44],fits:true});
   await p.fill('#publicId','Delayed#111');await p.press('#publicId','Enter');await pending;
   await p.fill('#publicId','Tester#123');await p.press('#publicId','Enter');
   await p.waitForSelector('.recentGames summary');release();
@@ -1062,35 +1089,97 @@ async function playerFlow(){
   assert.equal(await p.locator('.recentGames summary').count(),20);assert.match(await p.innerText('.formOverview'),/50%/);
   await p.locator('.recentGames summary').first().click();await p.waitForSelector('.gameMore span');
   await p.clock.install({time:start});
-  await p.click('#saleTab');await p.waitForSelector('#offers article');
-  assert.equal(await p.locator('#offers article').count(),2);
+  await p.keyboard.press('Escape');
+  await p.click('#discounts');await p.waitForSelector('#offers article');
+  assert.equal(await p.locator('#hubTitle').textContent(),'Скидки на образы');
+  assert(await p.isHidden('#publicId'));
+  const names=()=>p.locator('#offers article strong').allTextContents();
+  const sorted=['Лучшая скидка','Выгодно','Экономия','Аметист','Янтарь','Хуже'];
+  assert.deepEqual(await names(),sorted);
+  assert.equal(await p.locator('#offers article').filter({hasText:'Янтарь'}).locator('b,s').count(),0);
+  assert.equal(await p.locator('#offers article').filter({hasText:'Аметист'}).locator('s').count(),0);
   assert.match(await p.innerText('#salePane'),/RU/);
-  await p.click('#playerTab');assert.match(await p.innerText('.playerSummary'),/Tester#123/);
   assert.deepEqual(calls,['profile','profile','matches','detail','sales']);
-  historyDown=true;await p.click('#findPlayer');await p.getByText(/сохранённые матчи/).waitFor();
+  await p.click('#hubClose');await p.click('#hub');await p.waitForSelector('.formOverview');
+  historyDown=true;
+  const update=p.waitForRequest(r=>r.url()===api+'/player'&&r.postDataJSON().refresh===true);
+  await p.click('#findPlayer');await update;await p.getByText(/сохранённые матчи/).waitFor();
   await p.locator('.recentGames summary').first().click();await p.waitForSelector('.gameMore span');
   assert.equal(calls.filter(x=>x==='detail').length,1);historyDown=false;
-  await p.click('#saleTab');
+  await p.click('#hubClose');await p.click('#discounts');
   await p.clock.fastForward(1801000);await p.getByText(/OP.GG временно недоступен/).waitFor();
-  assert.equal(await p.locator('#offers article').count(),2);
-  await p.clock.fastForward(21000);assert.equal(await p.locator('#offers article').count(),1);
-  await p.clock.fastForward(41000);await p.waitForSelector('#offers p');assert.equal(saleCalls,3);
+  assert.deepEqual(await names(),sorted);
+  await p.clock.fastForward(21000);assert.deepEqual(await names(),sorted.filter(name=>name!=='Выгодно'));
+  await p.clock.fastForward(41000);await p.getByText('Действующих предложений OP.GG не найдено.').waitFor();
+  assert.equal(saleCalls,3);
   assert(!p.url().includes('Tester'));
-  await p.click('#hubClose');await p.waitForFunction(()=>!document.getElementById('publicId').value);
-  await p.click('#discounts');await p.waitForSelector('#salePane');assert(await p.isHidden('#publicId'));
   await p.click('#hubClose');const before=calls.length;await p.reload();assert.equal(calls.length,before);
   await p.click('#hub');await p.waitForSelector('.formOverview');assert.equal(await p.inputValue('#publicId'),'Tester#123');
-  await p.click('#switchPlayer');await p.fill('#publicId','Wrong#404');await p.click('#findPlayer');await p.getByText(/Профиль не получен/).waitFor();
+  await p.fill('#publicId','Wrong#404');await p.click('#findPlayer');await p.getByText(/Профиль не получен/).waitFor();
+  assert.match(await p.innerText('.playerSummary'),/Tester#123/);
+  const saved=()=>p.evaluate(()=>JSON.parse(localStorage.getItem('lolroll:last-player:1')));
+  assert.deepEqual(await saved(),{id:'Tester#123',region:'RU'});
   await p.reload();await p.setViewportSize({width:320,height:680});await p.click('#hub');await p.waitForSelector('.formOverview');
   assert.equal(await p.inputValue('#publicId'),'Tester#123');
-  assert(await p.locator('#playerPane').evaluate(e=>e.scrollWidth<=e.clientWidth+1));
-  const update=p.waitForRequest(r=>r.url()===api+'/player'&&r.postDataJSON().refresh===true);
-  await p.click('#findPlayer');await update;await p.waitForSelector('.formOverview');
-  await p.click('#switchPlayer');await p.fill('#publicId','NewPlayer#321');await p.click('#findPlayer');await p.waitForSelector('.formOverview');
-  assert.deepEqual(await p.evaluate(()=>JSON.parse(localStorage.getItem('lolroll:last-player:1'))),{id:'NewPlayer#321',region:'RU'});
-  await p.click('#forgetPlayer');assert.equal(await p.evaluate(()=>localStorage.getItem('lolroll:last-player:1')),null);
+  assert.deepEqual(await geometry(),{heights:[44],fits:true});
+  await p.fill('#publicId','NewPlayer#321');await p.selectOption('#serverRegion','EUW');
+  await p.click('#findPlayer');await p.getByText('NewPlayer#321 · EUW').waitFor();
+  assert.deepEqual(await saved(),{id:'NewPlayer#321',region:'EUW'});
+  await p.reload();await p.click('#hub');await p.getByText('NewPlayer#321 · EUW').waitFor();
+  assert.equal(await p.inputValue('#publicId'),'NewPlayer#321');
   await p.close();
   console.log('PASS profile input, stale response, match details, sales, privacy');
+}
+async function sectionLinks(){
+  let release;
+  const blocked=new Promise(resolve=>release=resolve);
+  const p=await open('index.html',390,844,'reduce',root,async(route,headers)=>{
+    await blocked;await route.fulfill({headers,json:snapshot});
+  });
+  const calls=[];
+  await p.route(api+'/duo',r=>{
+    calls.push('duo');return r.fulfill({headers:{'access-control-allow-origin':'*'},json:{patch:'16.24',rows:[]}});
+  });
+  await p.route(api+'/player',r=>{
+    calls.push(r.request().postDataJSON().mode);
+    return r.fulfill({headers:{'access-control-allow-origin':'*'},json:{ranks:[],pool:[],games:[]}});
+  });
+  try{
+    await p.goto(site+'?profile=1',{waitUntil:'domcontentloaded'});
+    await p.waitForSelector('#playerHub[open] #publicId');
+    assert(!await p.locator('body').evaluate(body=>body.classList.contains('landing')));
+    assert(await p.locator('#publicId').evaluate(el=>document.activeElement===el));
+    assert.deepEqual(calls,[]);
+    await p.keyboard.press('Escape');
+    await p.waitForFunction(()=>document.body.classList.contains('landing'));
+    assert.equal(p.url(),site);
+    await p.evaluate(()=>localStorage.setItem('lolroll:last-player:1',JSON.stringify({id:'Stored#123',region:'RU'})));
+    await p.goto(site+'?profile=1',{waitUntil:'domcontentloaded'});
+    await p.getByText('У OP.GG нет недавних игр.').waitFor();
+    assert.deepEqual(calls,['profile','matches']);
+    assert.equal(new URL(p.url()).search,'?profile=1');
+    await p.goto(site+'?duo=1',{waitUntil:'domcontentloaded'});
+    await p.getByText('Метовых пар: 0').waitFor();
+    assert(!await p.locator('body').evaluate(body=>body.classList.contains('landing')));
+    assert.deepEqual(calls,['profile','matches','duo']);
+    await p.click('#duoClose');await p.waitForURL(site);
+    await p.goto(site+'?profile=1&duo=1&catalog=1&champion=Ahri&role=3',{waitUntil:'domcontentloaded'});
+    await p.waitForSelector('#directory[open] #bookRoles button[aria-pressed=true][value="3"]');
+    assert.equal(await p.locator('#bookTitle').textContent(),'Ари');
+    await p.goto(site+'?profile=1&duo=1&room=ABCDEF23',{waitUntil:'domcontentloaded'});
+    assert(await p.isVisible('#lobby'));
+    await p.goto(site+'?profile=1&duo=1#anchor',{waitUntil:'domcontentloaded'});
+    assert.equal(await p.locator('dialog[open]').count(),0);
+    assert.equal(new URL(p.url()).hash,'#anchor');
+    release();
+    await p.goto(site+'intensa-emozione/?profile=1&duo=1#test',{waitUntil:'domcontentloaded'});
+    assert.equal(await p.locator('dialog[open]').count(),0);
+    assert.equal(p.url(),site+'intensa-emozione/');
+    assert.deepEqual(calls,['profile','matches','duo']);
+    await p.click('#hub');await p.waitForSelector('#playerHub[open] #publicId');
+    await p.click('#hubClose');
+  }finally{release();await p.close()}
+  console.log('PASS direct profile and Duo, request counts, catalog role, room and owner/hash priority');
 }
 async function ruRealm(){
   const p=await open('',1920,940,'reduce');
@@ -1201,12 +1290,12 @@ async function main(){
     if(process.env.NAV_ONLY){await ruRealm();await navigation();assert.deepEqual(errors,[]);return}
     if(process.env.DUO_ONLY){await duoCounts();await duoReel();assert.deepEqual(errors,[]);return}
     if(process.env.RECOVERY_ONLY){await catalogRecovery();await tipRecovery();await playerFlow();assert.deepEqual(errors,[]);return}
-    if(process.env.PLAYER_ONLY){await playerFlow();await matchupFlow();await navigation();await fullHD();assert.deepEqual(errors,[]);return}
+    if(process.env.PLAYER_ONLY){await playerFlow();await sectionLinks();assert.deepEqual(errors,[]);return}
     if(process.env.PAIRS_ONLY){await matchupFlow();await guideRace();await directory();assert.deepEqual(errors,[]);return}
     if(process.env.GUIDES_ONLY){await guideRace();await catalogLinks();await directory();await fullHD();await offlineBuild();assert.deepEqual(errors,[]);return}
-    if(process.env.LINKS_ONLY){await catalogLinks();await directory();assert.deepEqual(errors,[]);return}
+    if(process.env.LINKS_ONLY){await catalogLinks();await sectionLinks();await directory();assert.deepEqual(errors,[]);return}
     if(process.env.OLD_CLIENT){await mixedClients();assert.deepEqual(errors,[]);return}
-    if(!process.env.EDITOR_ONLY&&!process.env.EXTENDED_ONLY){await landing();await duoCounts();await ruRealm();await navigation();await catalogLinks();await matchupFlow();await tipRecovery();await playerFlow()}
+    if(!process.env.EDITOR_ONLY&&!process.env.EXTENDED_ONLY){await landing();await duoCounts();await ruRealm();await navigation();await catalogLinks();await matchupFlow();await tipRecovery();await playerFlow();await sectionLinks()}
     if(!process.env.EDITOR_ONLY&&!process.env.EXTENDED_ONLY){await catalogSync();await catalogRecovery();await guideRace();await directory();await ornaments();await fullHD();await solo();await offlineBuild()}
     if(worker){
       if(!process.env.EDITOR_ONLY&&!process.env.EXTENDED_ONLY)await party();

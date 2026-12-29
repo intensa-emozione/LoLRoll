@@ -1,8 +1,7 @@
 const {randomUUID,createHash}=require('node:crypto');
 const fs=require('node:fs');
 const path=require('node:path');
-module.exports=function isolatedWorker(workerDir,snapshot,checkKey,clock=Date,publicKey,voice){
-  const files=new Map();
+module.exports=function isolatedWorker(workerDir,snapshot,checkKey,clock=Date,publicKey,voice,files=new Map()){
   const env={DISCORD_PUBLIC_KEY:publicKey,OWNER_DIGEST:createHash('sha256').update(checkKey).digest('hex'),BUCKET:{
     async get(key){return files.get(key)},
     async put(key,value,{onlyIf}={}){

@@ -992,14 +992,18 @@ header nav :is(#motion,#sound){margin:0;width:var(--h);padding:0;border-radius:5
 #playerHub h3{font-size:18px}
 #playerHub small{display:block;color:#abc6d4;font:13px/1.4 Spiegel,"Segoe UI",sans-serif}
 #playerHub p{margin:2px 0 8px;line-height:1.45}
-.hubTabs,#playerSearch{display:flex;align-items:stretch;gap:8px}
-.hubTabs button,#playerSearch button,#offers button{font:700 16px/1.1 var(--display);padding:9px 14px;border:1px solid #ac925987;border-radius:4px}
-.hubTabs button[aria-pressed=true],#playerSearch button{background:linear-gradient(#155761,#0a3241);border-color:#45b5b2;color:#ddfffb}
-#playerSearch{margin-bottom:6px;flex-wrap:wrap}
-#playerSearch input,#playerSearch select{font:15px Spiegel,"Segoe UI",sans-serif;border:1px solid #8e825f;border-radius:4px;padding:8px 10px;color:#f4ead7;background:#031525;min-width:0}
-#playerSearch input{flex:1}
-#playerSearch select:focus-visible,#playerHub summary:focus-visible{outline:2px solid #8ce4da;outline-offset:-2px}
-#playerResult:not(:empty){border-top:1px solid var(--line);margin-top:14px;padding-top:10px}
+#playerHub .bar h2{margin:0;font-size:clamp(21px,2.6vw,28px)}
+#playerSearch{display:grid;grid-template-columns:minmax(0,1fr) minmax(5.5rem,7rem) auto;gap:10px;align-items:end;margin-bottom:8px}
+#playerSearch label{display:grid;min-width:0;gap:4px;color:#e8cb94;font-size:13px;font-weight:600}
+#playerSearch :is(input,select,button),#offers button{box-sizing:border-box;min-height:44px;border:1px solid #a68c56;border-radius:5px}
+#playerSearch :is(input,select){width:100%;min-width:0;padding:0 10px;color:#f4ead7;background:#051521;font:16px Spiegel,"Segoe UI",sans-serif}
+#playerSearch button,#offers button{padding:0 14px;font:700 16px/1.1 var(--display)}
+#playerSearch button{border-color:#58b6b1;background:linear-gradient(#16515b,#0c333f);color:#dcfff9}
+#playerSearch button:hover{background:#1a5962}
+#playerSearch :is(input,select,button):focus-visible,#playerHub summary:focus-visible{outline:2px solid #8ce4da;outline-offset:-2px}
+#playerHub #playerStatus{margin:10px 0 0;color:#f3d29c}
+#playerStatus:empty{display:none}
+#playerResult:not(:empty){border-top:1px solid var(--line);margin-top:16px;padding-top:14px}
 #playerResult h2{margin-top:0}
 .playerRanks,.playerPool,.saleGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:8px}
 .playerRanks>div,.playerPool>div,.recentGames details,.saleGrid article{background:#031321a6;border:1px solid #ab946443;border-radius:5px}
@@ -1022,13 +1026,13 @@ header nav :is(#motion,#sound){margin:0;width:var(--h);padding:0;border-radius:5
 .saleGrid img,.saleGrid article:before{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 17%;z-index:-2}
 .saleGrid article:before{content:"";z-index:-1;background:linear-gradient(transparent 27%,#020c1adc 60%,#020c1a)}
 .saleGrid em{position:absolute;top:8px;right:8px;padding:4px 7px;background:#07514f;color:#c9fff3;border:1px solid #67e3cb;border-radius:3px;font:700 14px system-ui}
-.saleGrid b{color:#ffe0a2;margin-left:8px}
+.saleGrid b{color:#ffe0a2}
+.saleGrid s+b{margin-left:8px}
 .saleGrid s{color:#b4cbd7;font-size:12px}
 .saleGrid article:not(:has(img)){min-height:145px;background:linear-gradient(145deg,#193c49,#061323)}
 .pairReport:has(>[hidden]){grid-template-columns:1fr}
 @media(max-width:640px){
  .playerPool{grid-template-columns:repeat(2,minmax(0,1fr))}
- .hubTabs button,#playerSearch button{font-size:14px;padding:7px}
  #playerHub small{font-size:11px}
  .playerRanks b{font-size:15px}
  .playerRanks>div{padding:7px}
@@ -1040,7 +1044,10 @@ header nav :is(#motion,#sound){margin:0;width:var(--h);padding:0;border-radius:5
  .saleGrid{grid-template-columns:repeat(2,minmax(0,1fr))}
  .saleGrid article{padding:6px;min-height:208px;font-size:13px}
 }
-@media(max-width:410px){#playerSearch input{flex-basis:100%;order:-1}#playerSearch button{flex:1}}
+@media(max-width:410px){
+ #playerSearch{grid-template-columns:minmax(0,1fr) minmax(0,1.35fr);gap:8px}
+ #playerSearch label:first-child{grid-column:1/-1}
+}
 
 
 /* Unified navigation and anchored controls */
@@ -1160,16 +1167,15 @@ html:not(.still) .rolling .duoSeal{animation:duoSeal 3s both}
 }
 
 /* Profile form and recent performance */
-#playerSearch :is(#switchPlayer,#forgetPlayer){background:#071d2c;border-color:#967a4a;color:#f1d59d}
-#playerSearch input{min-width:120px}
-.formOverview{margin:14px 0;padding:0 14px 12px;border:1px solid #34757c88;border-radius:6px;background:linear-gradient(115deg,#0d3744aa,#081625)}
+.formOverview{margin:16px 0;padding:12px 14px;border:1px solid #34757c88;border-radius:6px;background:linear-gradient(115deg,#0d3744aa,#081625)}
+#playerHub .formOverview h3:first-child{margin-top:0}
 .formRibbon{display:flex;gap:4px;margin:9px 0}
 .formRibbon span{flex:1;max-width:38px;text-align:center;border-radius:3px;background:#1f3544;font:600 12px/21px system-ui}
 .formRibbon .WIN{color:#8bf4da;background:#126159}
 .formRibbon .LOSE{color:#ffb6a9;background:#6c3436}
 .formMetrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin:10px 0}
-.formMetrics>div{background:#031321a6;padding:8px 10px;border-left:2px solid #ba945a}
-.formMetrics strong{display:block;color:#ffdfa8;font:600 18px/1.35 Spiegel,"Segoe UI",sans-serif;font-variant-numeric:tabular-nums}
+.formMetrics>div{display:grid;align-content:space-between;gap:4px;background:#031321a6;padding:8px 10px;border:1px solid #a9864a54;border-radius:5px}
+.formMetrics strong{color:#ffdfa8;font:600 18px/1.35 Spiegel,"Segoe UI",sans-serif;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
 .formGroups{display:flex;align-items:center;gap:5px 12px;flex-wrap:wrap;margin:7px 0;font-size:14px}
 .formGroups b{width:90px;color:#dcbd87}
 .formGroups span{background:#062333;padding:4px 8px;border-radius:4px}
@@ -1187,9 +1193,6 @@ html:not(.still) .rolling .duoSeal{animation:duoSeal 3s both}
  .formRibbon{gap:2px}
  .formRibbon span{font-size:10px}
  .recentGames summary strong{min-width:0}
- #playerSearch{display:grid;grid-template-columns:auto 1fr auto}
- #playerSearch input{min-width:0;width:100%}
- #switchPlayer{grid-column:1/3}
 }
 footer{color:#f2d89f;font:600 clamp(14px,.83vw,17px)/1.2 Spiegel,"Segoe UI",sans-serif;letter-spacing:.015em;text-shadow:0 1px 5px #000}
 footer>span{display:flex;align-items:center;gap:10px}

@@ -1,13 +1,22 @@
 import {form,measures} from './form.js?v=1120';
 const hub=document.createElement('dialog');
 hub.id='playerHub';
-hub.setAttribute('aria-label','Профиль и скидки');
-hub.innerHTML='<div class="bar"><div class="hubTabs"><button id="playerTab" aria-pressed="true">Профиль игрока</button><button id="saleTab" aria-pressed="false">Скидки на образы</button></div><button id="hubClose" aria-label="Закрыть">'+icon('close')+'</button></div>'+
-  '<section id="playerPane"><form id="playerSearch" autocomplete="off"><select id="serverRegion" aria-label="Регион"></select><input id="publicId" aria-label="Riot ID" placeholder="Имя#Тег" maxlength="44" required spellcheck="false" autofocus><button id="findPlayer">Найти</button><button type="button" id="switchPlayer">Сменить</button><button type="button" id="forgetPlayer" hidden>Забыть</button></form>'+
-  '<small>Публичный Riot ID отправляется в OP.GG для поиска. Последний найденный ID и регион сохраняются в этом браузере.</small>'+
-  '<div id="playerResult" aria-live="polite"></div></section>'+
-  '<section id="salePane" hidden><p>Общий список OP.GG в RP. Наличие и цены на RU проверьте в клиенте игры.</p>'+
-  '<div id="offers" aria-live="polite"></div></section>';
+hub.setAttribute('aria-labelledby','hubTitle');
+hub.innerHTML=`<div class="bar"><h2 id="hubTitle"></h2><button id="hubClose" aria-label="Закрыть">${icon('close')}</button></div>
+  <section id="playerPane" hidden>
+    <form id="playerSearch" autocomplete="off">
+      <label>Riot ID<input id="publicId" placeholder="Имя#Тег" maxlength="44" required spellcheck="false"></label>
+      <label>Регион<select id="serverRegion"></select></label>
+      <button id="findPlayer">Обновить</button>
+    </form>
+    <small>OP.GG получает Riot ID и регион. Этот браузер запоминает последний найденный профиль.</small>
+    <p id="playerStatus" role="status"></p>
+    <div id="playerResult"></div>
+  </section>
+  <section id="salePane" hidden>
+    <p>Общий список OP.GG в RP. Наличие и цены на RU проверьте в клиенте игры.</p>
+    <div id="offers" aria-live="polite"></div>
+  </section>`;
 document.body.append(hub);
 const regions=['RU','EUW','EUNE','KR','NA','BR','JP','TR','OCE','LAN','LAS'];
 for(const code of regions)$('serverRegion').add(new Option(code,code));
@@ -27,7 +36,7 @@ function face(name){
   if(!c||!basePortrait(c))return el('span','✦');
   const img=el('img');img.src=basePortrait(c);img.alt='';img.onerror=()=>img.remove();return img;
 }
-let generation=0,controller,saleJob,saleCache,expiry;
+let searchJob,resultController,saleJob,saleCache,expiry;
 async function api(payload,signal){
   const res=await fetch(sharedRoster.api+(payload?'/player':'/sales'),{
     ...(payload?{method:'POST',body:JSON.stringify(payload)}:{}),
@@ -36,8 +45,8 @@ async function api(payload,signal){
   if(!res.ok)throw Object.assign(Error(),{status:res.status});
   return res.json();
 }
-function request(payload){
-  return api(payload,AbortSignal.any([controller.signal,AbortSignal.timeout(16000)]));
+function request(payload,signal){
+  return api(payload,AbortSignal.any([signal,AbortSignal.timeout(16000)]));
 }
 function errorMsg(error,fallback){
   return error.status===429?'Слишком много запросов. Повторите через минуту.':fallback;
@@ -56,30 +65,12 @@ function readPlayer(){
   }catch{}
 }
 function validId(id){return /^[\p{L}\p{M}\p{N} ]{3,16}#[\p{L}\p{N}]{3,5}$/u.test(id)&&id===id.trim()&&!id.includes(' #')}
-function controls(){
-  const p=readPlayer();
-  $('forgetPlayer').hidden=!p;
-  const refresh=!!p&&p.id===$('publicId').value.trim()&&p.region===$('serverRegion').value;
-  $('findPlayer').dataset.refresh=String(refresh);
-  $('findPlayer').textContent=refresh?'Обновить':'Найти';
-}
 function restore(){
   const p=readPlayer();
-  if(p&&!$('publicId').value&&!$('playerResult').childNodes.length){
-    $('publicId').value=p.id;$('serverRegion').value=p.region;
-    search(false);
-  }
-  controls();
+  $('publicId').value=p?.id||'';
+  $('serverRegion').value=p?.region||regions[0];
+  if(p)search(false);
 }
-$('publicId').oninput=controls;
-$('switchPlayer').onclick=()=>{
-  clearPlayer();$('publicId').value='';controls();$('publicId').focus();
-};
-$('forgetPlayer').onclick=()=>{
-  details.clear();lastHistory=null;
-  try{localStorage.removeItem(savedKey)}catch{}
-  $('switchPlayer').click();
-};
 function analysis(games,checked){
   const box=el('div','','formOverview'),f=form(games);
   box.append(el('h3','Последние матчи · '+games.length),el('small',[
@@ -100,9 +91,9 @@ function analysis(games,checked){
     card.append(el('small',title+(n!=null&&n!==f.n?' · '+n+' игр':'')),el('strong',val));
     metrics.append(card);
   };
-  metric('Победы · '+f.wins+' В / '+f.losses+' П',winRate(f.wins,f.n));
-  metric('В среднем · У / С / П',f.averages.map(decimal).join(' / '),f.metrics.kda.n);
-  const labels={kda:'Средний KDA',cs:'CS/мин',kp:'Участие в убийствах',damage:'Урон чемпионам/мин'};
+  metric('Винрейт',winRate(f.wins,f.n)+' · '+f.wins+' В / '+f.losses+' П');
+  metric('Среднее У / С / П',f.averages.map(decimal).join(' / '),f.metrics.kda.n);
+  const labels={kda:'Средний KDA',cs:'CS/мин',kp:'Участие в убийствах',damage:'Урон чемпионам / мин'};
   const changes=[];
   for(const [key,m] of Object.entries(f.metrics)){
     if(!m.n)continue;
@@ -164,7 +155,7 @@ function overview(p,user){
 }
 const details=new Map();
 let lastHistory;
-function gameRow(g,user,ticket){
+function gameRow(g,user,signal){
   const key=JSON.stringify([user.region,user.id,g.at,g.champion]);
   const line=el('details'),head=el('summary'),more=el('div','','gameMore');
   const outcome={WIN:'Победа',LOSE:'Поражение',REMAKE:'Переигровка',DRAW:'Ничья'};
@@ -180,12 +171,12 @@ function gameRow(g,user,ticket){
   line.append(head,more);
   let state='idle';
   line.ontoggle=async()=>{
-    if(!line.open||state!=='idle'||ticket!==generation)return;
+    if(!line.open||state!=='idle'||signal.aborted)return;
     state='pending';more.textContent='Загружаем детали…';
     try{
       const hit=details.get(key);
-      const data=hit?.until>Date.now()?hit.data:await request({...user,mode:'detail',at:g.at});
-      if(ticket!==generation)return;
+      const data=hit?.until>Date.now()?hit.data:await request({...user,mode:'detail',at:g.at},signal);
+      if(signal.aborted)return;
       if(data!==hit?.data){
         if(details.size>=40)details.delete(details.keys().next().value);
         details.set(key,{data,until:Date.now()+600000});
@@ -198,59 +189,92 @@ function gameRow(g,user,ticket){
       if(!more.childElementCount)more.textContent='Нет подробностей этой игры.';
       state='ready';
     }catch(error){
-      if(ticket!==generation)return;
+      if(signal.aborted)return;
       state='idle';more.textContent=errorMsg(error,error.status===404?'Обновите список игр повторным поиском.':'Нет деталей. Закройте и раскройте матч для повтора.');
     }
   };
   return line;
 }
-$('playerSearch').onsubmit=e=>{e.preventDefault();search($('findPlayer').dataset.refresh==='true')};
+$('playerSearch').onsubmit=e=>{
+  e.preventDefault();
+  const saved=readPlayer();
+  search(saved?.id===$('publicId').value.trim().normalize('NFC')&&saved.region===$('serverRegion').value);
+};
 async function search(refresh){
   const id=$('publicId').value.trim().normalize('NFC'),region=$('serverRegion').value;
-  const root=$('playerResult'),user={id,region},ticket=++generation;
-  controller?.abort();
+  const status=$('playerStatus'),user={id,region},key=JSON.stringify([region,id]);
+  if(searchJob?.key===key)return;
+  searchJob?.controller.abort();
+  searchJob=null;
   if(!validId(id)){
-    root.textContent='Введите Riot ID в формате Имя#Тег. Имя от 3 до 16 символов, тег от 3 до 5.';return;
-  }
-  controller=new AbortController();root.textContent='Ищем профиль…';
-  let p;
-  try{p=await request({...user,refresh,mode:'profile'})}
-  catch(error){
-    if(ticket===generation)root.textContent=errorMsg(error,'Профиль не получен. Проверьте Riot ID и регион или повторите позже.');
+    status.textContent='Введите Riot ID в формате Имя#Тег. Имя от 3 до 16 символов, тег от 3 до 5.';
     return;
   }
-  if(ticket!==generation)return;
-  if(!Array.isArray(p?.pool)||!Array.isArray(p?.ranks)){root.textContent='Не удалось подтвердить профиль.';return}
-  try{localStorage.setItem(savedKey,JSON.stringify(user))}catch{}
-  controls();
+  const controller=new AbortController();
+  const job={key,controller};
+  searchJob=job;
+  status.textContent='Ищем профиль…';
+  try{
+    const p=await request({...user,refresh,mode:'profile'},controller.signal);
+    if(controller.signal.aborted)return;
+    if(!Array.isArray(p?.pool)||!Array.isArray(p?.ranks)){
+      status.textContent='Не удалось подтвердить профиль.';
+      return;
+    }
+    try{localStorage.setItem(savedKey,JSON.stringify(user))}catch{}
+    status.textContent='';
+    resultController?.abort();
+    resultController=new AbortController();
+    await renderPlayer(p,user,key,refresh,resultController.signal);
+  }catch(error){
+    if(!controller.signal.aborted)status.textContent=errorMsg(error,'Профиль не получен. Проверьте Riot ID и регион или повторите позже.');
+  }finally{
+    if(searchJob===job)searchJob=null;
+  }
+}
+async function renderPlayer(p,user,key,refresh,signal){
   const history=el('div','Загружаем игры…','recentGames');
-  root.replaceChildren(overview(p,user),history);
+  history.setAttribute('aria-live','polite');
+  $('playerResult').replaceChildren(overview(p,user),history);
   let cached=false;
   try{
-    const key=JSON.stringify([region,id]);
-    const {games,checked}=await request({...user,refresh,mode:'matches'}).catch(error=>{
+    const {games,checked}=await request({...user,refresh,mode:'matches'},signal).catch(error=>{
       if(error.status!==503||lastHistory?.key!==key||lastHistory.until<=Date.now())throw error;
       cached=true;
       return lastHistory;
     });
-    if(ticket!==generation)return;
+    if(signal.aborted)return;
     for(const g of games)g.champion=localName(g.champion,g.riot);
     if(!cached)lastHistory={key,games,checked,until:Date.now()+600000};
     if(games.length)history.before(analysis(games,checked),el('h3','История · убийства / смерти / помощь'));
-    history.replaceChildren(...games.map(g=>gameRow(g,user,ticket)));
+    history.replaceChildren(...games.map(g=>gameRow(g,user,signal)));
     if(cached)history.prepend(el('small','История временно недоступна. Показаны сохранённые матчи.'));
     if(!games.length)history.textContent='У OP.GG нет недавних игр.';
-  }catch(error){if(ticket===generation)history.textContent=errorMsg(error,'История игр временно недоступна.')}
-};
-function clearPlayer(){
-  generation++;controller?.abort();$('playerResult').replaceChildren();
+  }catch(error){if(!signal.aborted)history.textContent=errorMsg(error,'История игр временно недоступна.')}
 }
-$('serverRegion').onchange=()=>{clearPlayer();controls()};
+function saleSavings(offer){
+  // Current OP.GG responses can omit the regular price.
+  const {originalCost,cost}=offer;
+  return Number.isFinite(originalCost)&&Number.isFinite(cost)&&cost>=0&&originalCost>=cost
+    ?originalCost-cost:null;
+}
+const saleNames=new Intl.Collator('ru');
+function compareSales(a,b){
+  const byRate=b.rate-a.rate;
+  if(byRate)return byRate;
+  const aSavings=saleSavings(a),bSavings=saleSavings(b);
+  if(aSavings!==bSavings){
+    if(aSavings===null)return 1;
+    if(bSavings===null)return -1;
+    return bSavings-aSavings;
+  }
+  return saleNames.compare(a.name,b.name)||a.riot-b.riot||a.skin-b.skin;
+}
 function paintSales(data){
   const root=$('offers'),now=Date.now();
-  const items=data.items.filter(x=>x.from<=now&&now<x.until);
+  const items=data.items.filter(x=>x.from<=now&&now<x.until).sort(compareSales);
   const grid=el('div','','saleGrid');
-  root.replaceChildren(el('small','Проверено '+date(data.checked)+' · ≈ обычная цена рассчитана по скидке с округлением до 5 RP.'));
+  root.replaceChildren(el('small','Проверено '+date(data.checked)));
   const missing=[];
   for(const x of items){
     const card=el('article'),title=el('strong',/[а-яё]/i.test(x.name)?x.name:'Образ · '+localName(x.champion,x.riot));
@@ -263,9 +287,12 @@ function paintSales(data){
       img.src='https://ddragon.leagueoflegends.com/cdn/img/champion/loading/'+c.id+'_'+x.skin+'.jpg';
       card.append(img);
     }
-    const price=el('div'),base=Math.round(x.cost/(1-x.rate)/5)*5;
-    price.append(el('s','≈ '+num(base)),el('b',num(x.cost)+' RP'));
-    card.append(el('em','−'+Math.round(x.rate*100)+'%'),title,price,el('small','До '+date(x.until)));
+    const price=el('div');
+    if(saleSavings(x)!==null)price.append(el('s',num(x.originalCost)));
+    if(Number.isFinite(x.cost)&&x.cost>=0)price.append(el('b',num(x.cost)+' RP'));
+    card.append(el('em','−'+Math.round(x.rate*100)+'%'),title);
+    if(price.childElementCount)card.append(price);
+    card.append(el('small','До '+date(x.until)));
     grid.append(card);
   }
   if(missing.length)resolveSkins(missing);
@@ -308,14 +335,24 @@ function sales(manual=false){
   }
   renderSales();
 }
-function tab(profile){
-  $('playerPane').hidden=!profile;$('salePane').hidden=profile;
-  $('playerTab').setAttribute('aria-pressed',String(profile));$('saleTab').setAttribute('aria-pressed',String(!profile));
-  clearTimeout(expiry);
-  if(profile){restore();$('publicId').focus()}else sales();
-}
-$('playerTab').onclick=()=>tab(true);
-$('saleTab').onclick=()=>tab(false);
 $('hubClose').onclick=()=>hub.close();
-hub.onclose=()=>{clearPlayer();clearTimeout(expiry);$('publicId').value='';$('offers').replaceChildren()};
-export function openHub(profile=true){hub.showModal();tab(profile)}
+hub.onclose=()=>{
+  searchJob?.controller.abort();searchJob=null;
+  resultController?.abort();
+  clearTimeout(expiry);
+  $('publicId').value='';
+  $('playerResult').replaceChildren();
+  $('playerStatus').textContent='';
+  $('offers').replaceChildren();
+};
+export function openHub(profile=true){
+  $('hubTitle').textContent=profile?'Профиль игрока':'Скидки на образы';
+  $('playerPane').hidden=!profile;
+  $('salePane').hidden=profile;
+  hub.showModal();
+  if(profile){
+    restore();
+    $('publicId').focus({preventScroll:true});
+  }else sales();
+  return hub;
+}
