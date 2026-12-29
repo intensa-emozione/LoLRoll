@@ -19,8 +19,9 @@ const roomRules=(()=>{
       [c.id,c.name,aliases[c.id]].some(v=>v&&normalizeName(v).includes(q)));
     $('banList').innerHTML=shown.map(c=>`<label class="banRow">
       <input type="checkbox" value="${c.id}" ${editable?'':'disabled'} ${bans.has(c.id)?'checked':''}>
-      ${art(c)}<span>${c.name}<small>${c.roles.map(r=>labels[r]).join(' · ')}</small></span></label>`).join('')||
+      ${listArt(c)}<span>${c.name}<small>${c.roles.map(r=>labels[r]).join(' · ')}</small></span></label>`).join('')||
       '<p class="empty">Нет совпадений</p>';
+    observePortraits($('banList'));
     $('banAll').disabled=!shown.length||onlyBanned;
     counts();
   }

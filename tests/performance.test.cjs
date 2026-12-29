@@ -27,3 +27,48 @@ const dir=process.env.LOLROLL_WORKER;
   await Promise.all([rosterMap(),rosterMap(),get('duo'),get('duo')]);
   assert.equal(reads,2);
 });
+(dir?test:test.skip)('concurrent state checks share one read but authorize each player and renew each heartbeat',async()=>{
+  const read=f=>fs.readFileSync(path.join(dir,f),'utf8');
+  const src=read('worker.mjs').replace(/^import .*$/m,'').replace('export default {','const worker={');
+  let now=Date.now(),reads=0,version=1,writes=0;
+  const code='ABCD2345';
+  const uid=()=>crypto.randomUUID();
+  let room={seq:7,players:Array.from({length:5},(_,i)=>({id:uid(),token:uid(),name:'Player '+i,seen:now})),
+    rules:{roles:[1,2,3,4,5],bans:[]},round:{id:uid(),start:now-6000}};
+  const env={BUCKET:{
+    async get(){
+      reads++;
+      const snapshot=structuredClone(room),etag=String(version);
+      return {etag,json:async()=>snapshot};
+    },
+    async put(key,value,{onlyIf}){
+      if(onlyIf.etagMatches!==String(version))return null;
+      writes++;room=JSON.parse(value);return {etag:String(++version)};
+    }
+  }};
+  const worker=new Function('env','Date',src+'\n'+read('rooms.js')+';return worker;')(env,{now:()=>now});
+  const get=async(user,extra={})=>{
+    const body=JSON.stringify({action:'state',code,token:user.token,seq:7,round:room.round.id,...extra});
+    return (await worker.fetch(new Request('https://example.org/rooms',{method:'POST',body}))).json();
+  };
+  const full=await get(room.players[0]);
+  assert.equal(full.players.length,5);
+  reads=0;
+  const responses=await Promise.all([...room.players,{token:uid()}].map(u=>get(u,{compact:1})));
+  assert.equal(reads,1);
+  assert.equal(responses.pop().error,'removed');
+  for(const r of responses)assert.deepEqual(r,{unchanged:true,received:now,now});
+  assert.equal(writes,0);
+  assert.equal((await get(room.players[0],{compact:1,seq:6})).players.length,5);
+  assert.equal((await get(room.players[0],{compact:1,round:'previous'})).round.id,room.round.id);
+  now+=41000;
+  const updated=await Promise.all(room.players.map(u=>get(u,{compact:1})));
+  assert(updated.every(r=>r.unchanged));
+  assert.equal(writes,5);
+  assert(room.players.every(u=>u.seen===now));
+  room.players[1].seen=now-151000;
+  const next=await get(room.players[0],{compact:1});
+  assert.equal(next.players.length,4);assert.equal(next.round,null);
+  assert.equal(next.seq,8);
+  console.log('Room body bytes with five players:',JSON.stringify(full).length,'->',JSON.stringify(responses[0]).length);
+});

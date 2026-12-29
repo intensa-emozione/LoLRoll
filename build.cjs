@@ -21,7 +21,7 @@ for(const [id,url] of Object.entries(${JSON.stringify(pictures)})){
 }
 </script>`;
 const html = read('index.html')
-  .replace(/<link rel="preload"[^>]*>/g,'')
+  .replace(/<link rel="(?:preload|preconnect)"[^>]*>/g,'')
   .replaceAll('assets/mark.svg',data('mark.svg','image/svg+xml'))
   .replace(/<link rel="stylesheet" href="style.css[^"]*">/,()=>'<style>'+css+'</style>')
   .replace(/<script defer src="[^"]+"><\/script>/g,'')

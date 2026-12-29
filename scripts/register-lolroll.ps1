@@ -2,7 +2,7 @@
 param([SecureString]$Secret)
 $ErrorActionPreference = 'Stop'
 $command = @{
-    name = 'lolroll'
+    name = 'lol'
     type = 1
     description = 'Собрать команду и разыграть чемпионов'
     contexts = @(0)
@@ -33,13 +33,24 @@ try {
         TimeoutSec = 20
     }
     $stage = 'register'
-    $result = Invoke-RestMethod @options -Method Post -ContentType 'application/json' -Body $payload
+    $current = Invoke-RestMethod @options -Method Get
+    $old = $current | Where-Object { $_.type -eq 1 -and $_.name -ceq 'lolroll' }
+    $result = $current | Where-Object { $_.type -eq 1 -and $_.name -ceq 'lol' }
+    if ($old -and $result) { throw 'Conflicting names' }
+    if ($old) {
+        $options.Uri = "$uri/$($old.id)"
+        $result = Invoke-RestMethod @options -Method Patch -ContentType 'application/json' -Body '{"name":"lol"}'
+        $options.Uri = $uri
+        if ($result.id -ne $old.id) { throw 'Changed command ID' }
+    } elseif (!$result) {
+        $result = Invoke-RestMethod @options -Method Post -ContentType 'application/json' -Body $payload
+    }
     $stage = 'verify'
     $commands = Invoke-RestMethod @options -Method Get
-    if (!$result.id -or !($commands | Where-Object { $_.name -eq 'lolroll' -and $_.id -eq $result.id })) {
+    if (!$result.id -or !($commands | Where-Object { $_.name -eq 'lol' -and $_.id -eq $result.id })) {
         throw 'Missing command'
     }
-    Write-Output '/lolroll registered and verified'
+    Write-Output '/lol registered and verified'
 } catch {
     $status = [int]$_.Exception.Response.StatusCode
     $code = 0

@@ -7,6 +7,17 @@ const uid=n=>String(100000000000000000n+BigInt(n));
 const host={id:uid(1)},guild=uid(10),app='1586730993048490066';
 const state=(n,channel=2,bot=false)=>({user_id:uid(n),channel_id:uid(channel),
   member:{user:{id:uid(n),bot}}});
+test('auto mode with missing runtime credentials cannot deal to a stale team',async()=>{
+  const session={edition:169,nonce:uid(4),rev:0,updated:Date.now(),voice:'auto',players:[host,{id:uid(2)}],picks:[]};
+  const env={BUCKET:{get:async()=>({json:async()=>session})}};
+  const dispatch=new Function('env',source+';return botDispatch')(env);
+  const response=await dispatch({id:uid(8),type:3,member:{user:host},guild_id:guild,channel_id:uid(7),
+    message:{id:uid(3),channel_id:uid(7),author:{id:app},interaction_metadata:{id:session.nonce}},
+    data:{custom_id:'lr:'+session.nonce+':0:roll'}});
+  assert.equal(response.data.flags,64);
+  assert.match(response.data.content,/обновить состав/);
+  assert.equal(session.rev,0);
+});
 test('voice states, bots, other channels, partial and oversized groups',()=>{
   const roster=new Function(source+';return voiceTeam')();
   const members=voice_states=>roster({voice_states},host)?.map(u=>u.id);

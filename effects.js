@@ -79,33 +79,45 @@ function camera(scene){
   canvas.className='trails';canvas.setAttribute('aria-hidden','true');
   scene.append(canvas);
   const ctx=canvas.getContext('2d');
+  let rays=[],lastSpeed,painted=false;
   function resize(){
     const w=Math.min(1800,scene.clientWidth),h=Math.min(850,scene.clientHeight);
+    if(!ctx||(rays.length&&w===canvas.width&&h===canvas.height))return;
     if(w!==canvas.width)canvas.width=w;
     if(h!==canvas.height)canvas.height=h;
+    // Keep the gradients in local coordinates; translation, length and
+    // intensity change each frame, but the palette and ray directions don't.
+    rays=Array.from({length:w<620?54:114},(_,i)=>{
+      const angle=i*2.39996,dx=Math.cos(angle)*w*.67,dy=Math.sin(angle)*h*.72;
+      const length=.04+.18*(i%7)/6,x=dx*length,y=dy*length;
+      const gradient=ctx.createLinearGradient(0,0,x,y);
+      const color=i%4?'94,245,255':'255,211,122';
+      gradient.addColorStop(0,'rgba('+color+',0)');
+      gradient.addColorStop(.88,'rgb('+color+')');
+      gradient.addColorStop(1,'rgba('+color+',0)');
+      return {dx,dy,x,y,gradient,width:.6+i%3*.55};
+    });
   }
   resize();
   const observer=new ResizeObserver(resize);observer.observe(scene);
   return {
     frame({speed,position}){
-      scene.style.setProperty('--speed',speed.toFixed(3));
-      if(!ctx)return;
+      const level=speed.toFixed(3);
+      if(level!==lastSpeed){scene.style.setProperty('--speed',level);lastSpeed=level}
+      if(!ctx||(!painted&&speed<.04))return;
       const w=canvas.width,h=canvas.height;
+      ctx.resetTransform();
       ctx.clearRect(0,0,w,h);
-      if(speed<.04)return;
-      ctx.globalAlpha=speed*.96;
-      for(let i=0;i<(w<620?54:114);i++){
-        const angle=i*2.39996,dx=Math.cos(angle)*w*.67,dy=Math.sin(angle)*h*.72;
+      painted=speed>=.04;
+      if(!painted)return;
+      for(let i=0;i<rays.length;i++){
+        const {dx,dy,x,y,gradient,width}=rays[i];
         const u=(i*.618+position*(5+i%6))%1;
-        const r=.21+u*.88,len=(.04+.18*(i%7)/6)*speed;
-        const x=w/2+dx*r,y=h/2+dy*r;
-        const g=ctx.createLinearGradient(x,y,x+dx*len,y+dy*len);
-        const color=i%4?'94,245,255':'255,211,122';
-        g.addColorStop(0,'rgba('+color+',0)');
-        g.addColorStop(.88,'rgba('+color+','+(.91*Math.sin(Math.PI*u))+')');
-        g.addColorStop(1,'rgba('+color+',0)');
-        ctx.strokeStyle=g;ctx.lineWidth=.6+i%3*.55;
-        ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x+dx*len,y+dy*len);ctx.stroke();
+        const r=.21+u*.88;
+        ctx.setTransform(speed,0,0,speed,w/2+dx*r,h/2+dy*r);
+        ctx.globalAlpha=speed*.96*.91*Math.sin(Math.PI*u);
+        ctx.strokeStyle=gradient;ctx.lineWidth=width/speed;
+        ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(x,y);ctx.stroke();
       }
     },
     close(){observer.disconnect();canvas.remove();scene.style.removeProperty('--speed')}
@@ -197,9 +209,17 @@ let introBuffer, introSource, introTicket=0;
 function prepareIntro(){
   if(!prefs.sound||!context||introBuffer)return;
   const ctx=context;
-  introBuffer=fetch(window.rollIntro||(adminPage?'../':'')+'assets/audio/start.wav?v=167',{signal:AbortSignal.timeout(4500)})
-    .then(r=>{if(!r.ok)throw Error();return r.arrayBuffer()})
-    .then(bytes=>ctx.decodeAudioData(bytes)).catch(()=>{introBuffer=null});
+  const path=(adminPage?'../':'')+'assets/audio/start.';
+  async function decode(url){
+    const r=await fetch(url,{priority:'high',signal:AbortSignal.timeout(4500)});
+    if(!r.ok)throw Error();
+    return ctx.decodeAudioData(await r.arrayBuffer());
+  }
+  // Both sources have identical PCM. Keep WAV for offline and legacy decoders.
+  introBuffer=(window.rollIntro?decode(window.rollIntro):decode(path+'flac').catch(error=>{
+    if(!prefs.sound||ctx!==context||error.name==='TimeoutError')throw error;
+    return decode(path+'wav?v=167');
+  })).catch(()=>{introBuffer=null});
 }
 function stopIntro(){
   introTicket++;

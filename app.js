@@ -28,7 +28,8 @@ function icon(id){
   return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="'+(id==='dice'?2.3:1.75)+'" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+paths[id]+'"/></svg>';
 }
 document.querySelectorAll('[data-icon]').forEach(b=>b.insertAdjacentHTML('afterbegin',icon(b.dataset.icon)));
-const labels=['Любая роль','Топ','Лес','Мид','Бот','Поддержка'];
+const roleButtons=Array.from($('roles').children);
+const labels=roleButtons.map(button=>button.querySelector('span').textContent);
 const defaults=new Map(champions.map(c=>[c.id,{...c}]));
 function validName(name){return typeof name==='string'&&name.trim().length>0&&name.length<=28&&!/[<>&]/.test(name)}
 if(typeof sharedRoster!=='undefined')sharedRoster.restore();
@@ -126,6 +127,13 @@ const filterButtons=[...$('filters').querySelectorAll('button')];
 function matches(c,{range,damage,role}){
   return c.roles.length>0&&(!range||range===c.range)&&(!damage||damage===c.damage)&&(!role||c.roles.includes(role));
 }
+const plurals=new Intl.PluralRules('ru');
+roleButtons.forEach((b,r)=>{
+  b.onclick=()=>{
+    if(spinning||prefs.role===r)return;
+    prefs.role=r;refreshPool();preview();persist();selectSound();
+  };
+});
 for(const b of filterButtons){
   b.onclick=()=>{
     if(spinning)return;
@@ -141,25 +149,28 @@ function refreshPool(){
   pool=champions.filter(c=>c.roles.length&&!excluded.has(c.id));
   if(!pool.length){pool=champions.filter(c=>c.roles.length);excluded.clear()}
   if(!pool.some(c=>matches(c,prefs))){prefs.range='';prefs.damage=''}
-  eligible=labels.map((_,role)=>pool.filter(c=>matches(c,{...prefs,role})));
+  eligible=labels.map(()=>[]);
+  for(const c of pool){
+    if((prefs.range&&prefs.range!==c.range)||(prefs.damage&&prefs.damage!==c.damage))continue;
+    eligible[0].push(c);
+    for(const role of c.roles)eligible[role].push(c);
+  }
   if(!eligible[prefs.role]?.length)prefs.role=0;
   for(const b of filterButtons){
     const [key,value]=Object.entries(b.dataset)[0];
     const active=prefs[key]===value;
     b.setAttribute('aria-pressed',active);
-    b.disabled=!pool.some(c=>matches(c,{...prefs,[key]:value}));
+    const filter={...prefs,[key]:value};
+    b.disabled=!pool.some(c=>matches(c,filter));
     b.title=b.disabled?'Нет подходящих чемпионов':active?'Нажмите ещё раз, чтобы снять фильтр':b.textContent;
   }
-  $('roles').innerHTML=labels.map((label,r)=>`<button aria-pressed="${prefs.role===r}" title="${label} · ${eligible[r].length}" ${!eligible[r].length?'disabled':''}>${icon(r)}<span>${label}</span></button>`).join('');
-  [...$('roles').children].forEach((b,r)=>{
-    b.onclick=e=>{
-      if(spinning||prefs.role===r)return;
-      prefs.role=r; refreshPool();preview();persist();selectSound();
-      if(e.detail===0)$('roles').children[r].focus({preventScroll:true});
-    };
+  roleButtons.forEach((b,r)=>{
+    b.setAttribute('aria-pressed',String(prefs.role===r));
+    b.title=labels[r]+' · '+eligible[r].length;
+    b.disabled=!eligible[r].length;
   });
   const n=eligible[prefs.role].length;
-  $('amount').textContent=n+' '+({one:'чемпион',few:'чемпиона',many:'чемпионов'})[new Intl.PluralRules('ru').select(n)]+' в пуле';
+  $('amount').textContent=n+' '+({one:'чемпион',few:'чемпиона',many:'чемпионов'})[plurals.select(n)]+' в пуле';
 }
 function basePortrait(c){
   if(c.image)return sharedRoster.photo(c.image);
@@ -197,6 +208,9 @@ function paint(pos,previewOnly=false){
     }
     const cls='card'+(item?.seal?' sealed':'')+(!item?' back':'')+(i===base?' focus':'');
     if(slot.className!==cls)slot.className=cls;
+    // Keep the next faces ready, but skip transform and filter work while
+    // the two outside slots are fully transparent.
+    if(x>=2.5){slot.style.opacity=0;continue}
     const depth=Math.sqrt(.14+d*d)-Math.sqrt(.14);
     const scale=1-.14*depth;
     const edge=Math.max(0,Math.min(1,(2.5-x)*2));
@@ -277,7 +291,7 @@ async function spin(){
   spinning=true;
   $('rooms').disabled=true;
   if($('config'))$('config').disabled=true;
-  initAudio();
+  initAudio(motionEnabled());
   const r=secret?.[1]||prefs.role||pick([1,2,3,4,5].filter(n=>eligible[n].length));
   const c=secret?lookup.get(secret[0]):pick(eligible[r]);
   const end=43, effect=effectFor(c,r);
@@ -300,11 +314,24 @@ async function spin(){
   if(quick&&ready)await Promise.race([ready,delay(1200)]);
   $('stage').classList.add('rolling');
   if(!quick){
-    const sources=new Set([c,...sequence.slice(7).map(item=>item.c).filter(Boolean)].map(basePortrait).filter(Boolean));
-    const images=Array.from(sources,url=>{
-      const img=new Image();img.src=url;return img;
-    });
-    await Promise.race([Promise.allSettled(images.map(img=>img.decode())),delay(550)]);
+    // The first hidden slot is index 6. Only wait for the leading cards and
+    // intro; later faces have several seconds to decode during acceleration.
+    const sources=new Set(sequence.slice(6).map(item=>item?.c&&basePortrait(item.c)).filter(Boolean));
+    const leading=prefs.sound&&introBuffer?[introBuffer]:[];
+    const warm=(url,priority)=>{
+      const img=new Image();
+      img.fetchPriority=priority;img.src=url;
+      return img.decode().catch(()=>{});
+    };
+    const queue=[...sources];
+    for(const url of queue.splice(0,3))leading.push(warm(url,'high'));
+    await Promise.race([Promise.all(leading),delay(550)]);
+    // Let audio and the visible edge finish before starting the rest.
+    const deck=sequence;
+    async function preload(){
+      while(queue.length&&deck===sequence&&spinning&&motionEnabled())await warm(queue.shift(),'low');
+    }
+    for(let i=0;i<4;i++)preload();
     await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
   }
   if(!quick)startIntro();

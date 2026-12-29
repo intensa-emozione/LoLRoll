@@ -670,12 +670,18 @@ async function directory(){
       }});
     });
     await p.click('#library');await p.fill('#search','Aatrox');
+    const check=p.locator('#list [data-id="Aatrox"] input');
+    await check.uncheck();
+    assert(await check.evaluate(input=>input===document.activeElement));
+    await check.press('Space');assert(await check.isChecked());
     await p.getByText('Только найденные').click();await p.click('#close');
     await p.click('#spin');await p.waitForSelector('#soloGuide .buildGrid',{state:'attached'});
     await p.click('#soloGuide .buildHead');
     const before=await anchors(p);
     await p.click('#stats');await p.waitForSelector('#directory[open]');
     assert.equal(await p.locator('#bookGrid [data-champ]').count(),174);
+    await p.waitForFunction(()=>document.querySelector('#bookGrid [data-champ] img')?.naturalWidth>0);
+    assert(await p.locator('#bookGrid img[data-portrait]').count()>0);
     assert.deepEqual(calls,[['Aatrox',1]]);
     const query=p.locator('#bookQuery');
     assert(await query.evaluate(el=>el===document.activeElement));
@@ -725,6 +731,44 @@ async function directory(){
   console.log('PASS directory both pages, search, partial, cache, late response, focus and scroll');
 }
 
+async function navigation(){
+  for(const suffix of ['',...(worker?['intensa-emozione/#'+checkKey]:[])]){
+    const p=await open(suffix);
+    if(suffix)await p.waitForSelector('#config');
+    await p.evaluate(()=>document.fonts.ready);
+    for(const width of [320,375,541,720,821,981,1024,1239,1240,1280,1366,1440,1600,1920,2560]){
+      for(const scale of width<1280?[1]:[1,1.25,1.5]){
+        await p.setViewportSize({width:Math.floor(width/scale),height:Math.floor(960/scale)});
+        const issues=await p.evaluate(()=>{
+          const header=document.querySelector('header').getBoundingClientRect();
+          const buttons=[...document.querySelectorAll('header .brand,nav button')];
+          const problems=[];
+          let edge=0;
+          for(const el of buttons){
+            const r=el.getBoundingClientRect();
+            if(r.left<edge||r.right>innerWidth||r.top<header.top||r.bottom>header.bottom||el.scrollWidth>el.clientWidth+1)problems.push(el.id||'brand');
+            edge=r.right;
+          }
+          if(new Set(buttons.slice(1).map(b=>b.offsetHeight)).size!==1)problems.push('height');
+          if(innerWidth>=1920&&innerHeight>=940&&document.documentElement.scrollHeight>innerHeight)problems.push('scroll');
+          return problems;
+        });
+        assert.deepEqual(issues,[],[!!suffix,width,scale,issues].join(' '));
+      }
+    }
+    await p.click('#stats');
+    for(const width of [1920,1280,1024,320]){
+      await p.setViewportSize({width,height:800});
+      await p.locator('#bookGrid .star').first().click();
+      assert(await p.evaluate(()=>[...document.querySelectorAll('.bookCard')].slice(0,8).every(c=>{
+        const box=c.getBoundingClientRect(),s=c.querySelector('.star').getBoundingClientRect();
+        return s.width===34&&s.height===34&&s.top-box.top===5&&box.right-s.right===5;
+      })));
+    }
+    await p.close();
+  }
+  console.log('PASS header geometry, desktop scale equivalents, favorite positions');
+}
 async function main(){
   const interactive=process.argv.includes('--demo');
   browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH,headless:!interactive});
@@ -732,7 +776,9 @@ async function main(){
     if(interactive||process.argv.includes('--demo-smoke')){
       await demo(!interactive);assert.deepEqual(errors,[]);return;
     }
+    if(process.env.NAV_ONLY){await navigation();assert.deepEqual(errors,[]);return}
     if(process.env.OLD_CLIENT){await mixedClients();assert.deepEqual(errors,[]);return}
+    if(!process.env.EDITOR_ONLY&&!process.env.EXTENDED_ONLY)await navigation();
     if(!process.env.EDITOR_ONLY&&!process.env.EXTENDED_ONLY){await catalogSync();await guideRace();await directory();await ornaments();await fullHD();await solo();await offlineBuild()}
     if(worker){
       if(!process.env.EDITOR_ONLY&&!process.env.EXTENDED_ONLY)await party();

@@ -2,33 +2,76 @@
 let dirty=false;
 const aliases={MonkeyKing:'Wukong',Nunu:'Nunu and Willump',Renata:'Renata Glasc'};
 const normalizeName=name=>name.toLowerCase().replaceAll('ё','е').replace(/[^a-zа-я0-9]/g,'');
+// Index the shared roster once. Server edits replace objects and invalidate names.
+let searchIndex;
+document.addEventListener('lolroll:roster',()=>{searchIndex=null});
 function findChampions(q){
-  return champions.filter(c=>[c.name,c.id,aliases[c.id],defaults.get(c.id)?.name]
-    .some(name=>name&&normalizeName(name).includes(q)));
+  if(!q)return champions.slice();
+  searchIndex??=champions.map(c=>[c,[c.name,c.id,aliases[c.id],defaults.get(c.id)?.name]
+    .filter(Boolean).map(normalizeName).join(' ')]);
+  return searchIndex.filter(([,text])=>text.includes(q)).map(([c])=>c);
+}
+// Keep full-resolution portraits, but don't fetch entire lists on open.
+function listArt(c){
+  return basePortrait(c)?'<div class="art portrait" data-portrait="'+c.id+'"></div>':art(c);
+}
+const pendingImages=new WeakMap();
+function observePortraits(root){
+  pendingImages.get(root)?.disconnect();
+  function show(node){
+    const c=lookup.get(node.dataset.portrait);
+    if(!c)return;
+    const url=basePortrait(c);
+    if(node.tagName==='IMG')node.src=url;
+    else node.style.backgroundImage='url("'+url+'")';
+    delete node.dataset.portrait;
+  }
+  const images=root.querySelectorAll('[data-portrait]');
+  if(!window.IntersectionObserver){images.forEach(show);return}
+  const observer=new IntersectionObserver(entries=>{
+    for(const entry of entries){
+      if(!entry.isIntersecting)continue;
+      observer.unobserve(entry.target);
+      if(root.contains(entry.target))show(entry.target);
+    }
+  },{root,rootMargin:'150px 0px'});
+  pendingImages.set(root,observer);
+  images.forEach(node=>observer.observe(node));
 }
 function changePool(items,include){
   for(const c of items){
     if(include)excluded.delete(c.id);
     else if(excluded.size<champions.length-1)excluded.add(c.id);
   }
-  dirty=true;refreshPool();persist();renderList();
+  dirty=true;refreshPool();persist();renderList(true);
 }
-function renderList(){
+function renderList(keepRows=false){
   const top=$('list').scrollTop,active=document.activeElement;
   const row=active.closest('.row')?.dataset.id;
   const bottom=$('bottom').contains(active);
   const q=normalizeName($('search').value);
-  visible=findChampions(q);
+  if(!keepRows)visible=findChampions(q);
   $('count').textContent='Выбрано '+pool.length+' из '+champions.length;
   const include=visible.some(c=>excluded.has(c.id));
   $('toggle').textContent=(include?'Добавить':'Исключить')+(q?' ('+visible.length+')':' все');
   $('toggle').disabled=!visible.length||(!include&&pool.length<=visible.length);
   $('toggle').style.opacity=$('toggle').disabled ? .4 : 1;
   $('toggle').onclick=()=>changePool(visible,include);
+  if(keepRows){
+    for(const input of $('list').querySelectorAll('input')){
+      const checked=!excluded.has(input.closest('.row').dataset.id);
+      if(input.checked!==checked)input.checked=checked;
+      const disabled=checked&&pool.length===1;
+      if(input.disabled!==disabled)input.disabled=disabled;
+    }
+    if(row&&active.disabled)$('search').focus({preventScroll:true});
+    return;
+  }
   $('list').innerHTML=visible.map(c=>`<div class="row" data-id="${c.id}">
     <label><input type="checkbox" ${excluded.has(c.id)?'':'checked'} ${pool.length===1&&c===pool[0]?'disabled':''}>
-    ${art(c)}<span>${effectFor(c)?'<b class="star" aria-label="Легендарный" title="Легендарный">✦</b> ':''}${c.name}<small>${c.roles.map(i=>labels[i]).join(' · ')}</small></span></label>
+    ${listArt(c)}<span>${effectFor(c)?'<b class="star" aria-label="Легендарный" title="Легендарный">✦</b> ':''}${c.name}<small>${c.roles.map(i=>labels[i]).join(' · ')}</small></span></label>
 </div>`).join('')||($('rosterStatus').textContent?'':'<p class="empty">Никого не нашли</p>');
+  observePortraits($('list'));
   $('bottom').innerHTML='<span>Найдено '+visible.length+'</span><button id="reset">Выбрать всех</button>';
   if(q&&visible.length){
     const only=document.createElement('button');
@@ -157,6 +200,9 @@ $('close').onclick=()=>$('panel').close();
   };
   const lane=$('laneFilter'),win=$('winFilter');
   lane.onchange=win.onchange=()=>{cards();grid.scrollTop=0};
+  const number=new Intl.NumberFormat('ru');
+  const tiles=new Map();
+  let lastLane;
   const catalogData=()=>typeof sharedRoster==='undefined'?null:sharedRoster.catalog;
   function rate(c){
     const role=Number(lane.value)||c.roles[0];
@@ -176,31 +222,39 @@ $('close').onclick=()=>$('panel').close();
     const meta=catalogData(),role=Number(lane.value),min=Number(win.value);
     const ago=meta&&Math.max(0,Math.floor((Date.now()-meta.at)/60000));
     $('metaStatus').textContent=meta?'Riot '+meta.patch+' · OP.GG · '+(ago>=30?'архив · ':'')+ago+' мин назад':'Локальный каталог · винрейты пока недоступны';
-    const list=findChampions(normalizeName(query.value)).filter(c=>(!only||stars.has(c.id))&&(!role||c.roles.includes(role))&&(!min||rate(c)?.value>=min));
+    if(role!==lastLane){tiles.clear();lastLane=role}
+    const rates=new Map();
+    const list=findChampions(normalizeName(query.value)).filter(c=>{
+      if((only&&!stars.has(c.id))||(role&&!c.roles.includes(role)))return false;
+      const wr=rate(c);
+      rates.set(c,wr);
+      return !min||wr?.value>=min;
+    });
     if(win.value!=='az')list.sort((a,b)=>{
-      const x=rate(a),y=rate(b);
+      const x=rates.get(a),y=rates.get(b);
       if(!x||!y)return Number(!!y)-Number(!!x);
       return (x.value-y.value)*(win.value==='up'?1:-1);
     });
     const nodes=document.createDocumentFragment();
     $('bookCount').textContent=list.length+' / '+champions.length;
     for(const c of list){
+      if(tiles.has(c)){nodes.append(tiles.get(c));continue}
       const card=document.createElement('button');
       card.dataset.champ=c.id;
       const name=document.createElement('span');
       name.textContent=c.name;
-      const wr=rate(c);
+      const wr=rates.get(c);
       if(wr){
         const tag=document.createElement('small');
         tag.textContent=labels[wr.role]+' · '+wr.value.toFixed(1)+'%';
-        card.title=wr.n.toLocaleString('ru')+' игр · OP.GG';
+        card.title=number.format(wr.n)+' игр · OP.GG';
         name.append(tag);
       }
       const src=basePortrait(c);
       if(src){
         const img=new Image();
-        img.loading='lazy';img.decoding='async';img.alt='';
-        img.onerror=()=>img.remove();img.src=src;card.append(img);
+        img.decoding='async';img.alt='';
+        img.onerror=()=>img.remove();img.dataset.portrait=c.id;card.append(img);
       }
       card.append(name);
       card.onclick=()=>{
@@ -211,11 +265,11 @@ $('close').onclick=()=>$('panel').close();
       const wrap=document.createElement('div'),star=document.createElement('button');
       wrap.className='bookCard';
       star.className='star';
+      star.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.4l2.96 6.14 6.74.92-4.9 4.74 1.2 6.68-6-3.19-6 3.19 1.2-6.68-4.9-4.74 6.74-.92Z"/></svg>';
       star.setAttribute('aria-label','Избранное · '+c.name);
       function paint(){
         const active=stars.has(c.id);
         star.setAttribute('aria-pressed',String(active));
-        star.textContent=active?'★':'☆';
       }
       paint();
       star.onclick=()=>{
@@ -229,14 +283,14 @@ $('close').onclick=()=>$('panel').close();
         }
       };
       wrap.append(card,star);
-      nodes.append(wrap);
+      tiles.set(c,wrap);nodes.append(wrap);
     }
     if(!list.length){
       const empty=document.createElement('p');
       empty.className='empty';empty.textContent=only&&!stars.size?'Нажмите ☆ на карточке, чтобы добавить чемпиона в избранное.':'Чемпионы не найдены';
       nodes.append(empty);
     }
-    grid.replaceChildren(nodes);
+    grid.replaceChildren(nodes);observePortraits(grid);
   }
   function showChampion(c){
     $('bookSearch').hidden=grid.hidden=true;
@@ -285,16 +339,21 @@ $('close').onclick=()=>$('panel').close();
     }
   };
   $('bookClose').onclick=()=>dialog.close();
-  dialog.onclose=()=>{selected=null;view.replaceChildren();grid.replaceChildren()};
+  dialog.onclose=()=>{pendingImages.get(grid)?.disconnect();tiles.clear();selected=null;view.replaceChildren();grid.replaceChildren()};
   document.addEventListener('lolroll:roster',()=>{
     if(!dialog.open)return;
-    const focused=document.activeElement.dataset.champ;
+    tiles.clear();
+    const active=document.activeElement;
+    const focused=active.closest('.bookCard')?.querySelector('[data-champ]')?.dataset.champ;
     const scroll=grid.scrollTop;
     cards();
     if(selected&&!lookup.has(selected))$('bookBack').click();
     else if(!selected){
       grid.scrollTop=scroll;
-      if(focused)([...grid.querySelectorAll("[data-champ]")].find(el=>el.dataset.champ===focused)||query).focus({preventScroll:true});
+      if(focused){
+        const wrap=tiles.get(lookup.get(focused));
+        (wrap?.querySelector(active.classList.contains('star')?'.star':'[data-champ]')||query).focus({preventScroll:true});
+      }
     }
   });
 })();

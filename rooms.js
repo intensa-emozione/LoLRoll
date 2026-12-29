@@ -72,7 +72,8 @@ async function request(action,s,extra={}){
   const before=performance.now();
   const response=await fetch(sharedRoster.api+'/rooms',{
     method:'POST',credentials:'omit',referrerPolicy:'no-referrer',cache:'no-store',
-    body:JSON.stringify({action,code:s.code,token:s.token,round:room?.round?.id,seq:room?.seq,...extra}),
+    body:JSON.stringify({action,code:s.code,token:s.token,round:room?.round?.id,seq:room?.seq,
+      compact:action==='state'&&s===session&&room?1:undefined,...extra}),
     signal:AbortSignal.timeout(9000)
   });
   const result=await response.json();
@@ -96,8 +97,12 @@ async function poll(){
   try{
     const next=await request('state',s);
     if(session!==s||actionPending)return;
-    connection(false);
-    update(next);plan(running()?1700:950);
+    if($('connection').classList.contains('lost')){
+      connection(false);
+      if(next.unchanged)buttons();
+    }
+    if(!next.unchanged)update(next);
+    plan(running()?1700:950);
   }catch(e){
     if(session!==s||actionPending)return;
     if(['missing','removed'].includes(e.reason))return depart(e.message);
@@ -266,8 +271,14 @@ function render(){
       const tiles=Array.from({length:3},()=>{
         const tile=document.createElement('div');tile.className='tile';belt.append(tile);return tile;
       });
+      let firstTile=-1;
       const draw=shift=>{
         const base=Math.floor(shift);
+        // Move each player's belt as a unit. Reposition the three recycled
+        // tiles only when a new one enters the reel.
+        belt.style.transform='translate3d(0,'+((base-shift)*100)+'%,0)';
+        if(firstTile===base)return;
+        firstTile=base;
         for(let i=base;i<base+3;i++){
           const tile=tiles[i%3];
           const sealed=!!effect&&i===steps;
@@ -276,7 +287,7 @@ function render(){
             tile.innerHTML=sealed?'<div class="seal"><span>✦</span></div>':art(c);
             tile.champ=c;tile.sealed=sealed;
           }
-          tile.style.transform='translate3d(0,'+((i-shift)*100)+'%,0)';
+          tile.style.transform='translate3d(0,'+((i-base)*100)+'%,0)';
         }
       };
       holders.push({column,belt,reel,pick,result,effect,draw});

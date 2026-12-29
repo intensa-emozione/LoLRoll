@@ -15,7 +15,7 @@ function fixture(clock=Date,voice){
   async function send(user,rev,op,extra={},stamp=String(Math.floor(Date.now()/1000)),bad=false,asyncEdit=false){
     const type=op==='ping'?1:!op?2:op==='save'?5:3;
     const body=JSON.stringify({application_id:app,token:asyncEdit?'fake':undefined,id:asyncEdit?String(BigInt(Date.now()-1420070400000)<<22n):type===2?nonce:id(++seq),type,guild_id:id(4),channel_id:id(3),
-      member:{user:{id:id(user)}},message,data:{name:'lolroll',custom_id:'lr:'+nonce+':'+rev+':'+op,...extra}});
+      member:{user:{id:id(user)}},message,data:{name:'lol',custom_id:'lr:'+nonce+':'+rev+':'+op,...extra}});
     const signature=crypto.sign(null,Buffer.from(stamp+body),privateKey).toString('hex');
     const res=await worker.fetch(new Request('https://example.org/discord/interactions',{method:'POST',body:bad?body+' ':body,
       headers:{'x-signature-ed25519':signature,'x-signature-timestamp':stamp}}),{},asyncEdit?{waitUntil:task=>tasks.push(task)}:undefined);
@@ -154,6 +154,43 @@ run('close races roll, exactly one edit',async()=>{
   assert.equal(responses.filter(r=>r.type===7).length,1);
   assert.equal(responses.find(r=>r.type===4).data.flags,64);
 });
+run('overlapping authorized clicks refresh voice once and release the guard on failure',async()=>{
+  let release,entered,calls=0;
+  const pending=new Promise(resolve=>release=resolve);
+  const started=new Promise(resolve=>entered=resolve);
+  const {send,read}=fixture(Date,async()=>{
+    if(++calls===2){entered();await pending;return null}
+    return [{id:id(1)},{id:id(2)}];
+  });
+  await send(1);
+  const first=send(1,0,'roll');
+  await started;
+  try{
+    const duplicates=await Promise.all(Array.from({length:7},()=>send(1,0,'roll')));
+    assert(duplicates.every(r=>r.data.flags===64));
+    assert.match((await send(2,0,'roll')).data.content,/ведущий/);
+    assert.equal(calls,2);
+  }finally{release()}
+  assert.equal((await first).data.flags,64);
+  const result=inspect(await send(1,0,'roll'))[1];
+  assert.equal((await (await read(result.url)).json()).picks.length,2);
+  assert.equal(calls,3);
+});
+run('transient PATCH errors retry, stale and non-idempotent deliveries do not',async t=>{
+  const worker=require('./worker.cjs')(workerDir,{changes:[],version:'0'},'test',Date,key);
+  const i={id:String(BigInt(Date.now()-1420070400000)<<22n),token:'fake'};
+  let attempts=0;
+  t.mock.method(global,'fetch',async()=>{
+    if(++attempts===1)throw Error('network');
+    return new Response(null,{status:attempts===2?204:503});
+  });
+  assert.equal(await worker.webhook(i,false,{}),true);
+  assert.equal(attempts,2);
+  assert.equal(await worker.webhook(i,true,{}),false);
+  assert.equal(attempts,3);
+  assert.equal(await worker.webhook({...i,guild_id:id(4),channel_id:id(3)},false,{}),false);
+  assert.equal(attempts,4);
+});
 run('voice refresh, failed lookup, manual fallback and solo',async()=>{
   let calls=0;
   const {send}=fixture(Date,async()=>++calls===1?[{id:id(1)}]:calls===2?[{id:id(1)},{id:id(2)}]:null);
@@ -187,4 +224,26 @@ run('slow voice lookup acknowledges then PATCHes only the original panel',async 
   assert(url.endsWith('/messages/@original'));
   assert.equal(options.method,'PATCH');
   assert.equal(inspect({data:JSON.parse(options.body)})[0].label,'Крутить ещё');
+});
+
+run('short slash command and signed rename preserve the command ID and sessions',async()=>{
+  const {send}=fixture();
+  assert.equal((await send(1,0,null,{name:'lolroll',type:1,id:id(15)})).data.flags,64);
+  assert.equal((await send(1)).type,4);
+  const src=require('node:fs').readFileSync(require('node:path').join(workerDir,'discord.js'),'utf8');
+  const methods=[];
+  const old={name:'lolroll',id:id(15),application_id:app,type:1};
+  const net=async(url,opt)=>{
+    assert(url.endsWith('/commands/'+old.id));
+    methods.push(opt.method);
+    if(opt.method==='PATCH'){
+      assert.deepEqual(JSON.parse(opt.body),{name:'lol'});
+      old.name='lol';
+    }
+    return Response.json(old);
+  };
+  const rename=new Function('fetch','env',src+';voiceKey=async()=>"test";return renameRollCommand;')(net,{DISCORD_BOT_TOKEN:true,DISCORD_UNWRAP_KEY:true});
+  assert(await rename(old.id));assert(await rename(old.id));
+  old.name='other';assert.equal(await rename(old.id),false);
+  assert.deepEqual(methods,['GET','PATCH','GET','GET']);
 });

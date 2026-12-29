@@ -57,7 +57,12 @@ h1,h2{font:600 clamp(36px,min(5vw,7.3vh),82px)/1.12 var(--serif);margin:10px 0 0
 .back>svg{position:absolute;inset:0;width:100%;height:100%;filter:drop-shadow(0 0 5px #ffb70044)}
 .back:after{border:none;background:linear-gradient(112deg,transparent 30%,#fff2 50%,transparent 70%);animation:sheen 5s infinite}
 @keyframes sheen{0%,55%{transform:translateX(-140%)}100%{transform:translateX(140%)}}
-.controls{display:grid;justify-items:center}
+.controls{display:grid;justify-items:center;width:100%}
+@media(min-width:981px){
+  nav button[data-icon]:not(:has(svg))::before{content:"";width:21px;flex:none}
+  #roles button:not(:has(svg))::after{content:"";width:23px;order:-1}
+  #spin:not(:has(svg)) span{padding-left:41px}
+}
 #roles{display:flex;border:1px solid var(--line);padding:4px;background:#040e19df;box-shadow:0 5px 25px #0005;border-radius:7px}
 #roles button{padding:0 clamp(12px,1.6vw,32px);height:clamp(42px,5.6vh,60px);color:#c3d0db;font-weight:500;position:relative;border-radius:4px}
 #roles button svg{color:#94aebb;width:23px;height:23px}
@@ -872,7 +877,7 @@ body:has(#directory[open]){overflow:hidden}
  #bookGrid span small{font-size:11px}
 }
 
-.bookCard{position:relative;min-width:0}
+.bookCard{position:relative;min-width:0;content-visibility:auto}
 #bookGrid button.star{position:absolute;top:3px;right:3px;width:34px;height:34px;align-items:center;font:23px/1 system-ui;background:#031324ed;border-radius:50%;color:#fff3cd}
 #bookGrid .star[aria-pressed=true],#favorites[aria-pressed=true]{color:#ffdc75;border-color:#ffdc75;background:#483519}
 #favorites,#duo,#duoSpin{border:1px solid #ac8b52;border-radius:5px;padding:5px 10px;width:auto;white-space:nowrap;color:#f5dc9e}
@@ -902,3 +907,38 @@ body:has(#directory[open]){overflow:hidden}
 /* Keep the initial title on the same line while Imperial is in flight. */
 @font-face{font-family:TitleFallback;src:local("Georgia Bold"),local("Times New Roman Bold"),local("Liberation Serif Bold"),local("DejaVu Serif Bold");font-weight:700;size-adjust:74%}
 .intro h1{font-family:Imperial,TitleFallback,Georgia,serif}
+
+/* Navigation and collection controls */
+header{width:100%;padding-inline:clamp(8px,1.6vw,42px);gap:clamp(6px,1vw,22px)}
+header .brand{flex:none;white-space:nowrap;font-size:clamp(16px,1.55vw,28px);gap:clamp(5px,.65vw,12px)}
+header nav{--h:clamp(36px,4.6vh,44px);--gap:clamp(5px,.5vw,12px);flex:1;justify-content:flex-end;gap:var(--gap);margin:0}
+header nav :is(#duo,button){position:relative;white-space:nowrap;height:var(--h);min-height:0;gap:7px;padding:0 clamp(8px,.85vw,22px);font:700 clamp(14px,1.1vw,18px)/1 var(--display);letter-spacing:.025em;border-radius:4px;border:1px solid #aa8c54a8;color:#f5dcab;background:linear-gradient(#1b2b38,#071421);box-shadow:inset 0 0 12px #cdab660d}
+header nav :is(#duo,#rooms){border-color:#308c96;color:#c9f8f6;background:linear-gradient(#114152,#072230)}
+header nav #duo svg{color:#61e5de}
+header nav :is(#motion,#sound){margin:0;width:var(--h);padding:0;border-radius:50%}
+header nav :is(#stats,#config,#library + #past,#motion){margin-left:var(--gap)}
+header nav :is(#duo,button):is(:hover,:focus-visible){border-color:#f3d9a1;box-shadow:inset 0 0 14px #f3d9a120}
+header nav button:focus-visible{outline:2px solid #69dbdf;outline-offset:2px}
+@media(min-width:981px){
+ header nav :is(#duo,#rooms,#stats){flex:1.48 1 0;max-width:440px;min-width:max-content}
+ header nav :is(#library,#past,#config){flex:1 1 0;max-width:300px;min-width:max-content}
+}
+@media(min-width:1240px){header nav :is(#library,#past,#config) span{display:inline}}
+@media(max-width:1239px){header nav :is(#library,#past,#config) span{display:none}}
+@media(max-width:980px){
+ header nav :is(#duo,button){width:var(--h);min-width:0;padding:0}
+ header nav #duo{width:auto;padding-inline:7px}
+ header nav #duo svg{display:none}
+}
+@media(max-width:720px){
+ header nav{--h:clamp(28px,7vw,35px);--gap:3px}
+ header nav #duo{font:600 12px system-ui;padding-inline:4px}
+ header .brand{font-size:clamp(13px,2.7vw,17px)}
+ header nav :is(#stats,#config,#library + #past,#motion){margin:0}
+}
+@media(max-width:540px){header .brand span{display:none}}
+@media(max-width:365px){header{padding-inline:4px;gap:3px}header nav{--gap:2px}}
+#bookGrid button.star{display:grid;place-items:center;top:5px;right:5px;margin:0;padding:0;line-height:0;transition:background .16s,color .16s,border-color .16s}
+#bookGrid button.star svg{width:20px;height:20px;stroke:currentColor;stroke-width:1.75;stroke-linejoin:round;color:inherit;fill:none}
+#bookGrid button.star[aria-pressed=true] svg{fill:currentColor}
+#bookGrid button.star:focus-visible{outline-offset:1px}

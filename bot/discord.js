@@ -7,7 +7,7 @@ const botRow=(...components)=>({type:1,components});
 const noMentions={parse:[]};
 const botNotice=content=>({type:4,data:{flags:64,content,allowed_mentions:noMentions}});
 const outdated='Панель обновилась. Используйте её актуальные кнопки.';
-async function discordInteraction(request,ctx){
+async function discordInteraction(request,ctx,catalogCtx){
   if(request.method!=='POST')return new Response(null,{status:405});
   const key=env.DISCORD_PUBLIC_KEY;
   const stamp=request.headers.get('x-signature-timestamp');
@@ -27,7 +27,7 @@ async function discordInteraction(request,ctx){
   if(i.type===1)return Response.json({type:1});
   if(![2,3,5].includes(i.type)||!snowflake(i.id)||!snowflake(i.member?.user?.id)||
      !snowflake(i.guild_id)||!snowflake(i.channel_id)||i.member.user.bot)return reject();
-  const work=botDispatch(i).catch(()=>botNotice('Не удалось обновить панель. Повторите действие.'));
+  const work=botDispatch(i,catalogCtx).catch(()=>botNotice('Не удалось обновить панель. Повторите действие.'));
   if(!ctx?.waitUntil || !i.token)return Response.json(await work);
   // Acknowledge slow storage operations before Discord's 3-second deadline.
   let timer;
@@ -47,15 +47,26 @@ async function discordInteraction(request,ctx){
 
 async function botWebhook(i,follow,data){
   const created=Number((BigInt(i.id)>>22n)+1420070400000n);
+  const url='https://discord.com/api/v10/webhooks/'+botApp+'/'+encodeURIComponent(i.token);
+  const body=JSON.stringify(data);
   for(let n=0;n<3;n++){
     if(Date.now()-created>890000)return false;
-    const url='https://discord.com/api/v10/webhooks/'+botApp+'/'+encodeURIComponent(i.token);
-    const res=await fetch(follow?url:url+'/messages/@original',{
-      method:follow?'POST':'PATCH',redirect:'error',signal:AbortSignal.timeout(4500),
-      headers:{'Content-Type':'application/json'},body:JSON.stringify(data)
-    });
-    if(res.status!==429)return res.ok;
-    const delay=Number(res.headers.get('retry-after')??(await res.json()).retry_after);
+    if(n&&!follow&&i.guild_id&&i.channel_id){
+      // A newer round or reset can win while a timed-out edit is in transit.
+      const current=await env.BUCKET.get('discord/'+i.guild_id+'/'+i.channel_id);
+      if(!current||(await current.json()).last!==i.id)return false;
+    }
+    let res;
+    try{
+      res=await fetch(follow?url:url+'/messages/@original',{
+        method:follow?'POST':'PATCH',redirect:'error',signal:AbortSignal.timeout(4500),
+        headers:{'Content-Type':'application/json'},body
+      });
+    }catch{if(follow)return false}
+    if(res?.ok)return true;
+    // Only retry ambiguous failures for idempotent edits. Never duplicate a follow-up.
+    if(n===2||(res?.status!==429&&(follow||res?.status<500)))return false;
+    const delay=res?.status===429?Number(res.headers.get('retry-after')??(await res.json()).retry_after):0.25*(n+1);
     if(!Number.isFinite(delay)||delay<0||delay>8)return false;
     await new Promise(resolve=>setTimeout(resolve,delay*1000+100));
   }
@@ -161,7 +172,7 @@ function botLine(pick){
 }
 function botPanel(r){
   const panel=(parts,gold=false)=>({flags:32768,allowed_mentions:noMentions,components:[botBox(parts,gold)]});
-  if(r.closed)return panel([botText('### '+botTitle+' · Сеанс закрыт\n-# Новый сеанс — /lolroll')]);
+  if(r.closed)return panel([botText('### '+botTitle+' · Сеанс закрыт\n-# Новый сеанс — /lol')]);
   const prefix='lr:'+r.nonce+':'+r.rev+':';
   const result=r.picks.length>0;
   const mode=r.voice==='lost'?'Голосовой состав недоступен · выберите друзей или играйте соло':
@@ -209,9 +220,34 @@ function botDeal(players,roster,previous){
   }
   return players.map(({id})=>picks.find(p=>p.id===id));
 }
-async function botDispatch(i){
+// Suppress duplicate work only inside this isolate, after authorization. The
+// conditional write still decides races across isolates and with close/reset.
+const activeRolls=new Set();
+// A signed invocation of the previous global command can migrate only its
+// own Discord ID. Never create duplicates or overwrite another command.
+async function renameRollCommand(id){
+  if(!snowflake(id)||!voiceEnabled())return false;
+  const url='https://discord.com/api/v10/applications/'+botApp+'/commands/'+id;
+  const token=await voiceKey();
+  async function command(method){
+    const res=await fetch(url,{method,headers:{Authorization:'Bot '+token,'Content-Type':'application/json'},
+      redirect:'error',signal:AbortSignal.timeout(4500),body:method==='PATCH'?JSON.stringify({name:'lol'}):undefined});
+    if(!res.ok)return null;
+    const cmd=await res.json();
+    return cmd.id===id&&cmd.application_id===botApp&&cmd.type===1&&!cmd.guild_id?cmd:null;
+  }
+  const old=await command('GET');
+  if(old?.name==='lol')return true;
+  if(old?.name!=='lolroll')return false;
+  return (await command('PATCH'))?.name==='lol';
+}
+async function botDispatch(i,ctx){
   const user=i.member.user,command=i.type===2;
-  if(command&&i.data?.name!=='lolroll')return botNotice('Используйте /lolroll');
+  if(command&&i.data?.name==='lolroll'&&i.data.type===1){
+    const ok=await renameRollCommand(i.data.id);
+    return botNotice(ok?'Команда обновлена. Запустите /lol.':'Обновление команды временно недоступно.');
+  }
+  if(command&&i.data?.name!=='lol')return botNotice('Используйте /lol');
   const key='discord/'+i.guild_id+'/'+i.channel_id;
   const obj=await env.BUCKET.get(key);
   let r=obj?await obj.json():null;
@@ -224,7 +260,7 @@ async function botDispatch(i){
     if(active&&r.nonce===i.id)return r.rev===0?{type:4,data:botPanel(r)}:botNotice(outdated);
     if(active&&!(r.players[0].id===user.id&&i.data.options?.[0]?.value==='reset')){
       return botNotice('Уже открыто · '+(r.message?'https://discord.com/channels/'+i.guild_id+'/'+i.channel_id+'/'+r.message:
-        'Панель выше в этом канале. Если её удалили, ведущий может вызвать /lolroll mode:reset.'));
+        'Панель выше в этом канале. Если её удалили, ведущий может вызвать /lol mode:reset.'));
     }
     r={edition:169,nonce:i.id,rev:0,players:[botPlayer(user)],picks:[]};
     if(voiceEnabled()){
@@ -233,7 +269,7 @@ async function botDispatch(i){
       r.voice=people?'auto':'lost';
     }
   }else{
-    if(!active)return botNotice('Откройте свежую панель через /lolroll.');
+    if(!active)return botNotice('Откройте свежую панель через /lol.');
     const msg=i.message,binding=msg?.interaction_metadata?.id||msg?.interaction?.id;
     if(i.type!==3||!snowflake(msg?.id)||msg.channel_id!==i.channel_id||msg.author?.id!==botApp||
        (r.message?msg.id!==r.message:binding!==r.nonce))return botNotice(outdated);
@@ -260,30 +296,39 @@ async function botDispatch(i){
       r.players=[botPlayer(user),...ids.map(id=>botPlayer(resolved.users[id]))];
       r.picks=[];delete r.share;
     }else if(op==='roll'){
-      const previous=r.picks.length?r.picks:r.previous||[];
-      if(voiceEnabled()&&(!r.voice||r.voice==='auto')){
-        const people=await voiceRoster(i);
-        if(!people)return botNotice('Не удалось обновить состав. Подождите несколько секунд или выберите игроков вручную. Для соло выберите только себя.');
-        r.players=people;
-        r.voice='auto';
-      }else if(r.voice==='lost')r.voice='manual';
-      const picks=botDeal(r.players,await rosterMap(),previous);
-      if(!picks)return botNotice('Недостаточно разных чемпионов и ролей.');
-      delete r.previous;
-      r.picks=picks;
-      r.share=crypto.randomUUID().replaceAll('-','');
-      const snapshot={expires:now+shareWindow,picks:picks.map(p=>({id:p.champ.id,role:p.role}))};
-      await env.BUCKET.put('discord-result/'+r.share,JSON.stringify(snapshot));
-      r.round=(r.round||0)+1;
+      if(activeRolls.has(prefix))return botNotice('Раздача уже идёт.');
+      activeRolls.add(prefix);
+      try{
+        const previous=r.picks.length?r.picks:r.previous||[];
+        if(r.voice==='auto'||!r.voice&&voiceEnabled()){
+          const people=voiceEnabled()?await voiceRoster(i):null;
+          if(!people)return botNotice('Не удалось обновить состав. Подождите несколько секунд или выберите игроков вручную. Для соло выберите только себя.');
+          r.players=people;
+          r.voice='auto';
+        }else if(r.voice==='lost')r.voice='manual';
+        const picks=botDeal(r.players,await rosterMap(ctx),previous);
+        if(!picks)return botNotice('Недостаточно разных чемпионов и ролей.');
+        delete r.previous;
+        // The text panel never needs portraits, sounds, stats or other card metadata.
+        r.picks=picks.map(({id,role,champ})=>({id,role,champ:{id:champ.id,name:champ.name,legendary:champ.legendary}}));
+        r.share=crypto.randomUUID().replaceAll('-','');
+        const snapshot={expires:Date.now()+shareWindow,picks:picks.map(p=>({id:p.champ.id,role:p.role}))};
+        await env.BUCKET.put('discord-result/'+r.share,JSON.stringify(snapshot));
+        r.round=(r.round||0)+1;
+        return await savePanel();
+      }finally{activeRolls.delete(prefix)}
     }else return botNotice(outdated);
-    r.rev++;
   }
-  r.updated=Date.now();r.last=i.id;
-  const saved=await env.BUCKET.put(key,JSON.stringify(r),{onlyIf:obj?{etagMatches:obj.etag}:{etagDoesNotMatch:'*'}});
-  if(!saved){
-    if(r.share&&oldShare!==r.share)await env.BUCKET.delete('discord-result/'+r.share);
-    return botNotice(outdated);
+  return savePanel();
+  async function savePanel(){
+    if(!command)r.rev++;
+    r.updated=Date.now();r.last=i.id;
+    const saved=await env.BUCKET.put(key,JSON.stringify(r),{onlyIf:obj?{etagMatches:obj.etag}:{etagDoesNotMatch:'*'}});
+    if(!saved){
+      if(r.share&&oldShare!==r.share)await env.BUCKET.delete('discord-result/'+r.share);
+      return botNotice(outdated);
+    }
+    if(oldShare&&oldShare!==r.share)await env.BUCKET.delete('discord-result/'+oldShare).catch(()=>{});
+    return {type:command?4:7,data:botPanel(r)};
   }
-  if(oldShare&&oldShare!==r.share)await env.BUCKET.delete('discord-result/'+oldShare).catch(()=>{});
-  return {type:command?4:7,data:botPanel(r)};
 }
