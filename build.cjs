@@ -6,9 +6,10 @@ const css = read('style.css')
   .replaceAll('assets/mark.svg',data('mark.svg','image/svg+xml'))
   .replace('assets/relics.png',data('relics.png','image/png'))
   .replace('assets/relics2.png',data('relics2.png','image/png'))
-  .replace('assets/valley.png',data('valley.png','image/png'))
-  .replace('assets/cormorant-sc.ttf',data('cormorant-sc.ttf','font/ttf'))
-  .replace('assets/spectral.ttf',data('spectral.ttf','font/ttf'));
+  .replace('@media(max-aspect-ratio:2/3){:root{--valley:url(assets/valley-portrait.webp)}}','')
+  .replace('assets/valley.webp',data('valley.webp','image/webp'))
+  .replace('assets/cormorant-sc.woff2',data('cormorant-sc.woff2','font/woff2'))
+  .replace('assets/spectral.woff2',data('spectral.woff2','font/woff2'));
 const pictures = Object.fromEntries(fs.readdirSync('assets/champions').map(file=>[
   file.split('.')[0],data('champions/'+file,file.endsWith('.png')?'image/png':'image/jpeg')
 ]));
@@ -20,6 +21,7 @@ for(const [id,url] of Object.entries(${JSON.stringify(pictures)})){
 }
 </script>`;
 const html = read('index.html')
+  .replace(/<link rel="preload"[^>]*>/g,'')
   .replaceAll('assets/mark.svg',data('mark.svg','image/svg+xml'))
   .replace(/<link rel="stylesheet" href="style.css[^"]*">/,()=>'<style>'+css+'</style>')
   .replace(/<script defer src="[^"]+"><\/script>/g,'')

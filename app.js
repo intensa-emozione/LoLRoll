@@ -95,9 +95,9 @@ function mix(){
   mixer.connect(limiter).connect(context.destination);
   return mixer;
 }
-function initAudio(){
+function initAudio(intro=true){
   if(!prefs.sound)return;
-  try{context??=new AudioContext();context.resume().catch(()=>{});prepareIntro()}catch{}
+  try{context??=new AudioContext();context.resume().catch(()=>{});if(intro)prepareIntro()}catch{}
 }
 function tone(hz,duration=.08,volume=.05,delay=0){
   if(!prefs.sound||!context)return;
@@ -185,11 +185,13 @@ const slots=Array.from({length:7},()=>{
   const el=document.createElement('div');$('deck').append(el);return el;
 });
 let sequence=[],position=3;
-function paint(pos){
+function paint(pos,previewOnly=false){
   position=pos;
   const base=Math.round(pos);
   for(let i=base-3;i<=base+3;i++){
     const slot=slots[(i+7)%7], d=i-pos, x=Math.abs(d), item=sequence[i];
+    // The two outer preview slots are fully transparent. Hydrate them on the first moving frame.
+    if(previewOnly&&x>=3){slot.style.opacity=0;continue}
     if(slot.item!==item||!slot.firstChild){
       slot.innerHTML=face(item);slot.item=item;
     }
@@ -227,7 +229,7 @@ function preview(){
   }
   $('spin').querySelector('span').textContent='Крутить';
   $('announcement').textContent='';
-  paint(3);
+  paint(3,true);
 }
 const runes=[...document.querySelectorAll('.rune')];
 const runePicks={blade:['Garen',1],nova:['user-b75eaf3c-77a7-4408-8e56-b92422fe14d5',4]};

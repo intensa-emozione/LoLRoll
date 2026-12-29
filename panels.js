@@ -324,7 +324,7 @@ $('close').onclick=()=>$('panel').close();
   }
   async function draw(){
     const token=++run;
-    initAudio();spin.disabled=true;cards.replaceChildren();
+    initAudio(false);spin.disabled=true;cards.replaceChildren();
     summary.textContent='Подбираем пару…';
     try{
       const data=await load();

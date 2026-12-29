@@ -105,7 +105,10 @@ const sharedRoster=(()=>{
     const current=++ticket;
     if(!loaded&&!failures)status('Загружаем общие карты…');
     try{
-      const data=await request('/roster'+(catalog?'?at='+catalog.at:''));
+      const data=await request('/roster'+(catalog?'?at='+catalog.at+'&v='+encodeURIComponent(version):''));
+      if(current===ticket&&data.unchanged===true&&data.version===version&&data.at===catalog?.at){
+        pending=null;loaded=true;failures=0;status('');return;
+      }
       if(current===ticket){pending=prepare(data);flush()}
     }catch{if(current===ticket)failed()}finally{reading=false}
   }

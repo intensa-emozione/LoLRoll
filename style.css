@@ -1,10 +1,12 @@
-@font-face{font-family:Spectral;src:url(assets/spectral.ttf);font-weight:600}
+:root{--valley:url(assets/valley.webp)}
+@media(max-aspect-ratio:2/3){:root{--valley:url(assets/valley-portrait.webp)}}
+@font-face{font-family:Spectral;src:url(assets/spectral.woff2);font-weight:600}
 :root{color-scheme:dark;--gold:#edca85;--ink:#07131f;--line:#cfa65b66;--card:min(17vw,26vh,260px);--serif:Spectral,Georgia,serif}
 *{box-sizing:border-box}
 [hidden]{display:none!important}
 body{margin:0;background:#030d18;color:#f8eed6;font:16px "Segoe UI",sans-serif;min-height:100svh;display:flex;flex-direction:column;isolation:isolate}
 body:before,#sky{content:"";position:fixed;inset:0;pointer-events:none;z-index:-1;overflow:hidden}
-body:before{background:linear-gradient(#020a15b8,#05102040 35%,#02111b70 59%,#020b15ed 96%),url(assets/valley.png) center/cover}
+body:before{background:linear-gradient(#020a15b8,#05102040 35%,#02111b70 59%,#020b15ed 96%),var(--valley) center/cover}
 #sky i,#stage i{position:absolute;background:#ffdb87;box-shadow:0 0 7px 1px #ffae45;border-radius:100%;animation:drift 7s infinite ease-in-out alternate}
 @keyframes drift{from{opacity:.12;transform:translateY(20px)}to{opacity:.88;transform:translateY(-28px)}}
 button,input{color:inherit;font:inherit;background:none;border:none}
@@ -289,7 +291,7 @@ button{transition:background-color .2s,box-shadow .2s,filter .2s,transform .2s,c
 #form .bar{flex-wrap:wrap}
 
 /* LolRoll 1.4 */
-@font-face{font-family:Imperial;src:url(assets/cormorant-sc.ttf);font-weight:700;font-display:swap}
+@font-face{font-family:Imperial;src:url(assets/cormorant-sc.woff2);font-weight:700;font-display:swap}
 :root{--gold:#e4c687;--line:#c8aa6e78;--display:Imperial,Georgia,serif}
 body{background:#010a13;color:#f0e6d2}
 header{background:linear-gradient(180deg,#010a13,#091428ed);border-top:2px solid #c8aa6e;border-bottom-color:#785a28}
@@ -897,3 +899,6 @@ body:has(#directory[open]){overflow:hidden}
  #past span,#library span{display:none}
 }
 #duoCards .buildHead:after{visibility:hidden}
+/* Keep the initial title on the same line while Imperial is in flight. */
+@font-face{font-family:TitleFallback;src:local("Georgia Bold"),local("Times New Roman Bold"),local("Liberation Serif Bold"),local("DejaVu Serif Bold");font-weight:700;size-adjust:74%}
+.intro h1{font-family:Imperial,TitleFallback,Georgia,serif}
