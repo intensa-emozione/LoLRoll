@@ -23,7 +23,7 @@ for(const [id,url] of Object.entries(${JSON.stringify(pictures)})){
 }
 </script>`;
 const html = read('index.html')
-  .replace('assets/spaten.png',data('spaten.png','image/png'))
+  .replace('assets/sorcery-rune.png',data('sorcery-rune.png','image/png'))
   .replace(/<link rel="(?:preload|preconnect)"[^>]*>/g,'')
   .replaceAll('assets/mark.svg',data('mark.svg','image/svg+xml'))
   .replace(/<link rel="stylesheet" href="style.css[^"]*">/,()=>'<style>'+css+'</style>')

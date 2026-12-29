@@ -96,10 +96,11 @@ export function riotTips(c,field){
   }
   return out.slice(0,2);
 }
+let skillSerial=0;
 export async function showKit(root,id,role,patch){
   const {c,patch:actual}=await kit(id,patch);
   if(!root.isConnected)return;
-  const title=el('h3','Умения · Riot Data Dragon '+actual);
+  const title=el('button','Умения · P / Q / W / E / R');
   const stats=el('div');stats.className='baseStats';
   for(const [key,name] of [['hp','Здоровье'],['attackdamage','Атака'],['armor','Броня'],['spellblock','Сопротивление магии'],['attackrange','Дальность'],['movespeed','Скорость']]){
     const v=c.stats?.[key];
@@ -113,7 +114,7 @@ export async function showKit(root,id,role,patch){
     if(!line)return;
     const p=el('p');p.append(el('b',['Сильная сторона','Уязвимость','В начале','В конце'][i]),line);tips.append(p);
   });
-  root.replaceChildren(title,stats,list);
+  root.replaceChildren(el('h3','Характеристики · Riot Data Dragon '+actual),stats);
   if(tips.childElementCount)root.append(el('h3','Тактика · LoLRoll · '+labels[role]),tips);
   const lines=riotTips(c,'allytips');
   if(lines.length){
@@ -121,6 +122,21 @@ export async function showKit(root,id,role,patch){
     for(const text of lines)advice.append(el('p',text));
     root.append(el('h3','Механики · Riot '+actual),advice);
   }
+  const fold=el('div'),inner=el('div');
+  fold.ontransitionrun=()=>fold.classList.add("animating");
+  fold.ontransitionend=fold.ontransitioncancel=e=>{if(e.propertyName==="grid-template-rows")fold.classList.remove("animating")};
+  fold.className='skillFold';fold.id='skills-'+(++skillSerial);
+  title.type='button';title.className='skillToggle';
+  title.setAttribute('aria-controls',fold.id);
+  title.setAttribute('aria-expanded','false');
+  fold.inert=true;
+  inner.append(list);fold.append(inner);
+  title.onclick=()=>{
+    const open=fold.inert;
+    title.setAttribute('aria-expanded',String(open));
+    fold.inert=!open;
+  };
+  root.append(title,fold);
 }
 
 // Pair statistics are independent of the regular role guide and its sample.

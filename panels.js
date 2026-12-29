@@ -272,6 +272,10 @@ $('close').onclick=()=>$('panel').close();
         tag.textContent=labels[wr.role]+' · '+wr.value.toFixed(1)+'%';
         card.title=number.format(wr.n)+' игр · OP.GG';
         name.append(tag);
+      }else{
+        const tag=document.createElement('small');
+        tag.textContent=(labels[role||c.roles[0]]||'Роль')+' · —';
+        name.append(tag);
       }
       const src=basePortrait(c);
       if(src){

@@ -72,7 +72,7 @@ const matchups=(()=>{
       started=true;
       kit.className='kit';
       kit.textContent='Загружаем умения Riot…';
-      import('./guide.js?v=1126').then(module=>{
+      import('./guide.js?v=11211').then(module=>{
         if(!box.isConnected)return;
         module.matchup(versus,c,role);
         return module.showKit(kit,c.id,role,sharedRoster.catalog?.patch);
@@ -167,23 +167,36 @@ const matchups=(()=>{
         }
         parent.append(row);
       }
-      if(b.start?.length||b.boots?.length){
-        const start=group([b.start?.length&&'Старт',b.boots?.length&&'Обувь'].filter(Boolean).join(' / '));
-        items(start,b.start||[],false);
-        if(b.boots?.length)items(start,b.boots,false);
+      body.append(grid);
+      const equipment=group('Предметы');
+      equipment.classList.add('equipment');
+      const opening=element('div','');opening.className='openingItems';
+      equipment.append(opening);
+      for(const [title,list] of [['Старт',b.start],['Обувь',b.boots],['Основная сборка',b.core],['Поздние варианты',b.options?.length?null:b.late]]){
+        if(!list?.length)continue;
+        const col=element('div','');
+        col.append(element('b',title));
+        items(col,list,list===b.core);
+        col.append(element('small',list.map(i=>i.name).join(list===b.core?' → ':' · ')));
+        if(list===b.core&&Number.isFinite(b.corePercent)&&Number.isSafeInteger(b.coreGames))
+          col.append(element('small',sample({percent:b.corePercent,games:b.coreGames})));
+        opening.append(col);
       }
-      if(b.core?.length){
-        const core=group('Рекомендуемая сборка');
-        items(core,b.core,true);
-        core.append(element('small',b.core.map(i=>i.name).join(' → ')));
-        if(Number.isFinite(b.corePercent)&&Number.isSafeInteger(b.coreGames))core.append(element('small','Винрейт сборки '+pct(b.corePercent)+' · '+count(b.coreGames)+' игр'+(b.coreGames<200?' · малая выборка':'')));
-      }
-      if(b.late?.length&&!b.options?.length){const late=group('Поздние варианты');items(late,b.late,false)}
-      if(b.spells||b.skills||b.first){
-        const play=group('План игры');
-        if(b.first)play.append(element('small','Уровни 1–3 · '+b.first.join(' → ')));
-        if(b.skills)play.append(element('b','Приоритет  '+b.skills.join(' → ')));
-        if(b.spells)play.append(element('small',b.spells.join(' + ')));
+      if(!opening.childElementCount)opening.remove();
+      if(!opening.childElementCount&&!b.options?.length)equipment.remove();
+      if(b.options?.length){
+        const slots=element('div','');slots.className='gearOptions';
+        for(const row of b.options){
+          const col=element('div','');col.append(element('h3',row.slot+'-й предмет'));
+          for(const item of row.choices){
+            const line=element('div','');
+            items(line,[item],false);
+            const text=element('div',item.name);text.append(element('small',sample(item)));
+            line.append(text);col.append(line);
+          }
+          slots.append(col);
+        }
+        equipment.append(slots,element('small','OP.GG · варианты по слотам из разных сборок. Частота побед зависит от стадии игры.'));
       }
       if(b.runes?.length){
         const runes=group('Руны');
@@ -197,41 +210,32 @@ const matchups=(()=>{
         }
       }
 
-      if(grid.childElementCount)body.append(grid);
-      if(b.orders?.length||b.combos?.length){
-        const sequences=element('div','');sequences.className='guidePlans';
-        if(b.orders?.length){
-          const block=element('div','');block.append(element('h3','Прокачка по уровням'));
-          for(const [i,row] of b.orders.entries()){
-            const line=element('div','');line.className='levelPath';
-            for(const [level,key] of row.order.entries()){
-              const step=element('b',key);step.append(element('small',level+1));line.append(step);
+      if(b.spells||b.skills||b.first||b.orders?.length||b.combos?.length){
+        const play=group('План игры');
+        if(b.first)play.append(element('small','Уровни 1–3 · '+b.first.join(' → ')));
+        if(b.skills)play.append(element('b','Приоритет  '+b.skills.join(' → ')));
+        if(b.spells)play.append(element('small',b.spells.join(' + ')));
+        if(b.orders?.length||b.combos?.length){
+          const sequences=element('div','');sequences.className='guidePlans';
+          if(b.orders?.length){
+            const block=element('div','');block.append(element('h3','Прокачка по уровням'));
+            for(const [i,row] of b.orders.entries()){
+              const line=element('div','');line.className='levelPath';
+              for(const [level,key] of row.order.entries()){
+                const step=element('b',key);step.append(element('small',level+1));line.append(step);
+              }
+              block.append(line,element('small',(i?'Вариант · ':'')+sample(row)));
             }
-            block.append(line,element('small',(i?'Вариант · ':'')+sample(row)));
+            sequences.append(block);
           }
-          sequences.append(block);
-        }
-        if(b.combos?.length){
-          const block=element('div','');block.append(element('h3','Комбо · OP.GG · '+labels[role]));
-          for(const combo of b.combos)block.append(element('strong',combo));
-          if(b.combos.some(x=>x.split(' → ').includes('A')))block.append(element('small','A — автоатака'));
-          sequences.append(block);
-        }
-        body.append(sequences);
-      }
-      if(b.options?.length){
-        const slots=element('div','');slots.className='gearOptions';
-        for(const row of b.options){
-          const col=element('div','');col.append(element('h3',row.slot+'-й предмет'));
-          for(const item of row.choices){
-            const line=element('div','');
-            items(line,[item],false);
-            const text=element('div',item.name);text.append(element('small',sample(item)));
-            line.append(text);col.append(line);
+          if(b.combos?.length){
+            const block=element('div','');block.append(element('h3','Комбо · OP.GG · '+labels[role]));
+            for(const combo of b.combos)block.append(element('strong',combo));
+            if(b.combos.some(x=>x.split(' → ').includes('A')))block.append(element('small','A — автоатака'));
+            sequences.append(block);
           }
-          slots.append(col);
+          play.append(sequences);
         }
-        body.append(slots,element('small','OP.GG · варианты по слотам из разных сборок. Частота побед зависит от стадии игры.'));
       }
       function section(title,caption,rows){
         const group=element('div','');

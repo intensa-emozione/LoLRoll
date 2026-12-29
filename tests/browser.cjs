@@ -621,7 +621,9 @@ async function guideRace(){
     requests.push(role);
     if(role===1){started();await block}
     await route.fulfill({headers:{'access-control-allow-origin':'*'},json:{
-      id,role,tier:'emerald_plus',patch:'16.24',build:{games:1200,percent:role===1?46:53,boots:[{id:3006,name:'Обувь'}]}
+      id,role,tier:'emerald_plus',patch:'16.24',build:{games:1200,percent:role===1?46:53,boots:[{id:3006,name:'Обувь'}],
+        options:[4,5,6].map(slot=>({slot,choices:[{id:3006,name:'Вариант',games:99,percent:53}]})),
+        runes:[['Ветка','Руна']],combos:['Q → E']}
     }});
   });
   const result=role=>p.evaluate(role=>{
@@ -634,12 +636,17 @@ async function guideRace(){
   assert.deepEqual(await anchors(p),stable);
   await p.click('.buildHead');
   await p.getByText('Загружаем данные OP.GG…').waitFor();
+  await p.waitForSelector('.skillToggle');
+  assert.equal(await p.getAttribute('.skillToggle','aria-expanded'),'false');
+  await p.press('.skillToggle','Enter');
   await p.waitForSelector('.skillSet');
   assert.equal(await p.locator('.skillSet article').count(),5);
   const kit=await p.locator('.kit').innerText();
   assert.equal(await p.locator('.tactics').count(),0);
   assert.doesNotMatch(kit,/broken|<br>|[{}]/);
   assert.match(kit,/10\/8\/6 с · Мана 20/);
+  await p.press('.skillToggle','Space');
+  assert(await p.locator('.skillFold').evaluate(el=>el.inert));
   await result(2);
   await p.getByText('Винрейт 53%').waitFor();
   const old=p.waitForResponse(r=>r.url().includes('matchups?id=Aatrox&role=1'));
@@ -648,8 +655,15 @@ async function guideRace(){
   assert.equal(await head.getAttribute('aria-expanded'),'false');
   assert.match(await head.innerText(),/53%/);
   await head.click();
+  await p.waitForSelector('.skillToggle');
+  assert.equal(await p.getAttribute('.skillToggle','aria-expanded'),'false');
+  await p.press('.skillToggle','Enter');
   await p.waitForSelector('.skillSet');
   assert.equal(kits,1);
+  assert.deepEqual(await p.locator('.buildGroup>h3').allTextContents(),['Предметы','Руны','План игры']);
+  assert.equal(await p.locator('.equipment .gearOptions>div').count(),3);
+  assert.match(await p.innerText('.equipment'),/малая выборка/);
+  assert.equal(await p.locator('.kit>.skillFold:last-child').count(),1);
   await p.waitForFunction(()=>document.querySelector('.guideFold').getAnimations().length===0);
   assert.equal(await p.locator('.buildGuide a').count(),0);
   assert.equal(await p.getByText('Недостаточно матчей').count(),2);
@@ -668,7 +682,7 @@ async function ornaments(){
     assert.equal(await marks.count(),2);
     await p.click('#sound');
     await p.click('#roles button:nth-child(4)');
-    await p.locator('.brand').dblclick();await p.click('h1');
+    await p.click('h1');
     const roll=async()=>{
       const count=await p.evaluate(()=>prefs.history.length);
       await p.click('#spin');
@@ -913,6 +927,8 @@ async function catalogLinks(){
 }
 async function matchupFlow(){
   const p=await open('',1600,920,'reduce');
+  // Exercise the network fallback deterministically, independent of installed language packs.
+  await p.evaluate(()=>Object.defineProperty(window,"Translator",{configurable:true,value:undefined}));
   await p.waitForFunction(()=>lookup.size===174);
   assert.equal(await p.textContent('#duo'),'Дуо на бот 🫛');
   let release;
@@ -1096,6 +1112,8 @@ async function ruRealm(){
 async function landing(){
   const p=await open('index.html',1920,940,'reduce');
   assert(await p.isHidden('main'));
+  // Test navigation with optional data services unavailable in client-only runs.
+  if(!worker)for(const path of ['/duo','/sales'])await p.route(api+path,r=>r.fulfill({status:503,headers:{'access-control-allow-origin':'*'},json:{}}));
   await p.keyboard.press('Space');
   assert(await p.evaluate(()=>!spinning));
   for(const [width,height] of [[1920,940],[1366,768],[390,844],[320,640]]){
@@ -1114,7 +1132,7 @@ async function landing(){
   }
   await p.press('#solo','Enter');
   await p.click('#roles button:nth-child(2)');
-  await p.click('#home');assert(await p.evaluate(()=>document.activeElement.id==='solo'));
+  await p.press('#home','Enter');assert(await p.evaluate(()=>document.activeElement.id==='solo'));
   await p.keyboard.press('Space');
   assert.equal(await p.getAttribute('#roles button:nth-child(2)','aria-pressed'),'true');
   assert(await p.isVisible('#spin'));
@@ -1131,7 +1149,7 @@ async function navigation(){
         await p.setViewportSize({width:Math.floor(width/scale),height:Math.floor(960/scale)});
         const issues=await p.evaluate(()=>{
           const header=document.querySelector('header').getBoundingClientRect();
-          const buttons=[...document.querySelectorAll('header .brand,#home,nav button')].filter(el=>el.offsetWidth);
+          const buttons=[...document.querySelectorAll('header .brand,nav button')].filter(el=>el.offsetWidth);
           const toolbar=buttons.filter(b=>b.closest('nav'));
           const problems=[];
           if(toolbar.map(b=>b.id).join()!=='duo,stats,discounts,hub,rooms,motion,sound')problems.push('order');
@@ -1178,6 +1196,7 @@ async function main(){
     if(interactive||process.argv.includes('--demo-smoke')){
       await demo(!interactive);assert.deepEqual(errors,[]);return;
     }
+    if(process.env.UX_ONLY){await landing();await matchupFlow();await tipRecovery();assert.deepEqual(errors,[]);return}
     if(process.env.MENU_ONLY){await landing();assert.deepEqual(errors,[]);return}
     if(process.env.NAV_ONLY){await ruRealm();await navigation();assert.deepEqual(errors,[]);return}
     if(process.env.DUO_ONLY){await duoCounts();await duoReel();assert.deepEqual(errors,[]);return}
