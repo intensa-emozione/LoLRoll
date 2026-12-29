@@ -811,7 +811,7 @@ async function matchupFlow(){
     calls.push([id,role,opponent]);
     if(opponent==='Zed')await delay;
     if(opponent==='Swain')return route.fulfill({headers,status:503,json:{}});
-    const laneTip={lang:'en',text:'Save E for '+opponent+' when the enemy dashes.'};
+    const laneTip=opponent==='Sylas'?{lang:'ru',translated:true,text:'Сохраните E до рывка Сайласа.'}:{lang:'en',text:'Save E for a dash.'};
     await route.fulfill({headers,json:{id,role,opponent,laneTip,...(opponent==='Garen'?{}:{games:1000,wins:opponent==='Zed'?410:520})}});
   });
   await p.click('#stats');await p.fill('#bookQuery','Ahri');await p.press('#bookQuery','Enter');
@@ -824,13 +824,13 @@ async function matchupFlow(){
   const done=p.waitForResponse(r=>r.url().includes('opponent=Zed'));
   release();await (await done).finished();
   assert.match(await p.innerText('.pairReport'),/52%/);
-  assert.match(await p.innerText('.laneTip'),/Save E for Sylas/);
-  assert.equal(await p.getAttribute('.laneTip p','lang'),'en');
+  assert.match(await p.innerText('.laneTip'),/рывка Сайласа/);
+  assert.equal(await p.getAttribute('.laneTip p','lang'),'ru');
   await p.click('.versus button:visible');assert(!await p.isVisible('.pairReport'));
   await p.setViewportSize({width:320,height:680});
   for(const [name,expected] of [['Garen',/нет подтверждённой/],['Swain',/не вернул/],['Zed',/41%/]]){
     await input.fill(name);await input.press('Enter');
-    await p.locator('.pairReport').getByText(expected).waitFor();
+    await p.locator('.pairReport').getByText(expected).waitFor();assert.equal(await p.locator('.laneTip').count(),0);
     assert(await p.locator('#bookGuide').evaluate(el=>el.scrollWidth<=el.clientWidth));
     assert(await p.isVisible('#bookGuide .buildGrid'));
   }
@@ -848,9 +848,10 @@ async function playerFlow(){
     const body=r.request().postDataJSON();
     assert.equal(r.request().method(),'POST');assert.equal(body.region,'RU');
     calls.push(body.mode);
+    if(body.id==='Wrong#404')return r.fulfill({headers,status:503,json:{}});
     if(body.id==='Delayed#111'){started();await wait}
     if(body.mode==='profile')return r.fulfill({headers,json:{ranks:[],pool:[],level:40}});
-    if(body.mode==='matches')return r.fulfill({headers,json:{games:[{champion:'Ари',at:'2026-04-04T10:00:00Z',kills:0,deaths:1,assists:7}]}});
+    if(body.mode==='matches')return r.fulfill({headers,json:{games:Array.from({length:20},(_,i)=>({champion:'Ари',at:new Date(Date.now()-i*3600000).toISOString(),kills:0,deaths:1,assists:7,result:i%2?'LOSE':'WIN',cs:120,duration:1200,teamKills:14}))}});
     return r.fulfill({headers,json:{items:['Тест'],gold:5000}});
   });
   await p.route(api+'/sales',r=>{
@@ -861,7 +862,8 @@ async function playerFlow(){
   await p.fill('#publicId','Tester#123');await p.press('#publicId','Enter');
   await p.waitForSelector('.recentGames summary');release();
   assert.deepEqual(calls,['profile','profile','matches']);
-  await p.click('.recentGames summary');await p.waitForSelector('.gameMore span');
+  assert.equal(await p.locator('.recentGames summary').count(),20);assert.match(await p.innerText('.formOverview'),/50%/);
+  await p.locator('.recentGames summary').first().click();await p.waitForSelector('.gameMore span');
   await p.click('#saleTab');await p.waitForSelector('#offers p');
   assert.match(await p.innerText('#salePane'),/RU/);
   await p.click('#playerTab');assert.match(await p.innerText('.playerSummary'),/Tester#123/);
@@ -869,6 +871,17 @@ async function playerFlow(){
   assert(!p.url().includes('Tester'));
   await p.click('#hubClose');await p.waitForFunction(()=>!document.getElementById('publicId').value);
   await p.click('#discounts');await p.waitForSelector('#salePane');assert(await p.isHidden('#publicId'));
+  await p.click('#hubClose');const before=calls.length;await p.reload();assert.equal(calls.length,before);
+  await p.click('#hub');await p.waitForSelector('.formOverview');assert.equal(await p.inputValue('#publicId'),'Tester#123');
+  await p.click('#switchPlayer');await p.fill('#publicId','Wrong#404');await p.click('#findPlayer');await p.getByText(/Профиль не получен/).waitFor();
+  await p.reload();await p.setViewportSize({width:320,height:680});await p.click('#hub');await p.waitForSelector('.formOverview');
+  assert.equal(await p.inputValue('#publicId'),'Tester#123');
+  assert(await p.locator('#playerPane').evaluate(e=>e.scrollWidth<=e.clientWidth+1));
+  const update=p.waitForRequest(r=>r.url()===api+'/player'&&r.postDataJSON().refresh===true);
+  await p.click('#findPlayer');await update;await p.waitForSelector('.formOverview');
+  await p.click('#switchPlayer');await p.fill('#publicId','NewPlayer#321');await p.click('#findPlayer');await p.waitForSelector('.formOverview');
+  assert.deepEqual(await p.evaluate(()=>JSON.parse(localStorage.getItem('lolroll:last-player:1'))),{id:'NewPlayer#321',region:'RU'});
+  await p.click('#forgetPlayer');assert.equal(await p.evaluate(()=>localStorage.getItem('lolroll:last-player:1')),null);
   await p.close();
   console.log('PASS profile input, stale response, match details, sales, privacy');
 }
@@ -946,7 +959,7 @@ async function main(){
       await demo(!interactive);assert.deepEqual(errors,[]);return;
     }
     if(process.env.NAV_ONLY){await ruRealm();await navigation();assert.deepEqual(errors,[]);return}
-    if(process.env.PLAYER_ONLY){await playerFlow();await guideRace();await navigation();assert.deepEqual(errors,[]);return}
+    if(process.env.PLAYER_ONLY){await playerFlow();await matchupFlow();await navigation();await fullHD();assert.deepEqual(errors,[]);return}
     if(process.env.PAIRS_ONLY){await matchupFlow();await guideRace();await directory();assert.deepEqual(errors,[]);return}
     if(process.env.GUIDES_ONLY){await guideRace();await catalogLinks();await directory();await fullHD();await offlineBuild();assert.deepEqual(errors,[]);return}
     if(process.env.LINKS_ONLY){await catalogLinks();await directory();assert.deepEqual(errors,[]);return}

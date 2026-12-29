@@ -34,6 +34,11 @@ function clean(s){
   const text=s.replace(/<[^>]*>/g,' ').replace(/&nbsp;/gi,' ').replace(/&amp;/gi,'&').replace(/&quot;/gi,'"').replace(/\s+/g,' ').trim();
   return /[{}@]|%[a-z]\w*%|&\w+;|\b(?:undefined|null)\b/i.test(text)?'':text;
 }
+export async function skinName(id,skin,patch){
+  const {c}=await kit(id,patch);
+  const title=clean(c.skins?.find(x=>x.num===skin)?.name);
+  return /[а-яё]/i.test(title)?title:'';
+}
 function numbers(values){
   if(!Array.isArray(values)||!values.length||values.length>7||!values.every(v=>Number.isFinite(v)&&v>=0&&v<=999)||!values.some(Boolean))return '';
   return (new Set(values).size===1?values.slice(0,1):values).map(v=>v.toLocaleString('ru-RU')).join('/');
@@ -158,11 +163,11 @@ function statsLine(row){
 function pairReport(root,data,champ,other,role){
   root.replaceChildren();
   const tip=data.laneTip;
-  if(['ru','en'].includes(tip?.lang)&&typeof tip.text==='string'&&tip.text.length>0&&tip.text.length<=600){
+  if(tip?.lang==='ru'&&typeof tip.text==='string'&&!/[a-z]{3}/i.test(tip.text)&&tip.text.length>0&&tip.text.length<=600){
     const note=el('div'),line=el('p',tip.text);
     line.lang=tip.lang;note.className='laneTip';
-    const source=tip.translated?' · перевод':tip.lang==='en'?' · EN':'';
-    note.append(el('b',champ.name+' против '+other.name+' · '+labels[role]),line,el('small','OP.GG'+source));
+    const source=tip.translated?' · перевод':'';
+    note.append(el('b',champ.name+' × '+other.name+' · '+labels[role]),line,el('small','OP.GG'+source));
     root.append(note);
   }
   const total=statsLine(data);

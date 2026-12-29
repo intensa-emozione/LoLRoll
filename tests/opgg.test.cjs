@@ -128,7 +128,7 @@ scenario('lane guide uses only the exact opponent and role, coalesces, expires a
   const [a,b]=await Promise.all([api(),api()]);
   const report=await a.json();
   assert.deepEqual(report,await b.json());
-  assert.equal(report.laneTip.lang,'en');assert.match(report.laneTip.text,/Charm/);
+  assert.equal(report.laneTip,undefined);
   assert.equal(report.games,900);assert.equal(report.wins,416);assert.equal(report.core.games,300);
   assert.equal(report.guidePatch,'16.24');assert.equal(report.runes,undefined);
   await api();assert.equal(calls,1);

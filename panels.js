@@ -4,7 +4,7 @@ if(location.protocol==='file:')$(id).hidden=true;
 else $(id).onclick=async()=>{
   if(spinning||$('hub').disabled)return;
   try{
-    const module=await import('./player.js?v=1110');
+    const module=await import('./player.js?v=1120');
     if(!spinning&&!document.querySelector('dialog[open]'))module.openHub(id==='hub');
   }catch{sharedRoster.notify('Не удалось открыть профиль. Проверьте соединение.')}
 };
@@ -439,7 +439,7 @@ $('close').onclick=()=>$('panel').close();
       const box=document.createElement('div');
       box.className='duoLane';
       const back=face(null).replace(/(id="|#)(gold|star|crown)/g,'$1'+lane+'-$2');
-      box.innerHTML='<b>'+icon(i+4)+(i?'Support':'ADC')+'</b><div class="duoWindow"><div class="duoTrack"><div class="back">'+back+'</div></div></div>';
+      box.innerHTML='<b>'+icon(i+4)+(i?'Поддержка':'Стрелок')+'</b><div class="duoWindow"><div class="duoTrack"><div class="back">'+back+'</div></div></div>';
       return box;
     }));
     summary.textContent='Два чемпиона · один общий винрейт';
@@ -507,12 +507,12 @@ $('close').onclick=()=>$('panel').close();
       if(!await roll(valid,pair,token)||token!==run||!dialog.open)return;
       const nodes=lanes.map((lane,i)=>{
         const node=document.createElement('article');
-        node.setAttribute('aria-label',(i?'Support':'ADC')+' · '+lookup.get(pair[lane]).name);
+        node.setAttribute('aria-label',(i?'Поддержка':'Стрелок')+' · '+lookup.get(pair[lane]).name);
         return node;
       });
       cards.append(...nodes);
       last=pair;
-      summary.textContent=lookup.get(pair.adc).name+' + '+lookup.get(pair.support).name+' · '+(100*pair.wins/pair.games).toFixed(2)+'% побед вместе · '+pair.games.toLocaleString('ru')+' игр · '+(data.archive?'архив ':'патч ')+data.patch+' · топ-'+data.rows.length+' среди 8 популярных ADC';
+      summary.textContent=lookup.get(pair.adc).name+' + '+lookup.get(pair.support).name+' · '+(100*pair.wins/pair.games).toFixed(2)+'% побед вместе · '+pair.games.toLocaleString('ru')+' игр · '+(data.archive?'архив ':'патч ')+data.patch+' · топ-'+data.rows.length+' среди 8 популярных стрелков';
       const tip=document.createElement('p');
       tip.textContent=advice[pair.adc]||({Braum:'После замедления Q Браума атакуйте отмеченную цель.',Thresh:'Дождитесь попадания Q Треша, прежде чем сближаться.',Blitzcrank:'Освободите линию от миньонов для Q Блицкранка.'}[pair.support]||'');
       if(tip.textContent)tip.textContent+=' · Умения Riot Data Dragon';

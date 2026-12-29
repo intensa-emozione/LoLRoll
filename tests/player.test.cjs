@@ -28,8 +28,8 @@ function fixture(t){
       if(name==='lol_get_summoner_profile'){
         text='class LolGetSummonerProfile: data\nclass Data: summoner\nclass Summoner: game_name,tagline,level,region,league_stats\nclass LeagueStat: game_type,tier_info,win,lose\nclass TierInfo: tier,division,lp\n\nLolGetSummonerProfile(Data(Summoner("'+summoner.game_name+'","123",50,null,[LeagueStat("SOLORANKED",TierInfo("GOLD",3,0),12,8)])))';
       }else if(name==='lol_list_summoner_matches'){
-        assert.equal(args.limit,5);
-        text=JSON.stringify({data:{game_history:[{id:'RU_100',created_at:at,participants:[{summoner,champion_name:'Ари',stats:{kill:0,result:'WIN'}}]}]}});
+        assert.equal(args.limit,20);
+        text=JSON.stringify({data:{game_history:[{id:'RU_100',created_at:at,teams:[{key:'RED',game_stat:{champion_kill:19}},{key:'BLUE',game_stat:{champion_kill:11}}],participants:[{summoner,champion_name:'Ари',team_key:'BLUE',stats:{minion_kill:78,neutral_minion_kill:12,kill:0,result:'WIN'}}]}]}});
       }else{
         assert.equal(args.game_id,'RU_100');assert.equal(args.focus_riot_id,id);
         text=JSON.stringify({data:{game_detail:{id:'RU_100',teams:[{participants:[
@@ -49,7 +49,7 @@ run('player identity, concurrent requests, no private IDs and bound match detail
   assert.equal(calls.length,1);
   assert.equal((await ranks[0].json()).ranks[0].lp,0);
   const history=await (await post('matches')).json();
-  assert.equal(history.games[0].kills,0);
+  assert.equal(history.games[0].kills,0);assert.equal(history.games[0].teamKills,11);assert.equal(history.games[0].cs,90);assert.equal(history.checked,Date.parse(at));
   assert.doesNotMatch(JSON.stringify(history),/puuid|never-return|RU_100|Tester/);
   assert.equal((await post('detail',{at:'2026-04-03T10:00:00Z'})).status,404);
   assert.equal(calls.length,2);
