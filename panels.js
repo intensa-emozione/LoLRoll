@@ -432,68 +432,92 @@ $('close').onclick=()=>$('panel').close();
   }
   const scene=$('duoScene');
   const lanes=['adc','support'];
+  const duration=3000;
+  let audioBuffer,audioSource,reelAnimation;
+  function prepareSound(){
+    if(!prefs.sound||!context||audioBuffer)return;
+    const ctx=context;
+    const url=(adminPage?'../':'')+'assets/audio/duo-roll.flac';
+    audioBuffer=fetch(url,{signal:AbortSignal.timeout(4500)})
+      .then(res=>{if(!res.ok)throw Error();return res.arrayBuffer()})
+      .then(bytes=>ctx.decodeAudioData(bytes))
+      .catch(()=>{audioBuffer=null});
+  }
+  async function playSound(token,started){
+    const ctx=context,buffer=await audioBuffer;
+    const elapsed=(performance.now()-started)/1000;
+    if(!buffer||!prefs.sound||ctx!==context||ctx?.state!=='running'||token!==run||!dialog.open||elapsed>.65)return;
+    const source=ctx.createBufferSource(),gain=ctx.createGain();
+    source.buffer=buffer;gain.gain.value=.72;
+    source.connect(gain).connect(mix());
+    source.onended=()=>{if(audioSource===source)audioSource=null};
+    audioSource=source;source.start(0,elapsed);
+  }
+  function stopSound(){
+    if(audioSource){audioSource.stop();audioSource=null}
+  }
   function reset(){
     cards.replaceChildren();
     scene.classList.remove('revealed');
-    scene.replaceChildren(...lanes.map((lane,i)=>{
-      const box=document.createElement('div');
-      box.className='duoLane';
-      const back=face(null).replace(/(id="|#)(gold|star|crown)/g,'$1'+lane+'-$2');
-      box.innerHTML='<b>'+icon(i+4)+(i?'Поддержка':'Стрелок')+'</b><div class="duoWindow"><div class="duoTrack"><div class="back">'+back+'</div></div></div>';
-      return box;
-    }));
+    const back=lanes.map(lane=>'<div class="back duoPortrait">'+
+      face(null).replace(/(id="|#)(gold|star|crown)/g,'$1'+lane+'-$2')+'</div>').join('');
+    scene.innerHTML='<div class="duoRoles"><b>'+icon(4)+'Стрелок</b><b>'+icon(5)+'Поддержка</b></div>'+
+      '<div class="duoWindow"><div class="duoTrack"><div class="duoPair">'+back+
+      '</div></div><i class="duoSeal"></i></div>';
     summary.textContent='Два чемпиона · один общий винрейт';
     spin.textContent='Крутить';
     spin.disabled=false;
     dialog.scrollTop=0;
   }
-  function roll(choices,pair,token){
-    const tracks=[...scene.querySelectorAll('.duoTrack')];
-    const rows=motionEnabled()?Array.from({length:23},()=>pick(choices)):[];
-    rows.push(pair);
-    for(const [i,track] of tracks.entries()){
-      for(const row of rows){
-        const champion=lookup.get(row[lanes[i]]);
-        const tile=document.createElement('div'),image=new Image(),label=document.createElement('span');
+  async function roll(choices,pair,token){
+    const track=scene.querySelector('.duoTrack');
+    const animated=motionEnabled();
+    const rows=animated?Array.from({length:12},()=>pick(choices)):[];
+    const tiles=[...rows,pair].map((row,index)=>{
+      const tile=document.createElement('div');
+      tile.className='duoPair';
+      for(const lane of lanes){
+        const champion=lookup.get(row[lane]);
+        const portrait=document.createElement('div'),image=new Image(),label=document.createElement('span');
+        portrait.className='duoPortrait';
         image.alt='';image.decoding='async';
-        image.fetchPriority=row===pair?'high':'low';
+        image.fetchPriority=index===rows.length?'high':'low';
         image.src=basePortrait(champion);
         label.textContent=champion.name;
-        tile.append(image,label);track.append(tile);
+        portrait.append(image,label);tile.append(portrait);
       }
-    }
-    if(motionEnabled())startIntro();
-    return new Promise(resolve=>{
-      const start=performance.now();
-      let previous=0;
-      function frame(now){
-        if(token!==run||!dialog.open)return resolve(false);
-        const t=motionEnabled()?Math.min(1,Math.max(0,(now-start)/spinMs)):1;
-        const distance=rows.length*(1-Math.cos(t*Math.PI))/2;
-        const zoom=1-.19*Math.sin(Math.PI*t);
-        for(const track of tracks){
-          track.style.transform='translate3d(0,'+(-100*distance)+'%,0)';
-          track.parentElement.style.transform='scale('+zoom+')';
-        }
-        if(t===1){
-          stopIntro();
-          for(const track of tracks){
-            track.replaceChildren(track.lastElementChild);
-            track.style.transform='';track.parentElement.style.transform='';
-          }
-          scene.classList.add('revealed');
-          return resolve(true);
-        }
-        if(Math.floor(distance)>previous){previous=Math.floor(distance);tone(410+previous*12,.055,.018)}
-        requestAnimationFrame(frame);
-      }
-      requestAnimationFrame(frame);
+      return tile;
     });
+    const winner=tiles.at(-1);
+    if(animated){
+      track.append(...tiles);
+      const frames=Array.from({length:61},(_,i)=>{
+        const {position}=travel(i/60);
+        return {offset:.92*i/60,transform:'translate3d('+(-100*tiles.length*position)+'%,0,0)'};
+      });
+      frames.push({offset:1,transform:frames.at(-1).transform});
+      const animation=track.animate(frames,{duration,fill:'forwards'});
+      reelAnimation=animation;
+      scene.classList.add('rolling');
+      playSound(token,performance.now());
+      try{await animation.finished}catch{return false}
+      if(token!==run||!dialog.open)return false;
+      track.replaceChildren(winner);
+      animation.cancel();reelAnimation=null;
+      scene.classList.remove('rolling');
+    }else{
+      track.replaceChildren(winner);
+      tone(587,.15,.035);tone(880,.2,.025,.05);
+    }
+    scene.classList.add('revealed');
+    return true;
   }
   async function draw(){
     if(spin.disabled||!dialog.open)return;
     const token=++run;
-    initAudio(motionEnabled());reset();spin.disabled=true;
+    initAudio(false);
+    if(motionEnabled())prepareSound();
+    reset();spin.disabled=true;
     summary.textContent='Подбираем пару…';
     try{
       const data=await load();
@@ -519,13 +543,16 @@ $('close').onclick=()=>$('panel').close();
       if(tip.textContent)summary.append(tip);
       matchups.guide(nodes[0],lookup.get(pair.adc),4,true);
       matchups.guide(nodes[1],lookup.get(pair.support),5,true);
-      tone(880,.18,.04);spin.textContent='Ещё пара';
+      spin.textContent='Ещё пара';
     }catch{
-      if(token===run){stopIntro();reset();summary.textContent='Достоверной статистики пар сейчас нет. Попробуйте позже.'}
+      if(token===run){stopSound();reset();summary.textContent='Достоверной статистики пар сейчас нет. Попробуйте позже.'}
     }finally{if(token===run)spin.disabled=false}
   }
   $('duo').onclick=()=>{if(!spinning){reset();dialog.showModal();spin.focus({preventScroll:true})}};
   $('duoClose').onclick=()=>dialog.close();
-  dialog.onclose=()=>{run++;stopIntro();scene.replaceChildren();cards.replaceChildren()};
+  dialog.onclose=()=>{
+    run++;reelAnimation?.cancel();reelAnimation=null;stopSound();
+    scene.classList.remove('rolling');scene.replaceChildren();cards.replaceChildren();
+  };
   spin.onclick=draw;
 })();

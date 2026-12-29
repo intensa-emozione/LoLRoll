@@ -753,6 +753,68 @@ async function directory(){
   console.log('PASS directory both pages, search, partial, cache, late response, focus and scroll');
 }
 
+async function duoReel(){
+  const p=await open('',1920,1080);
+  const pairs=[['Jinx','Thresh'],['Ashe','Leona'],['Lucian','Nami'],['Caitlyn','Lux'],['Xayah','Rakan']];
+  const requests=[];
+  p.on('request',req=>{
+    if(req.url().includes('/assets/audio/')||req.url()===api+'/duo')requests.push(req.url());
+  });
+  await p.route(api+'/duo',route=>route.fulfill({headers:{'access-control-allow-origin':'*'},json:{
+    patch:'16.24',rows:[...pairs,...pairs].map(([adc,support])=>({adc,support,wins:5216,games:9754}))
+  }}));
+  await p.click('#duo');
+  assert.deepEqual(requests,[]);
+  await p.click('#duoSpin');
+  const track=p.locator('.duoTrack');
+  await p.waitForSelector('#duoScene.rolling');
+  const sample=await track.evaluate(async reel=>{
+    const [animation]=reel.getAnimations();
+    await animation.ready;
+    const starts=animation.startTime;
+    const names=[...reel.querySelectorAll('.duoPair')].slice(1).map(pair=>
+      [...pair.querySelectorAll('span')].map(span=>span.textContent));
+    const frames=[];
+    let previous=performance.now();
+    function tick(now){
+      frames.push(now-previous);previous=now;
+      if(animation.playState==='running')requestAnimationFrame(tick);
+    }
+    requestAnimationFrame(tick);
+    await animation.finished;
+    return {duration:animation.effect.getTiming().duration,elapsed:performance.now()-starts,names,frames};
+  });
+  assert.equal(sample.duration,3000);
+  assert(sample.elapsed>=2900&&sample.elapsed<3500);
+  const allowed=await p.evaluate(ids=>ids.map(pair=>pair.map(id=>lookup.get(id).name)),pairs);
+  assert.equal(sample.names.length,13);
+  assert(sample.names.every(pair=>allowed.some(row=>row.join()===pair.join())));
+  assert.deepEqual(await track.locator('span').allTextContents(),sample.names.at(-1));
+  await p.waitForSelector('#duoCards article:nth-child(2)');
+  assert.match(await p.innerText('#duoSummary'),/53.48%/);
+  assert.equal(await p.locator('.duoTrack').count(),1);
+  assert.equal(await track.locator('.duoPair').count(),1);
+  assert(clips.some(clip=>clip.p===p&&Math.abs(clip.duration-3)<.03));
+  assert(!intros.some(clip=>clip.p===p));
+  await shot(p,'duo-fhd');
+  await p.click('#duoSpin');
+  await p.waitForSelector('#duoScene.rolling');
+  assert.notDeepEqual(await track.locator('.duoPair').last().locator('span').allTextContents(),sample.names.at(-1));
+  await p.keyboard.press('Escape');
+  await track.waitFor({state:'detached'});
+  const soundRequests=requests.filter(url=>url.includes('/assets/audio/')).length;
+  const clipCount=clips.filter(clip=>clip.p===p).length;
+  await p.click('#sound');
+  await p.click('#duo');await p.click('#duoSpin');
+  await p.waitForSelector('#duoScene.revealed');
+  assert.equal(requests.filter(url=>url.includes('/assets/audio/')).length,soundRequests);
+  assert.equal(clips.filter(clip=>clip.p===p).length,clipCount);
+  const frameTimes=sample.frames.sort((a,b)=>a-b);
+  console.log('PASS Duo reel, FHD duration, paired result, audio, cancel and mute',
+    {ms:Math.round(sample.elapsed),frames:frameTimes.length,p95:frameTimes[Math.floor(frameTimes.length*.95)]});
+  await p.close();
+}
+
 async function catalogLinks(){
   const path='?catalog=1';
   let release;
@@ -972,6 +1034,7 @@ async function main(){
       await demo(!interactive);assert.deepEqual(errors,[]);return;
     }
     if(process.env.NAV_ONLY){await ruRealm();await navigation();assert.deepEqual(errors,[]);return}
+    if(process.env.DUO_ONLY){await duoReel();assert.deepEqual(errors,[]);return}
     if(process.env.PLAYER_ONLY){await playerFlow();await matchupFlow();await navigation();await fullHD();assert.deepEqual(errors,[]);return}
     if(process.env.PAIRS_ONLY){await matchupFlow();await guideRace();await directory();assert.deepEqual(errors,[]);return}
     if(process.env.GUIDES_ONLY){await guideRace();await catalogLinks();await directory();await fullHD();await offlineBuild();assert.deepEqual(errors,[]);return}
