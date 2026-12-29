@@ -1247,9 +1247,10 @@ body:not(.landing) :is(.wordmark,#solo),.landing main,
  background-clip:text;color:transparent;filter:drop-shadow(0 2px 1px #36210b) drop-shadow(0 3px 15px #001123)
 }
 .wordmark:after{
- content:"";display:block;height:clamp(54px,11.5svh,118px);margin-top:5px;
- background:url(assets/spaten.png) center/auto 100% no-repeat,
- linear-gradient(90deg,transparent,#ffda85 43%,transparent 43% 57%,#ffda85 57%,transparent) center/100% 1px no-repeat
+ content:"";display:block;height:clamp(30px,4.6svh,44px);margin-top:8px;
+ background:url(assets/sorcery-rune.png) center/auto 100% no-repeat,
+ radial-gradient(closest-side,#409bdd44,transparent) center/58px 58px no-repeat,
+ linear-gradient(90deg,transparent,#ffda85 calc(50% - 29px),transparent calc(50% - 29px) calc(50% + 29px),#ffda85 calc(50% + 29px),transparent) center/100% 1px no-repeat
 }
 .landing #solo{
  grid-area:3/1/4/-1;width:min(92%,clamp(370px,30vw,550px));height:clamp(62px,8svh,94px);
@@ -1297,7 +1298,7 @@ body:not(.landing) :is(.wordmark,#solo),.landing main,
 @keyframes glint{35%,100%{background-position:-20%,center,center}}
 @media(max-width:760px){
  .landing header{grid-template-rows:96px 1fr}
- .landing .wordmark:after{height:clamp(45px,9svh,78px)}
+ .landing .wordmark:after{height:32px}
  .landing footer{height:auto;min-height:42px;padding-block:4px}
  .landing #portal{grid-template-columns:repeat(6,1fr);--orb:48px;row-gap:12px;padding:6px 0 10px}
  .landing #solo{font-size:clamp(18px,5vw,23px);height:56px;margin-bottom:16px}
@@ -1313,7 +1314,7 @@ body:not(.landing) :is(.wordmark,#solo),.landing main,
 @media(max-height:560px){
  .landing #portal{padding:0 0 8px;--orb:40px}
  .landing .wordmark{font-size:42px}
- .landing .wordmark:after{height:32px;margin-top:3px}
+ .landing .wordmark:after{height:28px;margin-top:3px}
  .landing #solo{margin:10px 0 16px;height:46px}
  .landing #portal button[aria-haspopup]{gap:8px;font-size:14px}
 }
