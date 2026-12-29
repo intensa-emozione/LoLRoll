@@ -67,31 +67,11 @@ const examples={
   Zilean:['Две бомбы на одной цели оглушают врагов рядом.','Если потратить W до первой бомбы, быстро повторить Q не получится.','Замедлите врага через E. Попав первой бомбой, сразу используйте W и повторите Q.','Держитесь на дистанции R от союзника под фокусом. Сохраните ускорение, чтобы помочь ему уйти после возрождения.'],
   Garen:['Пассивное восстановление помогает пережить короткие размены.','Соперник может держать дистанцию после окончания ускорения Q.','Подойдите с Q, затем используйте E и отступите, чтобы восстановить здоровье.','Зайдите сбоку и сохраните W до ответного контроля. Используйте R по цели, уже потерявшей много здоровья.']
 };
-const late=[
-  '',
-  'Перед выходом на боковую линию проверьте, успеете ли вернуться к следующему объекту.',
-  'Перед дракой за объект проверьте доступность Кары и договоритесь, когда остановить урон.',
-  'Сначала вытолкните центральную волну, затем смещайтесь к союзникам по пути с обзором.',
-  'В бою атакуйте ближайшую безопасную цель. Меняйте позицию между атаками.',
-  'Перед выходом за обзором дождитесь союзника. Оставьте путь к отступлению.'
-];
-function advice(c,role){
-  if(examples[c.id])return examples[c.id];
-  const basic=c.spells.slice(0,3);
-  const control=basic.findIndex(s=>/оглуша|обездвижива|подбрасыва|сковыва|очаровыва/i.test(clean(s.description)));
-  const shield=basic.findIndex(s=>/получает щит|накладывает щит|защищает.+щитом/i.test(clean(s.description)));
-  const long=basic.map((s,i)=>[i,s.cooldown?.[0]]).filter(([,n])=>Number.isFinite(n)&&n>=10&&n<=40).sort((a,b)=>b[1]-a[1])[0];
-  const range=c.stats?.attackrange;
-  const edge=control>=0?'В наборе есть контроль на '+('QWE'[control])+'. Согласуйте с союзником, кто начинает.':
-    shield>=0?'Щит на '+('QWE'[shield])+' позволяет смягчить ответный урон во время размена.':
-    range>=500?'Базовая дальность атаки '+range+' позволяет размениваться с дистанции против бойцов ближнего боя.':'';
-  const risk=long?'На первом ранге базовая перезарядка '+('QWE'[long[0]])+' — '+long[1]+' с. После применения оставьте себе путь отхода.':
-    range<=200?'Для автоатаки нужно подойти близко. Не тратьте все средства сближения до начала драки.':'';
-  const early=role===2?'Наметьте маршрут к линии с контролем у союзников. Проверьте здоровье перед выходом из леса.':
-    control>=0?'Ищите момент для '+('QWE'[control])+', когда соперник останавливается ради добивания миньона.':
-    range>=500?'Во время добивания врагом миньона сделайте одну безопасную атаку и отойдите.':
-    'Для короткого размена дождитесь, пока соперник потратит ключевое умение на волну.';
-  return [edge,risk,early,late[role]];
+function riotTips(c,field){
+  const norm=s=>clean(s).toLowerCase().replaceAll('ё','е');
+  const names=[c.passive,...c.spells].map(spell=>norm(spell?.name)).filter(name=>name.length>=5);
+  const tips=Array.isArray(c[field])?c[field]:[];
+  return [...new Set(tips.map(clean).filter(text=>text.length>=35&&text.length<=420&&names.some(name=>norm(text).includes(name))))].slice(0,2);
 }
 export async function showKit(root,id,role,patch){
   const {c,patch:actual}=await kit(id,patch);
@@ -105,11 +85,14 @@ export async function showKit(root,id,role,patch){
   const list=el('div');list.className='skillSet';
   [c.passive,...c.spells].forEach((data,i)=>list.append(skill(data,i,cdn+'cdn/'+actual+'/img/',c.partype)));
   const tips=el('div');tips.className='tactics';
-  advice(c,role).forEach((line,i)=>{
+  const own=({Ahri:3,Zilean:5,Garen:1})[id]===role&&examples[id];
+  (own||riotTips(c,'allytips')).forEach((line,i)=>{
+    if(!own){tips.append(el('p',line));return}
     if(!line)return;
     const p=el('p');p.append(el('b',['Сильная сторона','Уязвимость','В начале','В конце'][i]),line);tips.append(p);
   });
-  root.replaceChildren(title,stats,list,el('h3','Тактика · советы LoLRoll'),tips);
+  root.replaceChildren(title,stats,list);
+  if(tips.childElementCount)root.append(el('h3',own?'Тактика · LoLRoll · '+labels[role]:'Механики чемпиона · Riot'),tips);
 }
 
 // Pair statistics are independent of the regular role guide and its sample.
@@ -136,25 +119,13 @@ const specific={
   Darius:['Q','При замахе Q выйдите из круга. Если отступить уже нельзя, шаг к центру поможет избежать удара лезвием и лечения Дариуса.'],
   Sylas:['E','После первого рывка E смените направление движения. Если Сайлас промахнётся цепями, ему будет труднее продолжить сближение.']
 };
-function counterplay(c,role){
-  const basic=c.spells.slice(0,3);
-  const control=basic.findIndex(s=>/оглуша|обездвижива|подбрасыва|сковыва|очаровыва/i.test(clean(s.description)));
-  const mobility=basic.findIndex(s=>/рывок|прыгает|совершает прыжок/i.test(clean(s.description)));
-  const index=control>=0?control:mobility>=0?mobility:basic.reduce((best,s,i)=>
-    (s.cooldown?.[0]||0)>(basic[best].cooldown?.[0]||0)?i:best,0);
-  const [key,line]=specific[c.id]||['QWE'[index],control>=0?
-    'Держите способ уклонения до попытки контроля. Если враг промахнулся, используйте этот момент для короткого размена.':
-    mobility>=0?'Сначала дождитесь перемещения врага. Направляйте контроль к месту его приземления.':
-    'Следите за применением этого умения. Оцените, успеете ли вы выйти из размена до следующего применения.'];
+function counterplay(c){
+  if(!specific[c.id])return null;
+  const [key,line]=specific[c.id];
   const spell=c.spells['QWER'.indexOf(key)];
   const cd=numbers(spell?.cooldown);
-  const context=['','Оставьте за собой путь к башне, прежде чем начинать длинный размен.',
-    'Перед встречей в реке проверьте, кто из игроков на соседних линиях подойдёт первым.',
-    'Смещайтесь к той стороне реки, где у вас есть обзор.',
-    'Держитесь на расстоянии, с которого союзник сможет прикрыть ваш отход.',
-    'Заранее выберите позицию для прикрытия своего стрелка.'][role];
   return {title:key+' · '+clean(spell.name)+(cd?' · перезарядка '+cd+'\u00a0с':''),
-    line:line+' '+context,description:clean(spell.description)};
+    line,description:clean(spell.description)};
 }
 function statsLine(row){
   const n=row?.games,w=row?.wins;
@@ -194,7 +165,7 @@ export function matchup(root,champ,role){
     results.replaceChildren();info.replaceChildren();tactic.replaceChildren();
   }
   function select(other){
-    clear();selected=other.id;
+    clear();selected=other.id;tactic.hidden=false;
     input.value=other.name;reset.hidden=report.hidden=caption.hidden=false;
     caption.textContent='↓ Базовый гайд · '+champ.name+' · '+labels[role]+' · все соперники';
     info.textContent='Загружаем статистику OP.GG…';
@@ -205,7 +176,13 @@ export function matchup(root,champ,role){
     }).catch(()=>{if(active())info.textContent='OP.GG не вернул статистику этой пары. Ниже доступен базовый гайд.'});
     kit(other.id,patch).then(({c,patch})=>{
       if(!active())return;
-      const tip=counterplay(c,role);
+      const tip=counterplay(c);
+      if(!tip){
+        const [text]=riotTips(c,'enemytips');
+        if(text)tactic.append(el('b','Контригра · Riot '+patch),el('p',text));
+        else tactic.hidden=true;
+        return;
+      }
       tactic.append(el('b','Контригра · '+tip.title),el('p',tip.line),el('small','Совет LoLRoll · умения Riot '+patch));
       if(tip.description)tactic.append(el('p',tip.description));
     }).catch(()=>{if(active())tactic.textContent='Riot · описание умений соперника недоступно.'});

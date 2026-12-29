@@ -1,4 +1,12 @@
 'use strict';
+if(location.protocol==='file:')$('hub').hidden=true;
+else $('hub').onclick=async()=>{
+  if(spinning||$('hub').disabled)return;
+  try{
+    const module=await import('./player.js?v=1105');
+    if(!spinning&&!document.querySelector('dialog[open]'))module.openHub();
+  }catch{sharedRoster.notify('Не удалось открыть профиль. Проверьте соединение.')}
+};
 let dirty=false;
 const aliases={MonkeyKing:'Wukong',Nunu:'Nunu and Willump',Renata:'Renata Glasc'};
 const normalizeName=name=>name.toLowerCase().replaceAll('ё','е').replace(/[^a-zа-я0-9]/g,'');

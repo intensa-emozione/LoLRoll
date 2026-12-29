@@ -1000,3 +1000,82 @@ header nav button:focus-visible{outline:2px solid #69dbdf;outline-offset:2px}
 @container(max-width:620px){.pairReport{grid-template-columns:1fr;gap:9px}.versus>div:first-child{align-items:flex-end}.versus label{flex-basis:160px}.versus{padding:9px}}
 @media(max-width:540px){header nav #duo{font-size:11px;padding-inline:3px}}
 @media(max-width:365px){header nav{--h:26px}header nav #duo{width:53px;white-space:normal;line-height:1.05;min-height:32px}header nav :is(#duo,button){height:32px}}
+
+/* Public profile and sale listings use one navigation slot. */
+header nav #hub{padding-inline:10px}
+@media(max-width:1780px){
+ header nav #hub span{display:none}
+ header nav #hub{padding:0;min-width:0;width:var(--h)}
+}
+@media(min-width:1240px) and (max-width:1340px){header nav #past span{display:none}}
+@media(max-width:610px){header .brand span{display:none}}
+@media(max-width:395px){header nav{--gap:2px;--h:27px}header{padding-inline:4px;gap:3px}}
+@media(max-width:346px){header nav{--h:25px}header .brand img{width:17px}header nav :is(#hub,#motion,#sound){width:25px}}
+#playerHub{width:min(900px,96vw);padding:clamp(12px,2vw,24px);overflow:hidden;gap:14px;max-height:92svh;background:linear-gradient(130deg,#102d3a,#071424 70%);box-shadow:0 12px 64px #010811a6}
+#playerHub[open]{display:flex}
+#playerHub .bar{flex:none;gap:8px;margin:0}
+#playerHub section{min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-color:#b99757 transparent;padding:4px}
+#playerHub h2,#playerHub h3{margin:15px 0 6px;font:700 21px/1.2 var(--display);color:#f3daa4;letter-spacing:.02em;overflow-wrap:anywhere}
+#playerHub h3{font-size:18px}
+#playerHub small{display:block;color:#abc6d4;font:13px/1.4 "Segoe UI",sans-serif}
+#playerHub p{margin:2px 0 8px;line-height:1.45}
+.hubTabs,#playerSearch{display:flex;align-items:stretch;gap:8px}
+.hubTabs button,#playerSearch button,#offers button{font:700 16px/1.1 var(--display);padding:9px 14px;border:1px solid #ac925987;border-radius:4px}
+.hubTabs button[aria-pressed=true],#playerSearch button{background:linear-gradient(#155761,#0a3241);border-color:#45b5b2;color:#ddfffb}
+#playerSearch{margin-bottom:6px;flex-wrap:wrap}
+#playerSearch input,#playerSearch select{font:15px "Segoe UI",sans-serif;border:1px solid #8e825f;border-radius:4px;padding:8px 10px;color:#f4ead7;background:#031525;min-width:0}
+#playerSearch input{flex:1}
+#playerSearch select:focus-visible,#playerHub summary:focus-visible{outline:2px solid #8ce4da;outline-offset:-2px}
+#playerResult:not(:empty){border-top:1px solid var(--line);margin-top:14px;padding-top:10px}
+#playerResult h2{margin-top:0}
+.playerRanks,.playerPool,.saleGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:8px}
+.playerRanks>div,.playerPool>div,.recentGames details,.saleGrid article{background:#031321a6;border:1px solid #ab946443;border-radius:5px}
+.playerRanks>div{padding:12px}
+.playerRanks b{display:block;font:600 19px/1.45 var(--serif);color:#88eee1}
+.playerPool{grid-template-columns:repeat(3,minmax(0,1fr))}
+.playerPool>div{display:flex;align-items:center;gap:10px;padding:7px;overflow-wrap:anywhere}
+.playerPool img,.recentGames img{width:36px;height:40px;object-fit:cover;object-position:50% 20%;border-radius:3px}
+.recentGames details{margin-top:5px;font-size:14px}
+.recentGames summary{cursor:pointer;list-style:none;padding:7px 10px;display:grid;grid-template-columns:36px minmax(0,1.3fr) 1fr 1fr 1fr 14px;gap:10px;align-items:center}
+.recentGames summary:hover,.recentGames details[open] summary{background:#16485c52}
+.recentGames summary:after{content:"⌄";color:var(--gold);font-size:19px}
+.recentGames details[open] summary:after{transform:rotate(180deg)}
+.recentGames .WIN{color:#7fe2d4}
+.recentGames .LOSE{color:#ffa995}
+.gameMore{display:flex;gap:7px 18px;font-size:13px;flex-wrap:wrap;padding:10px;color:#b9dbe5}
+.gameMore p{width:100%;color:#e9d099}
+.saleGrid{grid-template-columns:repeat(auto-fill,minmax(148px,1fr));gap:10px}
+.saleGrid article{position:relative;display:flex;flex-direction:column;isolation:isolate;justify-content:flex-end;min-height:224px;padding:9px;overflow:hidden;font-size:14px;gap:6px}
+.saleGrid img,.saleGrid article:before{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 17%;z-index:-2}
+.saleGrid article:before{content:"";z-index:-1;background:linear-gradient(transparent 27%,#020c1adc 60%,#020c1a)}
+.saleGrid em{position:absolute;top:8px;right:8px;padding:4px 7px;background:#07514f;color:#c9fff3;border:1px solid #67e3cb;border-radius:3px;font:700 14px system-ui}
+.saleGrid b{color:#ffe0a2;margin-left:8px}
+.saleGrid s{color:#b4cbd7;font-size:12px}
+.saleGrid article:not(:has(img)){min-height:145px;background:linear-gradient(145deg,#193c49,#061323)}
+.pairReport:has(>[hidden]){grid-template-columns:1fr}
+@media(max-width:640px){
+ .playerPool{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .hubTabs button,#playerSearch button{font-size:14px;padding:7px}
+ #playerHub small{font-size:11px}
+ .playerRanks b{font-size:15px}
+ .playerRanks>div{padding:7px}
+ .recentGames summary{grid-template-columns:30px minmax(0,1fr) auto 12px;gap:4px 8px;font-size:13px}
+ .recentGames summary>:first-child{grid-row:1/3;width:30px}
+ .recentGames summary:after{grid-column:4;grid-row:1/3}
+ .recentGames summary>span:last-child{font-size:11px}
+ .playerPool>div{font-size:12px;padding:3px;gap:4px}
+ .saleGrid{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .saleGrid article{padding:6px;min-height:208px;font-size:13px}
+}
+@media(max-width:410px){#playerSearch input{flex-basis:100%;order:-1}#playerSearch button{flex:1}}
+
+@media(min-width:981px) and (max-width:1099px){
+ header nav :is(#duo,button){padding-inline:6px;gap:4px}
+ header nav :is(#motion,#sound){padding:0}
+ header nav #stats span{display:none}
+ header nav #stats{flex:none;width:var(--h)}
+}
+
+@media(min-width:1781px) and (max-width:1919px){
+ header nav :is(#duo,#rooms,#stats,#past,#config,#library){padding-inline:10px}
+}

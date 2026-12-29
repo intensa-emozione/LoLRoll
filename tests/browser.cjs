@@ -611,6 +611,7 @@ async function guideRace(){
   await p.waitForSelector('.skillSet');
   assert.equal(await p.locator('.skillSet article').count(),5);
   const kit=await p.locator('.kit').innerText();
+  assert.equal(await p.locator('.tactics').count(),0);
   assert.doesNotMatch(kit,/broken|<br>|[{}]/);
   assert.match(kit,/10\/8\/6 с · Мана 20/);
   await result(2);
@@ -833,12 +834,44 @@ async function matchupFlow(){
   await p.click('#bookClose');await p.close();
   console.log('PASS matchup search, late reply, reset, cache, partial coverage and mobile');
 }
+async function playerFlow(){
+  const p=await open('',1600,920,'reduce');
+  const calls=[],headers={'access-control-allow-origin':'*'};
+  let release,started;
+  const wait=new Promise(resolve=>release=resolve),pending=new Promise(resolve=>started=resolve);
+  await p.route(api+'/player',async r=>{
+    const body=r.request().postDataJSON();
+    assert.equal(r.request().method(),'POST');assert.equal(body.region,'RU');
+    calls.push(body.mode);
+    if(body.id==='Delayed#111'){started();await wait}
+    if(body.mode==='profile')return r.fulfill({headers,json:{ranks:[],pool:[],level:40}});
+    if(body.mode==='matches')return r.fulfill({headers,json:{games:[{champion:'Ари',at:'2026-04-04T10:00:00Z',kills:0,deaths:1,assists:7}]}});
+    return r.fulfill({headers,json:{items:['Тест'],gold:5000}});
+  });
+  await p.route(api+'/sales',r=>{
+    calls.push('sales');return r.fulfill({headers,json:{checked:Date.now(),items:[]}});
+  });
+  await p.click('#hub');assert.deepEqual(calls,[]);
+  await p.fill('#publicId','Delayed#111');await p.press('#publicId','Enter');await pending;
+  await p.fill('#publicId','Tester#123');await p.press('#publicId','Enter');
+  await p.waitForSelector('.recentGames summary');release();
+  assert.deepEqual(calls,['profile','profile','matches']);
+  await p.click('.recentGames summary');await p.waitForSelector('.gameMore span');
+  await p.click('#saleTab');await p.waitForSelector('#offers p');
+  assert.match(await p.innerText('#salePane'),/RU/);
+  await p.click('#playerTab');assert.match(await p.innerText('.playerSummary'),/Tester#123/);
+  assert.deepEqual(calls,['profile','profile','matches','detail','sales']);
+  assert(!p.url().includes('Tester'));
+  await p.click('#hubClose');await p.waitForFunction(()=>!document.getElementById('publicId').value);
+  await p.close();
+  console.log('PASS profile input, stale response, match details, sales, privacy');
+}
 async function navigation(){
   for(const suffix of ['',...(worker?['intensa-emozione/#'+checkKey]:[])]){
     const p=await open(suffix);
     if(suffix)await p.waitForSelector('#config');
     await p.evaluate(()=>document.fonts.ready);
-    for(const width of [320,375,541,720,821,981,1024,1239,1240,1280,1366,1440,1600,1920,2560]){
+    for(const width of [320,347,366,375,396,541,611,720,821,981,1024,1100,1239,1240,1280,1341,1366,1440,1600,1781,1920,2560]){
       for(const scale of width<1280?[1]:[1,1.25,1.5]){
         await p.setViewportSize({width:Math.floor(width/scale),height:Math.floor(960/scale)});
         const issues=await p.evaluate(()=>{
@@ -859,6 +892,7 @@ async function navigation(){
       }
     }
     await p.click('#stats');
+    await p.locator('#directory').evaluate(d=>Promise.allSettled(d.getAnimations().map(a=>a.finished)));
     for(const width of [1920,1280,1024,320]){
       await p.setViewportSize({width,height:800});
       await p.locator('#bookGrid .star').first().click();
@@ -879,11 +913,12 @@ async function main(){
       await demo(!interactive);assert.deepEqual(errors,[]);return;
     }
     if(process.env.NAV_ONLY){await navigation();assert.deepEqual(errors,[]);return}
+    if(process.env.PLAYER_ONLY){await playerFlow();await guideRace();await navigation();assert.deepEqual(errors,[]);return}
     if(process.env.PAIRS_ONLY){await matchupFlow();await guideRace();await directory();assert.deepEqual(errors,[]);return}
     if(process.env.GUIDES_ONLY){await guideRace();await catalogLinks();await directory();await fullHD();await offlineBuild();assert.deepEqual(errors,[]);return}
     if(process.env.LINKS_ONLY){await catalogLinks();await directory();assert.deepEqual(errors,[]);return}
     if(process.env.OLD_CLIENT){await mixedClients();assert.deepEqual(errors,[]);return}
-    if(!process.env.EDITOR_ONLY&&!process.env.EXTENDED_ONLY){await navigation();await catalogLinks();await matchupFlow()}
+    if(!process.env.EDITOR_ONLY&&!process.env.EXTENDED_ONLY){await navigation();await catalogLinks();await matchupFlow();await playerFlow()}
     if(!process.env.EDITOR_ONLY&&!process.env.EXTENDED_ONLY){await catalogSync();await guideRace();await directory();await ornaments();await fullHD();await solo();await offlineBuild()}
     if(worker){
       if(!process.env.EDITOR_ONLY&&!process.env.EXTENDED_ONLY)await party();

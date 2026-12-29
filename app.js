@@ -1,6 +1,7 @@
 'use strict';
 const $ = id => document.getElementById(id);
 const paths = {
+  player:'M12 12a5 5 0 1 1 0-10 5 5 0 1 1 0 10ZM3 22a9 8 0 0 1 18 0Z',
   stats:'M3 19V9h4v10zM10 19V3h4v16zM17 19v-7h4v7z',
   back:'M20 12H4M11 5l-7 7 7 7',
   blade:'M5 19l5-5M4 13l7 7M8 12l10-10 4 0 0 4-10 10M3 19l2 2-2 2-2-2z',
@@ -306,7 +307,7 @@ async function spin(){
   $('spin').disabled=true;
   $('spin').querySelector('span').textContent='Подготовка…';
   $('filters').inert=$('roles').inert=true;
-  $('stats').disabled=$('library').disabled=$('past').disabled=true;
+  $('hub').disabled=$('stats').disabled=$('library').disabled=$('past').disabled=true;
   await matchups.collapse($('soloGuide'));
   clearReveal();
   const quick=!motionEnabled();
@@ -361,7 +362,7 @@ async function spin(){
     $('stage').classList.add('won');
     prefs.history.unshift({id:c.id,r,time:Date.now(),legendary:!!effect});prefs.history.length=Math.min(50,prefs.history.length);
     persist();
-    $('spin').disabled=$('stats').disabled=$('library').disabled=$('past').disabled=false;
+    $('hub').disabled=$('spin').disabled=$('stats').disabled=$('library').disabled=$('past').disabled=false;
     $('filters').inert=$('roles').inert=false;
     $('spin').querySelector('span').textContent='Ещё раз';
     const tag=effect?'Легендарный чемпион':'Ваш чемпион';
