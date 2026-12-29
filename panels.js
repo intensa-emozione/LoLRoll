@@ -144,6 +144,17 @@ $('close').onclick=()=>$('panel').close();
 (()=>{
   const dialog=$('directory'),grid=$('bookGrid'),query=$('bookQuery'),roles=$('bookRoles'),view=$('bookGuide');
   let selected,top=0;
+  const favorites=$('favorites'),storage='lolroll-favorites-1';
+  let stars=new Set(),only=false;
+  try{
+    const saved=JSON.parse(localStorage.getItem(storage));
+    if(Array.isArray(saved))stars=new Set(saved.filter(id=>typeof id==='string'));
+  }catch{}
+  favorites.onclick=()=>{
+    only=!only;
+    favorites.setAttribute('aria-pressed',String(only));
+    cards();grid.scrollTop=0;
+  };
   const lane=$('laneFilter'),win=$('winFilter');
   lane.onchange=win.onchange=()=>{cards();grid.scrollTop=0};
   const catalogData=()=>typeof sharedRoster==='undefined'?null:sharedRoster.catalog;
@@ -165,7 +176,7 @@ $('close').onclick=()=>$('panel').close();
     const meta=catalogData(),role=Number(lane.value),min=Number(win.value);
     const ago=meta&&Math.max(0,Math.floor((Date.now()-meta.at)/60000));
     $('metaStatus').textContent=meta?'Riot '+meta.patch+' · OP.GG · '+(ago>=30?'архив · ':'')+ago+' мин назад':'Локальный каталог · винрейты пока недоступны';
-    const list=findChampions(normalizeName(query.value)).filter(c=>(!role||c.roles.includes(role))&&(!min||rate(c)?.value>=min));
+    const list=findChampions(normalizeName(query.value)).filter(c=>(!only||stars.has(c.id))&&(!role||c.roles.includes(role))&&(!min||rate(c)?.value>=min));
     if(win.value!=='az')list.sort((a,b)=>{
       const x=rate(a),y=rate(b);
       if(!x||!y)return Number(!!y)-Number(!!x);
@@ -197,11 +208,32 @@ $('close').onclick=()=>$('panel').close();
         selected=c.id;
         showChampion(c);
       };
-      nodes.append(card);
+      const wrap=document.createElement('div'),star=document.createElement('button');
+      wrap.className='bookCard';
+      star.className='star';
+      star.setAttribute('aria-label','Избранное · '+c.name);
+      function paint(){
+        const active=stars.has(c.id);
+        star.setAttribute('aria-pressed',String(active));
+        star.textContent=active?'★':'☆';
+      }
+      paint();
+      star.onclick=()=>{
+        if(stars.has(c.id))stars.delete(c.id);else stars.add(c.id);
+        try{localStorage.setItem(storage,JSON.stringify([...stars]))}catch{}
+        paint();
+        if(only){
+          const index=[...grid.children].indexOf(wrap);
+          cards();
+          (grid.querySelectorAll('.star')[Math.min(index,grid.childElementCount-1)]||favorites).focus();
+        }
+      };
+      wrap.append(card,star);
+      nodes.append(wrap);
     }
     if(!list.length){
       const empty=document.createElement('p');
-      empty.className='empty';empty.textContent='Чемпионы не найдены';
+      empty.className='empty';empty.textContent=only&&!stars.size?'Нажмите ☆ на карточке, чтобы добавить чемпиона в избранное.':'Чемпионы не найдены';
       nodes.append(empty);
     }
     grid.replaceChildren(nodes);
@@ -241,7 +273,7 @@ $('close').onclick=()=>$('panel').close();
   };
   $('bookBack').onclick=()=>{
     showGrid();grid.scrollTop=top;
-    const card=[...grid.children].find(el=>el.dataset.champ===selected);
+    const card=[...grid.querySelectorAll("[data-champ]")].find(el=>el.dataset.champ===selected);
     (card||query).focus({preventScroll:true});selected=null;
   };
   query.oninput=()=>{cards();grid.scrollTop=0};
@@ -262,7 +294,74 @@ $('close').onclick=()=>$('panel').close();
     if(selected&&!lookup.has(selected))$('bookBack').click();
     else if(!selected){
       grid.scrollTop=scroll;
-      if(focused)([...grid.children].find(el=>el.dataset.champ===focused)||query).focus({preventScroll:true});
+      if(focused)([...grid.querySelectorAll("[data-champ]")].find(el=>el.dataset.champ===focused)||query).focus({preventScroll:true});
     }
   });
+})();
+
+(()=>{
+  const dialog=$('duoPanel'),summary=$('duoSummary'),cards=$('duoCards'),spin=$('duoSpin');
+  let pool,pending,last,run=0;
+  const advice={
+    Yunara:'Включайте Q, когда поддержка удерживает соперников рядом. Атаки заденут обоих.',
+    Jhin:'Пусть поддержка первой нанесёт урон. Подхватите атаку дальним W, пока цель открыта.',
+    Jinx:'После контроля поддержки перекройте путь отхода линией ловушек E.',
+    Lucian:'Сохраните рывок E до первого контакта поддержки, чтобы сменить угол атаки.',
+    Corki:'Дождитесь вступления поддержки и оставьте W для выхода из ответной атаки.',
+    Kaisa:'Сместитесь вместе с поддержкой в сторону от миньонов, чтобы сосредоточить снаряды Q на одной цели.',
+    Ashe:'Перед тем как поддержка войдёт в реку, проверьте маршрут с помощью E.',
+    Caitlyn:'Ставьте ловушку W под цель, которую уже удерживает поддержка.'
+  };
+  function load(){
+    if(pool?.at>Date.now()-300000)return pool.data;
+    if(!pending)pending=fetch(sharedRoster.api+'/duo',{credentials:'omit',signal:AbortSignal.timeout(20000)})
+      .then(res=>{if(!res.ok)throw Error();return res.json()})
+      .then(data=>{
+        if(!Array.isArray(data.rows)||data.rows.length<10)throw Error();
+        pool={at:Date.now(),data};return data;
+      }).finally(()=>{pending=null});
+    return pending;
+  }
+  async function draw(){
+    const token=++run;
+    initAudio();spin.disabled=true;cards.replaceChildren();
+    summary.textContent='Подбираем пару…';
+    try{
+      const data=await load();
+      if(token!==run)return;
+      const choices=data.rows.filter(r=>lookup.has(r.adc)&&lookup.has(r.support)&&r!==last);
+      if(!choices.length)throw Error();
+      const pair=pick(choices);
+      const nodes=[4,5].map(role=>{
+        const node=document.createElement('article');
+        const label=document.createElement('strong');
+        label.textContent=role===4?'ADC':'Support';
+        node.append(label);return node;
+      });
+      cards.append(...nodes);
+      const frames=motionEnabled()?10:0;
+      for(let i=0;i<=frames;i++){
+        if(token!==run)return;
+        const row=i===frames?pair:pick(choices);
+        nodes[0].firstChild.textContent='ADC · '+lookup.get(row.adc).name;
+        nodes[1].firstChild.textContent='Support · '+lookup.get(row.support).name;
+        if(i<frames){tone(450+i*28,.06,.021);await new Promise(resolve=>setTimeout(resolve,48+i*14))}
+      }
+      last=pair;
+      summary.textContent=(100*pair.wins/pair.games).toFixed(2)+'% побед вместе · '+pair.games.toLocaleString('ru')+' игр · '+(data.archive?'архив ':'патч ')+data.patch+' · топ-'+data.rows.length+' среди 8 популярных ADC';
+      const tip=document.createElement('p');
+      tip.textContent=advice[pair.adc]||({Braum:'После замедления Q Браума атакуйте отмеченную цель.',Thresh:'Дождитесь попадания Q Треша, прежде чем сближаться.',Blitzcrank:'Освободите линию от миньонов для Q Блицкранка.'}[pair.support]||'Договоритесь о цели до начала размена и сохраняйте дистанцию для взаимной помощи.');
+      if(advice[pair.adc]||['Braum','Thresh','Blitzcrank'].includes(pair.support))tip.textContent+=' · Умения Riot Data Dragon';
+      summary.append(tip);
+      matchups.guide(nodes[0],lookup.get(pair.adc),4,true);
+      matchups.guide(nodes[1],lookup.get(pair.support),5,true);
+      tone(880,.18,.04);spin.textContent='Ещё пара';
+    }catch{
+      if(token===run){cards.replaceChildren();summary.textContent='Достоверной статистики пар сейчас нет. Попробуйте позже.'}
+    }finally{if(token===run)spin.disabled=false}
+  }
+  $('duo').onclick=()=>{if(!spinning){dialog.showModal();draw()}};
+  $('duoClose').onclick=()=>dialog.close();
+  dialog.onclose=()=>{run++;cards.replaceChildren()};
+  spin.onclick=draw;
 })();

@@ -675,11 +675,18 @@ async function directory(){
     await p.click('#soloGuide .buildHead');
     const before=await anchors(p);
     await p.click('#stats');await p.waitForSelector('#directory[open]');
-    assert.equal(await p.locator('#bookGrid button').count(),174);
+    assert.equal(await p.locator('#bookGrid [data-champ]').count(),174);
     assert.deepEqual(calls,[['Aatrox',1]]);
     const query=p.locator('#bookQuery');
     assert(await query.evaluate(el=>el===document.activeElement));
     assert(await p.locator('#bookGrid').evaluate(g=>g.children[3].offsetTop>=g.firstChild.offsetTop+g.firstChild.offsetHeight||g.children[3].offsetLeft>g.firstChild.offsetLeft));
+    await p.click('#favorites');await p.waitForSelector('#bookGrid .empty');
+    await p.click('#favorites');await query.fill('Jinx');await p.click('.star');
+    await p.click('#favorites');await query.fill('');
+    assert.equal(await p.locator('.star[aria-pressed=true]').count(),1);
+    await p.selectOption('#laneFilter','4');
+    await p.click('.star');await p.waitForSelector('#bookGrid .empty');
+    await p.selectOption('#laneFilter','0');await p.click('#favorites');
     await query.fill('zzzzzzzz');await p.waitForSelector('#bookGrid .empty');
     await query.fill('аврора');await query.press('Enter');
     await p.waitForSelector('#bookRoles button[value="3"][aria-pressed=true]');
@@ -691,20 +698,28 @@ async function directory(){
     assert.equal(await p.locator('#bookGuide a,#bookGuide button').count(),0);
     await p.click('#bookBack');
     assert.equal(await query.inputValue(),'аврора');
-    await query.fill('Aatrox');await p.click('#bookGrid button');
+    await query.fill('Aatrox');await p.click('#bookGrid [data-champ]');
     await p.waitForSelector('#bookGuide .buildGrid');
-    await p.click('#bookBack');await query.fill('Тестовая карта');await p.click('#bookGrid button');
+    await p.click('#bookBack');await query.fill('Тестовая карта');await p.click('#bookGrid [data-champ]');
     assert.equal(await p.locator('#bookGuide .buildGuide').count(),0);
     assert.equal(await p.locator('#bookRoles button').count(),0);
     assert.deepEqual(calls,[['Aatrox',1],['Aurora',3],['Aurora',1]]);
     await p.click('#bookBack');await query.fill('');
-    await p.locator('#bookGrid button').last().click();
+    await p.locator('#bookGrid [data-champ]').last().click();
     await p.click('#bookBack');
-    assert(await p.locator('#bookGrid').evaluate(g=>g.scrollTop>0&&g.lastChild===document.activeElement));
+    assert(await p.locator('#bookGrid').evaluate(g=>g.scrollTop>0&&g.lastChild.contains(document.activeElement)));
     await p.keyboard.press('Escape');
     await p.waitForSelector('#directory',{state:'hidden'});
     assert.equal(await p.getAttribute('#soloGuide .buildHead','aria-expanded'),'true');
     assert.deepEqual(await anchors(p),before);
+    await p.route(api+'/duo',route=>route.fulfill({headers:{'access-control-allow-origin':'*'},json:{
+      patch:'16.24',rows:Array.from({length:10},()=>({adc:'Jinx',support:'Thresh',wins:5216,games:9754}))
+    }}));
+    await p.click('#duo');await p.waitForSelector('#duoCards article:nth-child(2) .buildGrid');
+    assert.match(await p.innerText('#duoSummary'),/53.48%/);
+    assert.deepEqual(calls.slice(-2).sort(),[['Jinx',4],['Thresh',5]]);
+    assert(await p.locator('#duoPanel').evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+    await p.click('#duoClose');
     await p.close();
   }
   console.log('PASS directory both pages, search, partial, cache, late response, focus and scroll');
