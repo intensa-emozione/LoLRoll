@@ -948,7 +948,7 @@ header nav :is(#motion,#sound){margin:0;width:var(--h);padding:0;border-radius:5
 .skillSet strong{color:#e8f4fa}
 .skillSet article p{grid-column:1/-1}
 .skillSet p,.tactics p{margin:0;line-height:1.5}
-.kit .skillSet+h3{margin-top:13px}
+.kit .skillSet+h3,.kit .tactics+h3{margin-top:13px}
 .tactics b{margin-bottom:2px}
 @container(max-width:790px){.gearOptions{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @container(max-width:640px){
@@ -973,7 +973,9 @@ header nav :is(#motion,#sound){margin:0;width:var(--h);padding:0;border-radius:5
 .pairReport b{color:#ffda90}
 .pairReport p{margin:4px 0;line-height:1.45}
 .pairReport div[role=status]>div,.pairReport small+p{margin-top:9px}
-.pairReport small+p{color:#b8cddd;font-size:12px}
+.pairReport small+b{margin-top:10px}
+.pairReport .laneTip{padding:9px 12px;border-left:2px solid #42c9bf;background:#103343;margin-bottom:12px;font-size:14px}
+.tactics p:only-child{grid-column:1/-1}
 .versus h3{margin:12px 0 0;padding-top:9px;border-top:1px solid var(--line);font-size:13px;color:#eed398}
 @container(max-width:620px){.pairReport{grid-template-columns:1fr;gap:9px}.versus>div:first-child{align-items:flex-end}.versus label{flex-basis:160px}.versus{padding:9px}}
 

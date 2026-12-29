@@ -67,11 +67,29 @@ const examples={
   Zilean:['Две бомбы на одной цели оглушают врагов рядом.','Если потратить W до первой бомбы, быстро повторить Q не получится.','Замедлите врага через E. Попав первой бомбой, сразу используйте W и повторите Q.','Держитесь на дистанции R от союзника под фокусом. Сохраните ускорение, чтобы помочь ему уйти после возрождения.'],
   Garen:['Пассивное восстановление помогает пережить короткие размены.','Соперник может держать дистанцию после окончания ускорения Q.','Подойдите с Q, затем используйте E и отступите, чтобы восстановить здоровье.','Зайдите сбоку и сохраните W до ответного контроля. Используйте R по цели, уже потерявшей много здоровья.']
 };
-function riotTips(c,field){
-  const norm=s=>clean(s).toLowerCase().replaceAll('ё','е');
-  const names=[c.passive,...c.spells].map(spell=>norm(spell?.name)).filter(name=>name.length>=5);
+// Data Dragon localizes ability names and inflects them in Russian sentences.
+// Also accept distinctive mechanics when Riot describes the effect in plain words.
+export function riotTips(c,field){
+  const norm=s=>clean(s).toLowerCase().replaceAll('ё','е').replace(/[^а-яa-z0-9]+/g,' ').trim();
+  const names=[c.passive,...c.spells].map(spell=>norm(spell?.name)).filter(name=>name.length>=4);
+  const stem=word=>word.length<5?word:word.replace(/(иями|ием|ия|ию|ии|ами|ого|ему|ями|ому|ым|им|ой|ая|ый|ий|ое|ах|ях|ем|ом|ов|ей|ую|ые|ие|а|у|е|ы|я|и|ю)$/,'');
+  const phrases=names.map(name=>name.split(' ').map(stem)).filter(words=>words.length>1||words[0].length>=6);
   const tips=Array.isArray(c[field])?c[field]:[];
-  return [...new Set(tips.map(clean).filter(text=>text.length>=35&&text.length<=420&&names.some(name=>norm(text).includes(name))))].slice(0,2);
+  const seen=new Set(),out=[];
+  for(const raw of tips){
+    const text=clean(raw).replace(/''([^']+)''/g,'«$1»'),key=norm(text);
+    if(text.length<25||text.length>420||!/[а-я]{3}/i.test(text)||seen.has(key)||/https?:|www[.]/i.test(text))continue;
+    // Legacy Kingslayer advice still mentions a target-health bonus.
+    if(c.id==='Sylas'&&key.includes('убийцы королей')&&key.includes('вашего врага'))continue;
+    seen.add(key);
+    const words=key.split(' ').map(stem);
+    const named=phrases.some(phrase=>words.some((_,i)=>phrase.every((part,j)=>part===words[i+j])));
+    const hotkey=/(?:^| )[qwer](?: |$)/.test(key);
+    const mechanic=/(ракет|пулемет|фонар|заряд|метк|стак|ловуш|стен[ауые]|крюк|тен[ьи]|сфер|прыж|портал|замедл|исцел|лечени|оглуш|рыв[ок]|обездвиж|притяг|отбрасыв|подбрас|отскок|невидим|маскиров|отраж|провокац|пробив|ядов|перезаряд|кровотеч|похит|превращ|гранат|цеп[ья]|душ[иу ]|клона|взрыв|возрожд|насмешк|щита|барьер|переключ|сбрасыва|перезаряж|повторн|второе примен|пассивн)/.test(key);
+    const context=/(когда|если|пока|после|перед|чтобы|рядом|ближе|дальше|дважды|прежде|времен|вовремя|успе|дожд|попад|взорв|мимо|накапл|завис|сокращ|позвол|за кажд|старай|поможет|переключ|при примен|вместо|в момент|в течени|отмен|чем больше)/.test(key);
+    if(named||hotkey||mechanic&&context)out.push(text);
+  }
+  return out.slice(0,2);
 }
 export async function showKit(root,id,role,patch){
   const {c,patch:actual}=await kit(id,patch);
@@ -85,14 +103,19 @@ export async function showKit(root,id,role,patch){
   const list=el('div');list.className='skillSet';
   [c.passive,...c.spells].forEach((data,i)=>list.append(skill(data,i,cdn+'cdn/'+actual+'/img/',c.partype)));
   const tips=el('div');tips.className='tactics';
-  const own=({Ahri:3,Zilean:5,Garen:1})[id]===role&&examples[id];
-  (own||riotTips(c,'allytips')).forEach((line,i)=>{
-    if(!own){tips.append(el('p',line));return}
+  const own=({Ahri:3,Zilean:5,Garen:1})[id]===role?examples[id]:[];
+  own.forEach((line,i)=>{
     if(!line)return;
     const p=el('p');p.append(el('b',['Сильная сторона','Уязвимость','В начале','В конце'][i]),line);tips.append(p);
   });
   root.replaceChildren(title,stats,list);
-  if(tips.childElementCount)root.append(el('h3',own?'Тактика · LoLRoll · '+labels[role]:'Механики чемпиона · Riot'),tips);
+  if(tips.childElementCount)root.append(el('h3','Тактика · LoLRoll · '+labels[role]),tips);
+  const lines=riotTips(c,'allytips');
+  if(lines.length){
+    const advice=el('div');advice.className='tactics';
+    for(const text of lines)advice.append(el('p',text));
+    root.append(el('h3','Механики · Riot '+actual),advice);
+  }
 }
 
 // Pair statistics are independent of the regular role guide and its sample.
@@ -132,8 +155,16 @@ function statsLine(row){
   if(!Number.isSafeInteger(n)||n<1||!Number.isSafeInteger(w)||w<0||w>n)return '';
   return (100*w/n).toLocaleString('ru-RU',{maximumFractionDigits:2})+'% · '+n.toLocaleString('ru-RU')+' игр'+(n<200?' · малая выборка':'');
 }
-function pairReport(root,data,champ){
+function pairReport(root,data,champ,other,role){
   root.replaceChildren();
+  const tip=data.laneTip;
+  if(['ru','en'].includes(tip?.lang)&&typeof tip.text==='string'&&tip.text.length>0&&tip.text.length<=600){
+    const note=el('div'),line=el('p',tip.text);
+    line.lang=tip.lang;note.className='laneTip';
+    const source=tip.translated?' · перевод':tip.lang==='en'?' · EN':'';
+    note.append(el('b',champ.name+' против '+other.name+' · '+labels[role]),line,el('small','OP.GG'+source));
+    root.append(note);
+  }
   const total=statsLine(data);
   if(!total){root.append(el('small','OP.GG · нет подтверждённой выборки этой пары на выбранной роли.'));return}
   root.append(el('strong','Победы · '+champ.name+' · '+total));
@@ -172,19 +203,15 @@ export function matchup(root,champ,role){
     const turn=generation,patch=sharedRoster.catalog?.patch;
     const active=()=>turn===generation&&root.isConnected;
     pairData(champ.id,role,other.id,patch).then(data=>{
-      if(active())pairReport(info,data,champ);
+      if(active())pairReport(info,data,champ,other,role);
     }).catch(()=>{if(active())info.textContent='OP.GG не вернул статистику этой пары. Ниже доступен базовый гайд.'});
     kit(other.id,patch).then(({c,patch})=>{
       if(!active())return;
       const tip=counterplay(c);
-      if(!tip){
-        const [text]=riotTips(c,'enemytips');
-        if(text)tactic.append(el('b','Контригра · Riot '+patch),el('p',text));
-        else tactic.hidden=true;
-        return;
-      }
-      tactic.append(el('b','Контригра · '+tip.title),el('p',tip.line),el('small','Совет LoLRoll · умения Riot '+patch));
-      if(tip.description)tactic.append(el('p',tip.description));
+      const lines=riotTips(c,'enemytips').slice(0,tip?1:2);
+      if(tip)tactic.append(el('b','Контригра · '+tip.title),el('p',tip.line),el('small','Совет LoLRoll · умения Riot '+patch));
+      if(lines.length)tactic.append(el('b','Против чемпиона · Riot '+patch),...lines.map(text=>el('p',text)));
+      tactic.hidden=!tip&&!lines.length;
     }).catch(()=>{if(active())tactic.textContent='Riot · описание умений соперника недоступно.'});
   }
   function search(){

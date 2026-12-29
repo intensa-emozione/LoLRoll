@@ -72,7 +72,7 @@ const matchups=(()=>{
       started=true;
       kit.className='kit';
       kit.textContent='Загружаем умения Riot…';
-      import('./guide.js?v=1104').then(module=>{
+      import('./guide.js?v=1111').then(module=>{
         if(!box.isConnected)return;
         module.matchup(versus,c,role);
         return module.showKit(kit,c.id,role,sharedRoster.catalog?.patch);
@@ -212,7 +212,7 @@ const matchups=(()=>{
           sequences.append(block);
         }
         if(b.combos?.length){
-          const block=element('div','');block.append(element('h3','Комбо · OP.GG'));
+          const block=element('div','');block.append(element('h3','Комбо · OP.GG · '+labels[role]));
           for(const combo of b.combos)block.append(element('strong',combo));
           if(b.combos.some(x=>x.split(' → ').includes('A')))block.append(element('small','A — автоатака'));
           sequences.append(block);

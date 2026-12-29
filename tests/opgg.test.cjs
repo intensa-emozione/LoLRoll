@@ -114,7 +114,7 @@ scenario('lane guide uses only the exact opponent and role, coalesces, expires a
     assert.equal(name,'lol_get_lane_matchup_guide');
     assert.equal(args.opponent_champion,'ZED');
     assert.equal(args.my_champion,'AHRI');
-    const data={summary:{id:103,positions:[{name:'MID',stats:{play:50000,win_rate:.55}}]},
+    const data={opponent_champion_tip:mode==='bad'?'<b>Fake Q example with broken markup</b>':mode==='missing'?'Try to play carefully and farm.':'Hold Charm [E] until Zed reappears after Death Mark (R).',summary:{id:103,positions:[{name:'MID',stats:{play:50000,win_rate:.55}}]},
       counters:[{champion_name:'Мэл',champion_id:800,win:480,play:1000}],
       trends:{win:[{version:'16.24'}]},core_items:[{ids:[3006],ids_names:['Тест'],play:300,win:160,pick_rate:.2}],
       unused:'x'.repeat(mode==='big'?200000:38000)};
@@ -128,11 +128,12 @@ scenario('lane guide uses only the exact opponent and role, coalesces, expires a
   const [a,b]=await Promise.all([api(),api()]);
   const report=await a.json();
   assert.deepEqual(report,await b.json());
+  assert.equal(report.laneTip.lang,'en');assert.match(report.laneTip.text,/Charm/);
   assert.equal(report.games,900);assert.equal(report.wins,416);assert.equal(report.core.games,300);
   assert.equal(report.guidePatch,'16.24');assert.equal(report.runes,undefined);
   await api();assert.equal(calls,1);
-  mode='missing';assert.equal((await (await api(1)).json()).games,undefined);assert.equal(calls,2);
+  mode='missing';const missing=await (await api(1)).json();assert.equal(missing.games,undefined);assert.equal(missing.laneTip,undefined);assert.equal(calls,2);
   time+=1800001;
   for(mode of ['big','wrong'])assert.equal((await api()).status,503);
-  mode='bad';assert.equal((await (await api()).json()).games,undefined);
+  mode='bad';const invalid=await (await api()).json();assert.equal(invalid.games,undefined);assert.equal(invalid.laneTip,undefined);
 });

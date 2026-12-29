@@ -811,7 +811,8 @@ async function matchupFlow(){
     calls.push([id,role,opponent]);
     if(opponent==='Zed')await delay;
     if(opponent==='Swain')return route.fulfill({headers,status:503,json:{}});
-    await route.fulfill({headers,json:{id,role,opponent,...(opponent==='Garen'?{}:{games:1000,wins:opponent==='Zed'?410:520})}});
+    const laneTip={lang:'en',text:'Save E for '+opponent+' when the enemy dashes.'};
+    await route.fulfill({headers,json:{id,role,opponent,laneTip,...(opponent==='Garen'?{}:{games:1000,wins:opponent==='Zed'?410:520})}});
   });
   await p.click('#stats');await p.fill('#bookQuery','Ahri');await p.press('#bookQuery','Enter');
   const input=p.locator('#bookGuide .versus input');
@@ -823,6 +824,8 @@ async function matchupFlow(){
   const done=p.waitForResponse(r=>r.url().includes('opponent=Zed'));
   release();await (await done).finished();
   assert.match(await p.innerText('.pairReport'),/52%/);
+  assert.match(await p.innerText('.laneTip'),/Save E for Sylas/);
+  assert.equal(await p.getAttribute('.laneTip p','lang'),'en');
   await p.click('.versus button:visible');assert(!await p.isVisible('.pairReport'));
   await p.setViewportSize({width:320,height:680});
   for(const [name,expected] of [['Garen',/нет подтверждённой/],['Swain',/не вернул/],['Zed',/41%/]]){
