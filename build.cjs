@@ -7,7 +7,7 @@ const css = read('style.css')
   .replace('assets/relics.png',data('relics.png','image/png'))
   .replace('assets/relics2.png',data('relics2.png','image/png'))
   .replace('@media(max-aspect-ratio:2/3){:root{--valley:url(assets/valley-portrait.webp)}}','')
-  .replace('assets/valley.webp?v=1112',data('valley.webp','image/webp'))
+  .replace('assets/valley.webp?v=1122',data('valley.webp','image/webp'))
   .replace('assets/cormorant-sc.woff2',data('cormorant-sc.woff2','font/woff2'))
   .replace('assets/spectral.woff2',data('spectral.woff2','font/woff2'));
 const pictures = Object.fromEntries(fs.readdirSync('assets/champions').map(file=>[

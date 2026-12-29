@@ -4,7 +4,7 @@ if(location.protocol==='file:')$(id).hidden=true;
 else $(id).onclick=async()=>{
   if(spinning||$('hub').disabled)return;
   try{
-    const module=await import('./player.js?v=1120');
+    const module=await import('./player.js?v=1122');
     if(!spinning&&!document.querySelector('dialog[open]'))module.openHub(id==='hub');
   }catch{sharedRoster.notify('Не удалось открыть профиль. Проверьте соединение.')}
 };

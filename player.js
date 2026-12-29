@@ -256,7 +256,7 @@ function paintSales(data){
 }
 async function resolveSkins(missing){
   try{
-    const {skinName}=await import('./guide.js?v=1120');
+    const {skinName}=await import('./guide.js?v=1122');
     for(const {id,skin,title} of missing){
       if(!hub.open||$('salePane').hidden||!title.isConnected)return;
       const name=await skinName(id,skin,sharedRoster.catalog?.patch).catch(()=>'');

@@ -4,7 +4,7 @@
 @font-face{font-family:"Spiegel";src:url(https://lolstatic-a.akamaihd.net/webfonts/live/fonts/spiegel/Spiegel-Regular.woff) format("woff");font-style:normal;font-weight:400;font-display:swap}
 @font-face{font-family:"Spiegel";src:url(https://lolstatic-a.akamaihd.net/webfonts/live/fonts/spiegel/Spiegel-SemiBold.woff) format("woff");font-style:normal;font-weight:600;font-display:swap}
 @font-face{font-family:"Spiegel";src:url(https://lolstatic-a.akamaihd.net/webfonts/live/fonts/spiegel/Spiegel-Bold.woff) format("woff");font-style:normal;font-weight:700;font-display:swap}
-:root{--valley:url(assets/valley.webp?v=1112)}
+:root{--valley:url(assets/valley.webp?v=1122)}
 @media(max-aspect-ratio:2/3){:root{--valley:url(assets/valley-portrait.webp)}}
 @font-face{font-family:Spectral;src:url(assets/spectral.woff2);font-weight:600}
 :root{color-scheme:dark;--gold:#edca85;--ink:#07131f;--line:#cfa65b66;--card:min(17vw,26vh,260px);--serif:"Beaufort for LOL",Spectral,Georgia,serif}
@@ -1187,3 +1187,5 @@ footer>span:before{content:"";width:6px;height:6px;transform:rotate(45deg);borde
  footer>span:before{display:none}
  #amount{justify-content:flex-end}
 }
+
+.translationPending button{background:#092a37;color:#f6dfa7;border:1px solid #ac8b52;padding:6px 10px;margin:6px 5px 0 0;cursor:pointer;font:inherit}

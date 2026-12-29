@@ -107,16 +107,26 @@ scenario('lane guide uses only the exact opponent and role, coalesces, expires a
   let time=Date.now(),calls=0,mode='ok';
   class Clock extends Date{static now(){return time}}
   const worker=isolated(dir,{changes:[],version:'0'},'temporary',Clock);
+  let translated=0;
   const api=(role=3,other='Zed')=>worker.fetch(new Request('https://test.invalid/matchups?id=Ahri&role='+role+'&opponent='+other));
   t.mock.method(global,'fetch',async(url,options)=>{
+    if(String(url).startsWith('https://api.mymemory.translated.net/get?')){
+      translated++;
+      const params=new URL(url).searchParams;
+      assert.equal(params.get('langpair'),'en|ru');
+      assert.ok(Buffer.byteLength(params.get('q'))<=500);
+      if(mode==='blocked')return new Response('',{status:403});
+      if(mode==='quota')return Response.json({responseStatus:429,responseData:{translatedText:'MYMEMORY WARNING'}});
+      return Response.json({responseStatus:200,responseData:{translatedText:'Сохраните E до выхода Зеда из R и используйте QSS.'}});
+    }
     const {name,arguments:args}=JSON.parse(options.body).params;
     calls++;
     assert.equal(name,'lol_get_lane_matchup_guide');
     assert.equal(args.opponent_champion,'ZED');
     assert.equal(args.my_champion,'AHRI');
-    const data={opponent_champion_tip:mode==='bad'?'<b>Fake Q example with broken markup</b>':mode==='missing'?'Try to play carefully and farm.':'Hold Charm [E] until Zed reappears after Death Mark (R).',summary:{id:103,positions:[{name:'MID',stats:{play:50000,win_rate:.55}}]},
+    const data={opponent_champion_tip:mode==='bad'?'<b>Fake Q example with broken markup</b>':mode==='missing'?'Try to play carefully and farm.':['blocked','quota'].includes(mode)?'Use Q to interrupt the enemy dash.':'Hold Charm [E] until Zed reappears after Death Mark (R) with QSS.',summary:{id:103,positions:[{name:'MID',stats:{play:50000,win_rate:.55}}]},
       counters:[{champion_name:'Мэл',champion_id:800,win:480,play:1000}],
-      trends:{win:[{version:'16.24'}]},core_items:[{ids:[3006],ids_names:['Тест'],play:300,win:160,pick_rate:.2}],
+      trends:{win:[{version:mode==='patch'?'17.1':'16.24'}]},core_items:[{ids:[3006],ids_names:['Тест'],play:300,win:160,pick_rate:.2}],
       unused:'x'.repeat(mode==='big'?200000:38000)};
     if(mode!=='missing')data.counters.push({champion_name:'Зед',champion_id:238,play:900,win:mode==='bad'?901:416});
     const text=JSON.stringify({lang:'ru_RU',position:args.position,my_champion:'Ари',opponent_champion:mode==='wrong'?'Мэл':'Зед',data});
@@ -128,12 +138,23 @@ scenario('lane guide uses only the exact opponent and role, coalesces, expires a
   const [a,b]=await Promise.all([api(),api()]);
   const report=await a.json();
   assert.deepEqual(report,await b.json());
-  assert.equal(report.laneTip,undefined);
+  assert.equal(report.laneTip.machine,true);assert.match(report.laneTip.text,/QSS/);assert.equal(translated,1);
   assert.equal(report.games,900);assert.equal(report.wins,416);assert.equal(report.core.games,300);
   assert.equal(report.guidePatch,'16.24');assert.equal(report.runes,undefined);
   await api();assert.equal(calls,1);
   mode='missing';const missing=await (await api(1)).json();assert.equal(missing.games,undefined);assert.equal(missing.laneTip,undefined);assert.equal(calls,2);
   time+=1800001;
+  mode='patch';assert.equal((await (await api()).json()).guidePatch,'17.1');assert.equal(translated,1);
+  mode='quota';const pending=await (await api(2)).json();
+  assert.equal(pending.laneTip.pending,true);assert.equal(pending.games,900);
+  assert.equal(pending.laneTip.text,undefined);assert.equal(translated,2);
+  await api(2);assert.equal(translated,2);
+  time+=1800001;
+  time+=3600001;mode='blocked';
+  const fallback=(await (await api(2)).json()).laneTip;
+  assert.match(fallback.client,/^[a-f0-9]{64}$/);
+  const grant=()=>worker.fetch(new Request('https://test.invalid/matchups?id=Ahri&role=2&opponent=Zed&grant='+fallback.client)).then(r=>r.json());
+  assert.equal((await Promise.all([grant(),grant()])).filter(x=>x.allowed).length,1);
   for(mode of ['big','wrong'])assert.equal((await api()).status,503);
   mode='bad';const invalid=await (await api()).json();assert.equal(invalid.games,undefined);assert.equal(invalid.laneTip,undefined);
 });

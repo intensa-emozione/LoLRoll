@@ -131,11 +131,12 @@ function pairData(id,role,opponent,patch){
   if(hit?.until>Date.now())return hit.job;
   const params=new URLSearchParams({id,role,opponent});
   const job=fetch(sharedRoster.api+'/matchups?'+params,{
-    credentials:'omit',referrerPolicy:'no-referrer',signal:AbortSignal.timeout(9500)
+    credentials:'omit',referrerPolicy:'no-referrer',signal:AbortSignal.timeout(15500)
   }).then(async response=>{
     if(!response.ok)throw Error('OP.GG');
     const data=await response.json();
     if(data?.id!==id||data.role!==role||data.opponent!==opponent)throw Error('pair');
+    if(data.laneTip?.pending&&pairs.get(key)?.job===job)pairs.delete(key);
     return data;
   }).catch(error=>{if(pairs.get(key)?.job===job)pairs.delete(key);throw error});
   if(pairs.size>=32)pairs.delete(pairs.keys().next().value);
@@ -160,15 +161,99 @@ function statsLine(row){
   if(!Number.isSafeInteger(n)||n<1||!Number.isSafeInteger(w)||w<0||w>n)return '';
   return (100*w/n).toLocaleString('ru-RU',{maximumFractionDigits:2})+'% · '+n.toLocaleString('ru-RU')+' игр'+(n<200?' · малая выборка':'');
 }
-function pairReport(root,data,champ,other,role){
+const translationJobs=new Map();
+async function browserGet(data,client,original){
+  const chunks=[],enc=new TextEncoder();
+  for(const word of original.split(' ')){
+    if(enc.encode(word).length>500)return;
+    const i=chunks.length-1;
+    if(i<0||enc.encode(chunks[i]+' '+word).length>500)chunks.push(word);
+    else chunks[i]+=' '+word;
+  }
+  const opts={credentials:'omit',referrerPolicy:'no-referrer',redirect:'error',signal:AbortSignal.timeout(9000)};
+  const {id,role,opponent}=data;
+  const grant=await fetch(sharedRoster.api+'/matchups?'+new URLSearchParams({id,role,opponent,grant:client}),opts);
+  if(!grant.ok||(await grant.json()).allowed!==true)return;
+  const lines=[];
+  for(const q of chunks){
+    const res=await fetch('https://api.mymemory.translated.net/get?'+new URLSearchParams({q,langpair:'en|ru'}),opts);
+    if(!res.ok)return;
+    const body=await res.json(),line=body.responseData?.translatedText?.trim();
+    if(body.quotaFinished||Number(body.responseStatus)!==200||!line||/mymemory warning|quota exceeded|daily limit|[<>{}@]|https?:/i.test(line))return;
+    lines.push(line);
+  }
+  return lines.join(' ').replace(/Фишбоунса/gi,'ракетницы').replace(/Дравен/g,'Дрейвен');
+}
+async function localTip(box,data,active){
+  const {original,client}=data.laneTip;
+  if(!original||typeof original!=='string'||original.length>2400)return;
+  const cacheKey='lolroll:tip:'+client;
+  const external=/^[a-f0-9]{64}$/.test(client);
+  const opts={sourceLanguage:'en',targetLanguage:'ru'};
+  const key=s=>(s.match(/\b(?:QSS|[QWER])\b/g)||[]).sort().join('');
+  const valid=s=>typeof s==='string'&&s.length<=6000&&/[а-яё]{3}/i.test(s)&&!/[a-z]{3}/.test(s)&&key(original)===key(s);
+  function show(text,provider){
+    if(!valid(text))return false;
+    localTips.set(original,{text,provider});
+    if(active()&&box.isConnected){
+      box.className='laneTip';
+      const line=el('p',text);line.lang='ru';
+      box.replaceChildren(line,el('small','OP.GG · машинный перевод '+provider));
+    }
+    return true;
+  }
+  async function run(){
+    let engine;
+    try{
+      engine=await Translator.create(opts);
+      return show(await engine.translate(original),'в браузере');
+    }catch{}finally{engine?.destroy()}
+  }
+  const hit=localTips.get(original);
+  if(hit&&show(hit.text,hit.provider))return;
+  if(external)try{
+    if(show(localStorage.getItem(cacheKey),'MyMemory'))return;
+  }catch{}
+  let state;
+  try{state=await globalThis.Translator?.availability(opts)}catch{}
+  if(!active()||!box.isConnected)return;
+  if(state==='available'&&await run())return;
+  if(external){
+    const label=box.firstChild;
+    label.textContent='OP.GG · переводим совет… ';
+    if(!translationJobs.has(client))translationJobs.set(client,browserGet(data,client,original).catch(()=>null).finally(()=>translationJobs.delete(client)));
+    const text=await translationJobs.get(client);
+    if(show(text,'MyMemory')){
+      try{localStorage.setItem(cacheKey,text)}catch{}
+      return;
+    }
+    label.textContent='OP.GG · перевод временно недоступен. ';
+  }
+  if(state==='downloadable'&&active()){
+    const btn=el('button','Скачать языковой пакет и перевести в браузере');
+    btn.type='button';btn.onclick=async()=>{btn.disabled=true;await run();btn.disabled=false};
+    box.append(btn);
+  }
+}
+const localTips=new Map();
+function pairReport(root,data,champ,other,role,retry,active){
   root.replaceChildren();
   const tip=data.laneTip;
-  if(tip?.lang==='ru'&&typeof tip.text==='string'&&!/[a-z]{3}/i.test(tip.text)&&tip.text.length>0&&tip.text.length<=600){
+  if(tip?.lang==='ru'&&typeof tip.text==='string'&&!/[a-z]{3}/.test(tip.text)&&tip.text.length>0&&tip.text.length<=6000){
     const note=el('div'),line=el('p',tip.text);
     line.lang=tip.lang;note.className='laneTip';
-    const source=tip.translated?' · перевод':'';
+    const source=tip.machine?' · машинный перевод MyMemory':tip.translated?' · перевод':'';
     note.append(el('b',champ.name+' × '+other.name+' · '+labels[role]),line,el('small','OP.GG'+source));
     root.append(note);
+  }else if(tip){
+    const box=el('div'),btn=el('button','Повторить');
+    box.className='translationPending';
+    btn.type='button';btn.onclick=()=>retry(true);
+    box.append(el('small','OP.GG · перевод временно недоступен. '),btn);
+    root.append(box);
+    localTip(box,data,active);
+    const delay=Math.max(30000,tip.retryAt-Date.now()+500);
+    if(delay<=3601000)setTimeout(()=>{if(active()&&btn.isConnected)retry(false)},delay);
   }
   const total=statsLine(data);
   if(!total){root.append(el('small','OP.GG · нет подтверждённой выборки этой пары на выбранной роли.'));return}
@@ -200,7 +285,7 @@ export function matchup(root,champ,role){
     generation++;selected=null;reset.hidden=caption.hidden=report.hidden=true;
     results.replaceChildren();info.replaceChildren();tactic.replaceChildren();
   }
-  function select(other){
+  function select(other,attempt=0){
     clear();selected=other.id;tactic.hidden=false;
     input.value=other.name;reset.hidden=report.hidden=caption.hidden=false;
     caption.textContent='↓ Базовый гайд · '+champ.name+' · '+labels[role]+' · все соперники';
@@ -208,7 +293,9 @@ export function matchup(root,champ,role){
     const turn=generation,patch=sharedRoster.catalog?.patch;
     const active=()=>turn===generation&&root.isConnected;
     pairData(champ.id,role,other.id,patch).then(data=>{
-      if(active())pairReport(info,data,champ,other,role);
+      if(active())pairReport(info,data,champ,other,role,manual=>{
+        if(active()&&(manual||attempt<2))select(other,manual?0:attempt+1);
+      },active);
     }).catch(()=>{if(active())info.textContent='OP.GG не вернул статистику этой пары. Ниже доступен базовый гайд.'});
     kit(other.id,patch).then(({c,patch})=>{
       if(!active())return;

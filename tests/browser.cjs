@@ -808,10 +808,11 @@ async function matchupFlow(){
     const url=new URL(route.request().url()),id=url.searchParams.get('id'),role=Number(url.searchParams.get('role'));
     const opponent=url.searchParams.get('opponent'),headers={'access-control-allow-origin':'*'};
     if(!opponent)return route.fulfill({headers,json:{id,role,tier:'emerald_plus',patch:'16.24',build:{games:5000,percent:54,skills:['Q','W','E']}}});
+    if(url.searchParams.has('grant'))return route.fulfill({headers,json:{allowed:true}});
     calls.push([id,role,opponent]);
     if(opponent==='Zed')await delay;
     if(opponent==='Swain')return route.fulfill({headers,status:503,json:{}});
-    const laneTip=opponent==='Sylas'?{lang:'ru',translated:true,text:'Сохраните E до рывка Сайласа.'}:{lang:'en',text:'Save E for a dash.'};
+    const laneTip=opponent==='Yasuo'?{pending:true,original:'Wait until the wall drops to cast Q.',client:'f'.repeat(64)}:opponent==='Sylas'?{lang:'ru',translated:true,machine:true,text:'Сохраните E до рывка Сайласа. QSS '+ 'Противник отступает. '.repeat(32)}:{lang:'en',text:'Save E for a dash.'};
     await route.fulfill({headers,json:{id,role,opponent,laneTip,...(opponent==='Garen'?{}:{games:1000,wins:opponent==='Zed'?410:520})}});
   });
   await p.click('#stats');await p.fill('#bookQuery','Ahri');await p.press('#bookQuery','Enter');
@@ -824,7 +825,8 @@ async function matchupFlow(){
   const done=p.waitForResponse(r=>r.url().includes('opponent=Zed'));
   release();await (await done).finished();
   assert.match(await p.innerText('.pairReport'),/52%/);
-  assert.match(await p.innerText('.laneTip'),/рывка Сайласа/);
+  assert.match(await p.innerText('.laneTip'),/рывка Сайласа. QSS/);
+  assert.match(await p.innerText('.laneTip'),/машинный перевод/);
   assert.equal(await p.getAttribute('.laneTip p','lang'),'ru');
   await p.click('.versus button:visible');assert(!await p.isVisible('.pairReport'));
   await p.setViewportSize({width:320,height:680});
@@ -836,6 +838,17 @@ async function matchupFlow(){
   }
   assert.deepEqual(calls.map(c=>c[2]),['Zed','Sylas','Garen','Swain']);
   assert(calls.every(([id,role])=>id==='Ahri'&&role===3));
+  let gets=0;
+  await p.route('https://api.mymemory.translated.net/get?*',route=>{
+    gets++;
+    return route.fulfill({headers:{'access-control-allow-origin':'*'},json:{responseStatus:200,responseData:{translatedText:'Дождитесь исчезновения стены перед Q.'}}});
+  });
+  for(let i=0;i<2;i++){
+    await input.fill('Yasuo');await input.press('Enter');
+    await p.getByText('Дождитесь исчезновения стены перед Q.').waitFor();
+    await p.click('.versus button:visible');
+  }
+  assert.equal(gets,1);
   await p.click('#bookClose');await p.close();
   console.log('PASS matchup search, late reply, reset, cache, partial coverage and mobile');
 }
