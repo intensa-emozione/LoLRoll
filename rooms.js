@@ -22,7 +22,7 @@ function now(){return performance.now()+(lockedClock??offset)}
 function running(){return !!room?.round&&doneRound!==room.round.id&&now()<finishAt(room.round)}
 function isHost(){return room?.players[0]?.id===room?.me}
 function setMode(active){
-  if(active)armRune(null);
+  if(active){document.body.classList.remove('landing');armRune(null)}
   main.hidden=active;$('team').hidden=!active;
   document.body.classList.toggle('partyMode',active);
   if(active){

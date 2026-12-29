@@ -70,6 +70,7 @@ async function open(suffix='',width=1366,height=768,reducedMotion='no-preference
     return route.fulfill({headers:Object.fromEntries(res.headers),status:res.status,body});
   });
   await p.goto(site+suffix);
+  if(!suffix)await p.click('#solo');
   return p;
 }
 async function checkStats(page,selector){
@@ -111,7 +112,7 @@ async function solo(){
   await p.click('#roles button:nth-child(2)');
   await p.click('[data-range=melee]');await p.click('[data-damage=AP]');
   await p.click('#sound');await p.click('#motion');
-  await p.reload();
+  await p.reload();await p.click('#solo');
   for(const s of ['#roles button:nth-child(2)','[data-range=melee]','[data-damage=AP]'])
     assert.equal(await p.getAttribute(s,'aria-pressed'),'true');
   for(const s of ['#motion','#sound'])assert.equal(await p.getAttribute(s,'aria-pressed'),'false');
@@ -141,7 +142,7 @@ async function solo(){
   await p.click('#sound');assert(await p.evaluate(()=>!playing));
   await p.click('#motion');await p.click('#sound');
   await p.click('#spin');await p.waitForTimeout(450);assert.equal(clips.length,2);
-  await p.reload();assert.equal(await p.evaluate(()=>prefs.history.length),4);
+  await p.reload();await p.click('#solo');assert.equal(await p.evaluate(()=>prefs.history.length),4);
   await p.click('#past');assert.equal(await p.locator('#list .row').count(),4);await p.click('#close');
   assert.equal(clips.length,2);
   await p.close();
@@ -175,6 +176,7 @@ async function offlineBuild(){
     const p=await browser.newPage({reducedMotion:'reduce'});
     p.on('pageerror',e=>errors.push(e));
     await p.goto(require('node:url').pathToFileURL(path.resolve(name)).href);
+    await p.click('#solo');
     await p.click('#spin');await p.waitForSelector('.won');
     assert.equal(await p.evaluate(()=>pool.length),173);
     await p.close();
@@ -742,6 +744,7 @@ async function directory(){
       patch:'16.24',rows:Array.from({length:10},()=>({adc:'Jinx',support:'Thresh',wins:5216,games:9754}))
     }}));
     await p.click('#duo');assert.equal(await p.locator('#duoScene .back').count(),2);
+    await p.getByText('Метовых пар: 1',{exact:true}).waitFor();
     assert(await p.locator('#duoScene .back>svg').first().evaluate(svg=>svg.getBoundingClientRect().width>80));
     await p.click('#duoSpin');await p.waitForSelector('#duoCards article:nth-child(2) .buildGrid');
     assert.match(await p.innerText('#duoSummary'),/53.48%/);
@@ -753,6 +756,27 @@ async function directory(){
   console.log('PASS directory both pages, search, partial, cache, late response, focus and scroll');
 }
 
+async function duoCounts(){
+  const p=await open('index.html',375,812,'reduce');
+  const headers={'access-control-allow-origin':'*'};
+  let calls=0,release;
+  const gate=new Promise(resolve=>{release=resolve});
+  await p.route(api+'/duo',async route=>{
+    if(++calls===1){await gate;return route.fulfill({headers,status:503,json:{}})}
+    const rows=Array.from({length:10},()=>({adc:'Jinx',support:'Thresh',games:499,wins:230}));
+    return route.fulfill({headers,json:{patch:'16.24',rows}});
+  });
+  await p.click('#duo');
+  await p.getByText('Метовых пар: …',{exact:true}).waitFor();
+  release();
+  await p.getByText('Метовых пар: —',{exact:true}).waitFor();
+  await p.click('#duoSpin');
+  await p.getByText('Метовых пар: 0',{exact:true}).waitFor();
+  assert.equal(calls,2);
+  assert(await p.isEnabled('#duoSpin'));
+  await p.close();
+  console.log('PASS Duo count loading, failure, retry and empty selection');
+}
 async function duoReel(){
   const p=await open('',1920,1080);
   const pairs=[['Jinx','Thresh'],['Ashe','Leona'],['Lucian','Nami'],['Caitlyn','Lux'],['Xayah','Rakan']];
@@ -764,7 +788,8 @@ async function duoReel(){
     patch:'16.24',rows:[...pairs,...pairs].map(([adc,support])=>({adc,support,wins:5216,games:9754}))
   }}));
   await p.click('#duo');
-  assert.deepEqual(requests,[]);
+  await p.getByText('Метовых пар: 5',{exact:true}).waitFor();
+  assert.deepEqual(requests,[api+'/duo']);
   await p.click('#duoSpin');
   const track=p.locator('.duoTrack');
   await p.waitForSelector('#duoScene.rolling');
@@ -809,6 +834,8 @@ async function duoReel(){
   await p.waitForSelector('#duoScene.revealed');
   assert.equal(requests.filter(url=>url.includes('/assets/audio/')).length,soundRequests);
   assert.equal(clips.filter(clip=>clip.p===p).length,clipCount);
+  assert.equal(requests.filter(url=>url===api+'/duo').length,1);
+  assert.equal(await p.textContent('#duoCount'),'Метовых пар: 5');
   const frameTimes=sample.frames.sort((a,b)=>a-b);
   console.log('PASS Duo reel, FHD duration, paired result, audio, cancel and mute',
     {ms:Math.round(sample.elapsed),frames:frameTimes.length,p95:frameTimes[Math.floor(frameTimes.length*.95)]});
@@ -977,6 +1004,34 @@ async function ruRealm(){
   await p.reload();assert.equal(await p.textContent('#ruPatch'),'Патч LoL RU: —');
   await p.close();console.log('PASS RU realm, cache, stale and invalid locale');
 }
+async function landing(){
+  const p=await open('index.html',1920,940,'reduce');
+  assert(await p.isHidden('main'));
+  await p.keyboard.press('Space');
+  assert(await p.evaluate(()=>!spinning));
+  for(const [width,height] of [[1920,940],[1366,768],[390,844],[320,640]]){
+    await p.setViewportSize({width,height});
+    assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth &&
+      document.documentElement.scrollHeight<=innerHeight+1 &&
+      [...document.querySelectorAll('#portal button')].every(b=>{
+        const r=b.getBoundingClientRect();
+        return r.width>0&&r.left>=0&&r.right<=innerWidth&&r.bottom<=innerHeight;
+      })),String(width));
+  }
+  for(const [id,panel] of [['duo','duoPanel'],['stats','directory'],['discounts','playerHub'],['hub','playerHub'],['rooms','lobby']]){
+    await p.click('#'+id);await p.waitForSelector('#'+panel+'[open]');
+    await p.keyboard.press('Escape');await p.waitForSelector('#'+panel,{state:'hidden'});
+    assert(await p.isVisible('#solo'));
+  }
+  await p.press('#solo','Enter');
+  await p.click('#roles button:nth-child(2)');
+  await p.click('#home');assert(await p.evaluate(()=>document.activeElement.id==='solo'));
+  await p.keyboard.press('Space');
+  assert.equal(await p.getAttribute('#roles button:nth-child(2)','aria-pressed'),'true');
+  assert(await p.isVisible('#spin'));
+  await p.close();
+  console.log('PASS landing, all destinations, keyboard, return and retained role');
+}
 async function navigation(){
   for(const suffix of ['',...(worker?['intensa-emozione/#'+checkKey]:[])]){
     const p=await open(suffix);
@@ -987,10 +1042,11 @@ async function navigation(){
         await p.setViewportSize({width:Math.floor(width/scale),height:Math.floor(960/scale)});
         const issues=await p.evaluate(()=>{
           const header=document.querySelector('header').getBoundingClientRect();
-          const buttons=[...document.querySelectorAll('header .brand,nav button')];
+          const buttons=[...document.querySelectorAll('header .brand,#home,nav button')].filter(el=>el.offsetWidth);
+          const toolbar=buttons.filter(b=>b.closest('nav'));
           const problems=[];
-          if(buttons.slice(1).map(b=>b.id).join()!=='duo,stats,discounts,hub,rooms,motion,sound')problems.push('order');
-          const main=buttons.slice(1,6);
+          if(toolbar.map(b=>b.id).join()!=='duo,stats,discounts,hub,rooms,motion,sound')problems.push('order');
+          const main=toolbar.slice(0,5);
           const presentation=main.map(b=>{
             const s=getComputedStyle(b),r=b.getBoundingClientRect(),i=b.querySelector('svg').getBoundingClientRect();
             return [r.width,r.height,s.border,s.padding,s.font,s.background,s.boxShadow,i.width,i.height,i.left-r.left,i.top-r.top].join('|');
@@ -1005,7 +1061,7 @@ async function navigation(){
             if(r.left<edge||r.right>innerWidth||r.top<header.top||r.bottom>header.bottom||el.scrollWidth>el.clientWidth+1)problems.push(el.id||'brand');
             edge=r.right;
           }
-          if(new Set(buttons.slice(1).map(b=>b.offsetHeight)).size!==1)problems.push('height');
+          if(new Set(toolbar.map(b=>b.offsetHeight)).size!==1)problems.push('height');
           if(innerWidth>=1920&&innerHeight>=940&&document.documentElement.scrollHeight>innerHeight)problems.push('scroll');
           return problems;
         });
@@ -1033,14 +1089,15 @@ async function main(){
     if(interactive||process.argv.includes('--demo-smoke')){
       await demo(!interactive);assert.deepEqual(errors,[]);return;
     }
+    if(process.env.MENU_ONLY){await landing();assert.deepEqual(errors,[]);return}
     if(process.env.NAV_ONLY){await ruRealm();await navigation();assert.deepEqual(errors,[]);return}
-    if(process.env.DUO_ONLY){await duoReel();assert.deepEqual(errors,[]);return}
+    if(process.env.DUO_ONLY){await duoCounts();await duoReel();assert.deepEqual(errors,[]);return}
     if(process.env.PLAYER_ONLY){await playerFlow();await matchupFlow();await navigation();await fullHD();assert.deepEqual(errors,[]);return}
     if(process.env.PAIRS_ONLY){await matchupFlow();await guideRace();await directory();assert.deepEqual(errors,[]);return}
     if(process.env.GUIDES_ONLY){await guideRace();await catalogLinks();await directory();await fullHD();await offlineBuild();assert.deepEqual(errors,[]);return}
     if(process.env.LINKS_ONLY){await catalogLinks();await directory();assert.deepEqual(errors,[]);return}
     if(process.env.OLD_CLIENT){await mixedClients();assert.deepEqual(errors,[]);return}
-    if(!process.env.EDITOR_ONLY&&!process.env.EXTENDED_ONLY){await ruRealm();await navigation();await catalogLinks();await matchupFlow();await playerFlow()}
+    if(!process.env.EDITOR_ONLY&&!process.env.EXTENDED_ONLY){await landing();await duoCounts();await ruRealm();await navigation();await catalogLinks();await matchupFlow();await playerFlow()}
     if(!process.env.EDITOR_ONLY&&!process.env.EXTENDED_ONLY){await catalogSync();await guideRace();await directory();await ornaments();await fullHD();await solo();await offlineBuild()}
     if(worker){
       if(!process.env.EDITOR_ONLY&&!process.env.EXTENDED_ONLY)await party();

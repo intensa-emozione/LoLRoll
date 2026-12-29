@@ -90,7 +90,7 @@ const ok={'access-control-allow-origin':'*'};
     await open('result=invalid');await open('result='+key+'&result='+key);
     assert.equal(calls.length,before);
     assert(calls.every(m=>m==='GET'));
-    await p.click('.snapHome');await p.waitForSelector('#spin');
+    await p.click('.snapHome');await p.waitForSelector('#solo');await p.click('#solo');await p.waitForSelector('#spin');
     assert.equal(await p.locator('#snapshot').count(),0);
     assert.deepEqual(errors,[]);
     console.log('PASS isolated Discord snapshots 1–5, mobile, catalog, keyboard, expiry, retry, privacy and return');

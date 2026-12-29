@@ -21,7 +21,7 @@
   const link=document.createElement('a');
   link.href=location.pathname;
   link.className='snapHome';
-  link.textContent='Открыть рулетку';
+  link.textContent='Главное меню';
   document.querySelector('header').append(link);
   // Suppress the roulette's global Space shortcut, not the native button action.
   document.addEventListener('keydown',e=>{if(e.code==='Space')e.stopPropagation()},true);

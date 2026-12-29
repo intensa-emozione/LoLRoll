@@ -62,6 +62,7 @@ async function run(browser,entry,mode){
 
   images.clear();
   if(mode==='spin'){
+    if(await p.locator('#solo').isVisible())await p.click('#solo');
     const timings=await p.evaluate(async()=>{
       document.getElementById('motion').click();
       const t=performance.now(),start=AudioBufferSourceNode.prototype.start;

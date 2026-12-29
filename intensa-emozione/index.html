@@ -12,33 +12,39 @@
 <link rel="preload" as="font" type="font/woff2" href="../assets/cormorant-sc.woff2" crossorigin>
 <link rel="preconnect" href="https://lolstatic-a.akamaihd.net" crossorigin>
 <link rel="preconnect" href="https://lolroll-roster-intensa.flutedaria128.chatgpt.site" crossorigin>
-<link rel="stylesheet" href="../style.css?v=1124">
+<link rel="stylesheet" href="../style.css?v=1125">
 <script defer src="../roster.js?v=1110"></script>
 <script defer src="../sync.js?v=1110"></script>
 <script defer src="../effects.js?v=1110"></script>
 <script defer src="../matchups.js?v=1122"></script>
-<script defer src="../app.js?v=1112"></script>
-<script defer src="../panels.js?v=1123"></script>
+<script defer src="../app.js?v=1125"></script>
+<script defer src="../panels.js?v=1125"></script>
 <script defer src="../team.js?v=1110"></script>
-<script defer src="../rooms.js?v=1110"></script>
-<script defer src="../snapshot.js?v=1110"></script>
+<script defer src="../rooms.js?v=1125"></script>
+<script defer src="../snapshot.js?v=1125"></script>
 </head>
-<body>
+<body class="ownerPage">
 <div id="sky" aria-hidden="true"></div>
 <header>
   <div class="brand"><img src="../assets/spaten.png" alt=""><span>Olegov Codding<small>PRESENTED</small></span></div>
+  <button id="home" data-icon="back" aria-label="Главное меню" title="Главное меню"><span>Меню</span></button>
   <nav aria-label="Разделы">
-    <button id="duo" data-icon="dice" aria-haspopup="dialog" title="Дуо на бот 🫛" aria-label="Дуо на бот 🫛"><span>Дуо на бот 🫛</span></button>
-    <button id="stats" data-icon="cards" aria-haspopup="dialog" title="Чемпионы / Контрпики" aria-label="Чемпионы / Контрпики"><span>Чемпионы / Контрпики</span></button>
-    <button id="discounts" data-icon="sale" aria-haspopup="dialog" title="Скидки" aria-label="Скидки"><span>Скидки</span></button>
-    <button id="hub" data-icon="player" aria-haspopup="dialog" title="Профиль" aria-label="Профиль"><span>Профиль</span></button>
-    <button id="rooms" data-icon="party" aria-haspopup="dialog" title="Комната друзей" aria-label="Комната друзей"><span>Комната друзей</span></button>
+    <div id="portal">
+      <div class="wordmark" role="heading" aria-level="1">LoLRoll</div>
+      <button id="solo" data-icon="nova"><span>Рулетка чемпионов</span></button>
+      <button id="duo" data-icon="dice" aria-haspopup="dialog" title="Дуо на бот 🫛" aria-label="Дуо на бот 🫛"><span>Дуо на бот 🫛</span></button>
+      <button id="stats" data-icon="cards" aria-haspopup="dialog" title="Чемпионы / Контрпики" aria-label="Чемпионы / Контрпики"><span>Чемпионы / Контрпики</span></button>
+      <button id="discounts" data-icon="sale" aria-haspopup="dialog" title="Скидки" aria-label="Скидки"><span>Скидки</span></button>
+      <button id="hub" data-icon="player" aria-haspopup="dialog" title="Профиль" aria-label="Профиль"><span>Профиль</span></button>
+      <button id="rooms" data-icon="party" aria-haspopup="dialog" title="Комната друзей" aria-label="Комната друзей"><span>Комната друзей</span></button>
+    </div>
     <button id="motion" aria-label="Анимации"></button>
     <button id="sound" aria-label="Звук"></button>
   </nav>
 </header>
 <dialog id="duoPanel" aria-labelledby="duoTitle">
   <div class="bar"><h2 id="duoTitle">Дуо на бот 🫛</h2><button id="duoClose" data-icon="close" aria-label="Закрыть Дуо на бот 🫛"></button></div>
+  <div id="duoCount" role="status"></div>
   <div id="duoScene" aria-hidden="true"></div>
   <div id="duoSummary" role="status"></div>
   <button id="duoSpin">Выбрать пару</button>
@@ -118,7 +124,7 @@
   <div id="lineup" hidden></div>
   <div id="roomHint" role="status"></div>
 </section>
-<footer><span>LoLRoll &nbsp; v1.12.4 <span id="ruPatch">Патч LoL RU: —</span></span><span id="amount" aria-live="polite"></span></footer>
+<footer><span>LoLRoll &nbsp; v1.12.5 <span id="ruPatch">Патч LoL RU: —</span></span><span id="amount" aria-live="polite"></span></footer>
 <dialog id="rules" aria-labelledby="rulesHeading">
   <div class="bar"><h2 id="rulesHeading">Правила комнаты</h2><button id="closeRules" data-icon="close" aria-label="Закрыть"></button></div>
   <div class="bar"><strong>Доступные роли</strong><span id="roleCount"></span></div>

@@ -425,11 +425,34 @@ $('close').onclick=()=>$('panel').close();
     if(!pending)pending=fetch(sharedRoster.api+'/duo',{credentials:'omit',signal:AbortSignal.timeout(20000)})
       .then(res=>{if(!res.ok)throw Error();return res.json()})
       .then(data=>{
-        if(!Array.isArray(data.rows)||data.rows.length<10)throw Error();
+        if(!Array.isArray(data.rows)||(data.rows.length>0&&data.rows.length<10))throw Error();
         pool={at:Date.now(),data};return data;
       }).finally(()=>{pending=null});
     return pending;
   }
+  const count=$('duoCount');
+  function available(data){
+    const unique=new Map();
+    for(const r of data.rows){
+      if(r&&r.adc!==r.support&&lookup.has(r.adc)&&lookup.has(r.support)
+        &&Number.isInteger(r.games)&&r.games>=500&&Number.isInteger(r.wins)&&r.wins>=0&&r.wins<=r.games)
+        unique.set(JSON.stringify([r.adc,r.support]),r);
+    }
+    count.textContent='Метовых пар: '+unique.size;
+    return [...unique.values()];
+  }
+  async function options(token){
+    if(!(pool?.at>Date.now()-300000))count.textContent='Метовых пар: …';
+    try{
+      const data=await load();
+      if(token===run&&dialog.open)return {data,valid:available(data)};
+    }catch{
+      if(token===run&&dialog.open)count.textContent='Метовых пар: —';
+    }
+  }
+  document.addEventListener('lolroll:roster',()=>{
+    if(dialog.open&&pool&&!pending&&pool.at>Date.now()-300000)available(pool.data);
+  });
   const scene=$('duoScene');
   const lanes=['adc','support'];
   const duration=3000;
@@ -520,11 +543,11 @@ $('close').onclick=()=>$('panel').close();
     reset();spin.disabled=true;
     summary.textContent='Подбираем пару…';
     try{
-      const data=await load();
+      const result=await options(token);
       if(token!==run||!dialog.open)return;
-      const valid=data.rows.filter(r=>r&&r.adc!==r.support&&lookup.has(r.adc)&&lookup.has(r.support)
-        &&Number.isInteger(r.games)&&r.games>=500&&Number.isInteger(r.wins)&&r.wins>=0&&r.wins<=r.games);
-      if(!valid.length)throw Error();
+      if(!result)throw Error();
+      const {data,valid}=result;
+      if(!valid.length){summary.textContent='Нет доступных пар.';return}
       const choices=valid.filter(r=>r.adc!==last?.adc||r.support!==last?.support);
       const pair=pick(choices.length?choices:valid);
       spin.textContent='Крутим…';
@@ -536,7 +559,7 @@ $('close').onclick=()=>$('panel').close();
       });
       cards.append(...nodes);
       last=pair;
-      summary.textContent=lookup.get(pair.adc).name+' + '+lookup.get(pair.support).name+' · '+(100*pair.wins/pair.games).toFixed(2)+'% побед вместе · '+pair.games.toLocaleString('ru')+' игр · '+(data.archive?'архив ':'патч ')+data.patch+' · топ-'+data.rows.length+' среди 8 популярных стрелков';
+      summary.textContent=lookup.get(pair.adc).name+' + '+lookup.get(pair.support).name+' · '+(100*pair.wins/pair.games).toFixed(2)+'% побед вместе · '+pair.games.toLocaleString('ru')+' игр · '+(data.archive?'архив ':'патч ')+data.patch;
       const tip=document.createElement('p');
       tip.textContent=advice[pair.adc]||({Braum:'После замедления Q Браума атакуйте отмеченную цель.',Thresh:'Дождитесь попадания Q Треша, прежде чем сближаться.',Blitzcrank:'Освободите линию от миньонов для Q Блицкранка.'}[pair.support]||'');
       if(tip.textContent)tip.textContent+=' · Умения Riot Data Dragon';
@@ -548,7 +571,7 @@ $('close').onclick=()=>$('panel').close();
       if(token===run){stopSound();reset();summary.textContent='Достоверной статистики пар сейчас нет. Попробуйте позже.'}
     }finally{if(token===run)spin.disabled=false}
   }
-  $('duo').onclick=()=>{if(!spinning){reset();dialog.showModal();spin.focus({preventScroll:true})}};
+  $('duo').onclick=()=>{if(!spinning){reset();dialog.showModal();spin.focus({preventScroll:true});options(++run)}};
   $('duoClose').onclick=()=>dialog.close();
   dialog.onclose=()=>{
     run++;reelAnimation?.cancel();reelAnimation=null;stopSound();

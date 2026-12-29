@@ -290,7 +290,7 @@ async function spin(){
   const secret=armed&&runePicks[armed.dataset.icon];
   armRune(null);
   if(secret&&!lookup.has(secret[0]))return missingCard();
-  spinning=true;
+  spinning=true;$('home').disabled=true;
   $('rooms').disabled=true;
   if($('config'))$('config').disabled=true;
   initAudio(motionEnabled());
@@ -356,7 +356,7 @@ async function spin(){
     lens?.close();
     document.removeEventListener('lolroll:audio',onAudio);
     if(effect)$('stage').dataset.legend=effect.profile;
-    spinning=false;
+    spinning=false;$('home').disabled=false;
     $('rooms').disabled=false;
     if($('config'))$('config').disabled=false;
     $('stage').classList.remove('rolling');
@@ -393,8 +393,15 @@ function sweep(from,to,len,volume){
   gain.gain.exponentialRampToValueAtTime(.0001,t+len);
   osc.connect(gain).connect(mix());osc.start(t);osc.stop(t+len);
 }
+function showMenu(open){
+  document.body.classList.toggle('landing',open);
+  window.scrollTo(0,0);
+  (open?$('solo'):$('spin')).focus({preventScroll:true});
+}
+$('solo').onclick=()=>showMenu(false);
+$('home').onclick=()=>showMenu(true);
 document.addEventListener('keydown',e=>{
-  if(!$('team').hidden)return;
+  if(!$('team').hidden||document.body.classList.contains('landing'))return;
   if(e.target.closest('.rune'))return;
   if(e.target.closest('button')&&e.target!==$('spin')&&e.target.matches(':focus-visible'))return;
   if(e.code==='Space'&&!e.target.closest?.('.buildGuide')&&!document.querySelector('dialog[open]')&&!e.altKey&&!e.ctrlKey&&!e.metaKey){
