@@ -4,6 +4,7 @@ const read = path => fs.readFileSync(path, 'utf8').trim();
 const data = (file,mime) => 'data:'+mime+';base64,'+fs.readFileSync('assets/'+file).toString('base64');
 const css = read('style.css')
   .replaceAll('assets/mark.svg',data('mark.svg','image/svg+xml'))
+  .replaceAll('assets/spaten.png',data('spaten.png','image/png'))
   .replace('assets/relics.png',data('relics.png','image/png'))
   .replace('assets/relics2.png',data('relics2.png','image/png'))
   .replace('@media(max-aspect-ratio:2/3){:root{--valley:url(assets/valley-portrait.webp)}}','')
