@@ -102,3 +102,37 @@ scenario('role rates, distinct orders, measured late items, runes and supported 
   assert.equal(build(data,'MID').banPercent,undefined);
   assert.equal(build(data,'TOP'),null);
 });
+
+scenario('lane guide uses only the exact opponent and role, coalesces, expires and limits payloads',async t=>{
+  let time=Date.now(),calls=0,mode='ok';
+  class Clock extends Date{static now(){return time}}
+  const worker=isolated(dir,{changes:[],version:'0'},'temporary',Clock);
+  const api=(role=3,other='Zed')=>worker.fetch(new Request('https://test.invalid/matchups?id=Ahri&role='+role+'&opponent='+other));
+  t.mock.method(global,'fetch',async(url,options)=>{
+    const {name,arguments:args}=JSON.parse(options.body).params;
+    calls++;
+    assert.equal(name,'lol_get_lane_matchup_guide');
+    assert.equal(args.opponent_champion,'ZED');
+    assert.equal(args.my_champion,'AHRI');
+    const data={summary:{id:103,positions:[{name:'MID',stats:{play:50000,win_rate:.55}}]},
+      counters:[{champion_name:'Мэл',champion_id:800,win:480,play:1000}],
+      trends:{win:[{version:'16.24'}]},core_items:[{ids:[3006],ids_names:['Тест'],play:300,win:160,pick_rate:.2}],
+      unused:'x'.repeat(mode==='big'?200000:38000)};
+    if(mode!=='missing')data.counters.push({champion_name:'Зед',champion_id:238,play:900,win:mode==='bad'?901:416});
+    const text=JSON.stringify({lang:'ru_RU',position:args.position,my_champion:'Ари',opponent_champion:mode==='wrong'?'Мэл':'Зед',data});
+    return Response.json({jsonrpc:'2.0',id:1,result:{content:[{type:'text',text}]}});
+  });
+  assert.equal((await api(3,'Ahri')).status,400);
+  assert.equal((await api(3,'user-custom')).status,400);
+  assert.equal(calls,0);
+  const [a,b]=await Promise.all([api(),api()]);
+  const report=await a.json();
+  assert.deepEqual(report,await b.json());
+  assert.equal(report.games,900);assert.equal(report.wins,416);assert.equal(report.core.games,300);
+  assert.equal(report.guidePatch,'16.24');assert.equal(report.runes,undefined);
+  await api();assert.equal(calls,1);
+  mode='missing';assert.equal((await (await api(1)).json()).games,undefined);assert.equal(calls,2);
+  time+=1800001;
+  for(mode of ['big','wrong'])assert.equal((await api()).status,503);
+  mode='bad';assert.equal((await (await api()).json()).games,undefined);
+});

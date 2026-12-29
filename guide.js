@@ -111,3 +111,130 @@ export async function showKit(root,id,role,patch){
   });
   root.replaceChildren(title,stats,list,el('h3','Тактика · советы LoLRoll'),tips);
 }
+
+// Pair statistics are independent of the regular role guide and its sample.
+const pairs=new Map();
+function pairData(id,role,opponent,patch){
+  const key=[id,role,opponent,patch].join(':');
+  const hit=pairs.get(key);
+  if(hit?.until>Date.now())return hit.job;
+  const params=new URLSearchParams({id,role,opponent});
+  const job=fetch(sharedRoster.api+'/matchups?'+params,{
+    credentials:'omit',referrerPolicy:'no-referrer',signal:AbortSignal.timeout(9500)
+  }).then(async response=>{
+    if(!response.ok)throw Error('OP.GG');
+    const data=await response.json();
+    if(data?.id!==id||data.role!==role||data.opponent!==opponent)throw Error('pair');
+    return data;
+  }).catch(error=>{if(pairs.get(key)?.job===job)pairs.delete(key);throw error});
+  if(pairs.size>=32)pairs.delete(pairs.keys().next().value);
+  pairs.set(key,{job,until:Date.now()+300000});
+  return job;
+}
+const specific={
+  Zed:['R','Во время R Зед ненадолго пропадает. Сохраните контроль до его возвращения и сразу отойдите от теней, чтобы уменьшить урон метки.'],
+  Darius:['Q','При замахе Q выйдите из круга. Если отступить уже нельзя, шаг к центру поможет избежать удара лезвием и лечения Дариуса.'],
+  Sylas:['E','После первого рывка E смените направление движения. Если Сайлас промахнётся цепями, ему будет труднее продолжить сближение.']
+};
+function counterplay(c,role){
+  const basic=c.spells.slice(0,3);
+  const control=basic.findIndex(s=>/оглуша|обездвижива|подбрасыва|сковыва|очаровыва/i.test(clean(s.description)));
+  const mobility=basic.findIndex(s=>/рывок|прыгает|совершает прыжок/i.test(clean(s.description)));
+  const index=control>=0?control:mobility>=0?mobility:basic.reduce((best,s,i)=>
+    (s.cooldown?.[0]||0)>(basic[best].cooldown?.[0]||0)?i:best,0);
+  const [key,line]=specific[c.id]||['QWE'[index],control>=0?
+    'Держите способ уклонения до попытки контроля. Если враг промахнулся, используйте этот момент для короткого размена.':
+    mobility>=0?'Сначала дождитесь перемещения врага. Направляйте контроль к месту его приземления.':
+    'Следите за применением этого умения. Оцените, успеете ли вы выйти из размена до следующего применения.'];
+  const spell=c.spells['QWER'.indexOf(key)];
+  const cd=numbers(spell?.cooldown);
+  const context=['','Оставьте за собой путь к башне, прежде чем начинать длинный размен.',
+    'Перед встречей в реке проверьте, кто из игроков на соседних линиях подойдёт первым.',
+    'Смещайтесь к той стороне реки, где у вас есть обзор.',
+    'Держитесь на расстоянии, с которого союзник сможет прикрыть ваш отход.',
+    'Заранее выберите позицию для прикрытия своего стрелка.'][role];
+  return {title:key+' · '+clean(spell.name)+(cd?' · перезарядка '+cd+'\u00a0с':''),
+    line:line+' '+context,description:clean(spell.description)};
+}
+function statsLine(row){
+  const n=row?.games,w=row?.wins;
+  if(!Number.isSafeInteger(n)||n<1||!Number.isSafeInteger(w)||w<0||w>n)return '';
+  return (100*w/n).toLocaleString('ru-RU',{maximumFractionDigits:2})+'% · '+n.toLocaleString('ru-RU')+' игр'+(n<200?' · малая выборка':'');
+}
+function pairReport(root,data,champ){
+  root.replaceChildren();
+  const total=statsLine(data);
+  if(!total){root.append(el('small','OP.GG · нет подтверждённой выборки этой пары на выбранной роли.'));return}
+  root.append(el('strong','Победы · '+champ.name+' · '+total));
+  const patch=/^\d{1,2}\.\d{1,2}$/.test(data.guidePatch)?' · патч гайда '+data.guidePatch:'';
+  root.append(el('small','OP.GG'+patch+' · период выборки отдельно не указан'));
+  if(data.core?.items?.length&&statsLine(data.core)){
+    const col=el('div');col.append(el('b','Предметы против соперника'),el('p',data.core.items.map(i=>i.name).join(' → ')),el('small','Победы со сборкой '+statsLine(data.core)));
+    root.append(col);
+  }
+  if(data.runes?.trees?.length&&statsLine(data.runes)){
+    const col=el('div');col.append(el('b','Руны против соперника'));
+    for(const [tree,...names] of data.runes.trees)col.append(el('p',tree+' · '+names.join(' / ')));
+    col.append(el('small','Победы с рунами '+statsLine(data.runes)));root.append(col);
+  }
+}
+export function matchup(root,champ,role){
+  root.className='versus';
+  const bar=el('div'),label=el('label','Против кого играем?'),input=el('input'),reset=el('button','Сбросить');
+  input.type='search';input.autocomplete='off';input.placeholder='Имя чемпиона';
+  input.setAttribute('aria-label','Против кого играем?');input.maxLength=48;
+  label.append(input);reset.type='button';reset.hidden=true;
+  const results=el('div'),report=el('section'),info=el('div'),tactic=el('div'),caption=el('h3');
+  results.className='rivals';report.className='pairReport';report.hidden=caption.hidden=true;
+  info.setAttribute('role','status');
+  report.append(info,tactic);bar.append(label,reset);root.append(bar,results,report,caption);
+  let generation=0,selected;
+  function clear(){
+    generation++;selected=null;reset.hidden=caption.hidden=report.hidden=true;
+    results.replaceChildren();info.replaceChildren();tactic.replaceChildren();
+  }
+  function select(other){
+    clear();selected=other.id;
+    input.value=other.name;reset.hidden=report.hidden=caption.hidden=false;
+    caption.textContent='↓ Базовый гайд · '+champ.name+' · '+labels[role]+' · все соперники';
+    info.textContent='Загружаем статистику OP.GG…';
+    const turn=generation,patch=sharedRoster.catalog?.patch;
+    const active=()=>turn===generation&&root.isConnected;
+    pairData(champ.id,role,other.id,patch).then(data=>{
+      if(active())pairReport(info,data,champ);
+    }).catch(()=>{if(active())info.textContent='OP.GG не вернул статистику этой пары. Ниже доступен базовый гайд.'});
+    kit(other.id,patch).then(({c,patch})=>{
+      if(!active())return;
+      const tip=counterplay(c,role);
+      tactic.append(el('b','Контригра · '+tip.title),el('p',tip.line),el('small','Совет LoLRoll · умения Riot '+patch));
+      if(tip.description)tactic.append(el('p',tip.description));
+    }).catch(()=>{if(active())tactic.textContent='Riot · описание умений соперника недоступно.'});
+  }
+  function search(){
+    clear();
+    const q=normalizeName(input.value);
+    reset.hidden=!input.value;
+    if(!q)return;
+    const list=findChampions(q).filter(c=>c.id!==champ.id&&defaults.has(c.id));
+    const rank=c=>[c.id,c.name,aliases[c.id]].some(s=>s&&normalizeName(s)===q)?0:c.roles.includes(role)?1:2;
+    list.sort((a,b)=>rank(a)-rank(b));
+    for(const c of list.slice(0,6)){
+      const btn=el('button',c.name);btn.type='button';btn.dataset.rival=c.id;
+      btn.onclick=()=>{select(c);reset.focus({preventScroll:true})};
+      results.append(btn);
+    }
+    if(!list.length)results.append(el('small','Соперник не найден'));
+  }
+  input.oninput=search;
+  input.onfocus=()=>{if(selected)input.select()};
+  reset.onclick=()=>{clear();input.value='';input.focus({preventScroll:true})};
+  input.onkeydown=e=>{
+    if(e.isComposing)return;
+    if(e.key==='Escape'&&input.value){e.stopPropagation();e.preventDefault();reset.click()}
+    if(e.key==='Enter'||e.key==='ArrowDown'){
+      e.preventDefault();
+      const first=results.querySelector('button');
+      if(e.key==='Enter')first?.click();else first?.focus();
+    }
+  };
+}

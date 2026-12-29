@@ -65,19 +65,21 @@ const matchups=(()=>{
     const label=element('span','Сборка и матчи');
     label.className='guideLabel';
     head.append(portrait,title,label,status);
-    const content=element('div',''),kit=element('div','');
+    const content=element('div',''),kit=element('div',''),versus=element('div','');
     let started=false;
     function showKit(){
       if(started||location.protocol==='file:'||!box.isConnected)return;
       started=true;
       kit.className='kit';
       kit.textContent='Загружаем умения Riot…';
-      import('./guide.js?v=1103').then(module=>{
-        if(box.isConnected)return module.showKit(kit,c.id,role,sharedRoster.catalog?.patch);
+      import('./guide.js?v=1104').then(module=>{
+        if(!box.isConnected)return;
+        module.matchup(versus,c,role);
+        return module.showKit(kit,c.id,role,sharedRoster.catalog?.patch);
       }).catch(()=>{kit.textContent='Riot · описание умений временно недоступно.'});
     }
     content.className='guideBody';
-    content.append(body,kit);
+    content.append(versus,body,kit);
     if(expanded){
       box.append(head,content);
     }else{

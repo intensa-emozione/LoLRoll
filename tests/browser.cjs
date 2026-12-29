@@ -720,7 +720,7 @@ async function directory(){
     const old=p.waitForResponse(r=>r.url().includes('matchups?id=Aurora&role=3'));
     release();await (await old).finished();
     assert.match(await p.innerText('#bookGuide .buildHead'),/53%/);
-    assert.equal(await p.locator('#bookGuide a,#bookGuide button').count(),0);
+    assert.equal(await p.locator('#bookGuide a,#bookGuide button:not(.versus button)').count(),0);
     await p.click('#bookBack');
     assert.equal(await query.inputValue(),'аврора');
     await query.fill('Aatrox');await p.click('#bookGrid [data-champ]');
@@ -795,6 +795,44 @@ async function catalogLinks(){
   await mobile.close();
   console.log('PASS direct catalog search, late sync, role links, back, unknown ID, room priority and custom mobile');
 }
+async function matchupFlow(){
+  const p=await open('',1600,920,'reduce');
+  await p.waitForFunction(()=>lookup.size===174);
+  assert.equal(await p.textContent('#duo'),'Дуо на бот 🫛');
+  let release;
+  const delay=new Promise(r=>release=r),calls=[];
+  await p.route(api+'/matchups?*',async route=>{
+    const url=new URL(route.request().url()),id=url.searchParams.get('id'),role=Number(url.searchParams.get('role'));
+    const opponent=url.searchParams.get('opponent'),headers={'access-control-allow-origin':'*'};
+    if(!opponent)return route.fulfill({headers,json:{id,role,tier:'emerald_plus',patch:'16.24',build:{games:5000,percent:54,skills:['Q','W','E']}}});
+    calls.push([id,role,opponent]);
+    if(opponent==='Zed')await delay;
+    if(opponent==='Swain')return route.fulfill({headers,status:503,json:{}});
+    await route.fulfill({headers,json:{id,role,opponent,...(opponent==='Garen'?{}:{games:1000,wins:opponent==='Zed'?410:520})}});
+  });
+  await p.click('#stats');await p.fill('#bookQuery','Ahri');await p.press('#bookQuery','Enter');
+  const input=p.locator('#bookGuide .versus input');
+  await input.fill('Зед');assert.equal(calls.length,0);
+  const pending=p.waitForRequest(r=>r.url().includes('opponent=Zed'));
+  await input.press('Enter');await pending;
+  await input.fill('Sylas');await p.click('[data-rival="Sylas"]');
+  await p.getByText(/Победы · Ари · 52%/).waitFor();
+  const done=p.waitForResponse(r=>r.url().includes('opponent=Zed'));
+  release();await (await done).finished();
+  assert.match(await p.innerText('.pairReport'),/52%/);
+  await p.click('.versus button:visible');assert(!await p.isVisible('.pairReport'));
+  await p.setViewportSize({width:320,height:680});
+  for(const [name,expected] of [['Garen',/нет подтверждённой/],['Swain',/не вернул/],['Zed',/41%/]]){
+    await input.fill(name);await input.press('Enter');
+    await p.locator('.pairReport').getByText(expected).waitFor();
+    assert(await p.locator('#bookGuide').evaluate(el=>el.scrollWidth<=el.clientWidth));
+    assert(await p.isVisible('#bookGuide .buildGrid'));
+  }
+  assert.deepEqual(calls.map(c=>c[2]),['Zed','Sylas','Garen','Swain']);
+  assert(calls.every(([id,role])=>id==='Ahri'&&role===3));
+  await p.click('#bookClose');await p.close();
+  console.log('PASS matchup search, late reply, reset, cache, partial coverage and mobile');
+}
 async function navigation(){
   for(const suffix of ['',...(worker?['intensa-emozione/#'+checkKey]:[])]){
     const p=await open(suffix);
@@ -841,10 +879,11 @@ async function main(){
       await demo(!interactive);assert.deepEqual(errors,[]);return;
     }
     if(process.env.NAV_ONLY){await navigation();assert.deepEqual(errors,[]);return}
+    if(process.env.PAIRS_ONLY){await matchupFlow();await guideRace();await directory();assert.deepEqual(errors,[]);return}
     if(process.env.GUIDES_ONLY){await guideRace();await catalogLinks();await directory();await fullHD();await offlineBuild();assert.deepEqual(errors,[]);return}
     if(process.env.LINKS_ONLY){await catalogLinks();await directory();assert.deepEqual(errors,[]);return}
     if(process.env.OLD_CLIENT){await mixedClients();assert.deepEqual(errors,[]);return}
-    if(!process.env.EDITOR_ONLY&&!process.env.EXTENDED_ONLY){await navigation();await catalogLinks()}
+    if(!process.env.EDITOR_ONLY&&!process.env.EXTENDED_ONLY){await navigation();await catalogLinks();await matchupFlow()}
     if(!process.env.EDITOR_ONLY&&!process.env.EXTENDED_ONLY){await catalogSync();await guideRace();await directory();await ornaments();await fullHD();await solo();await offlineBuild()}
     if(worker){
       if(!process.env.EDITOR_ONLY&&!process.env.EXTENDED_ONLY)await party();

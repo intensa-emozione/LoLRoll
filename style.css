@@ -980,3 +980,23 @@ header nav button:focus-visible{outline:2px solid #69dbdf;outline-offset:2px}
  .levelPath b{min-width:15px;padding:2px}
  .skillSet article{grid-template-columns:auto auto minmax(0,1fr)}
 }
+
+/* Matchup assistant shares the guide's measured accordion height. */
+.versus{margin-top:12px;padding:10px 12px;border:1px solid #55878380;border-radius:6px;background:#051823}
+.versus>div:first-child,.versus label,.rivals{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.versus label{flex:1;min-width:0;color:#f1d395;font:600 16px/1.2 var(--serif)}
+.versus input{flex:1 1 155px;min-width:0;width:100%;max-width:330px;font:14px/1.35 "Segoe UI",sans-serif;color:#eef8fc;background:#020f19;border:1px solid #51787f;border-radius:4px;padding:7px 10px}
+.versus button{border-radius:4px;border:1px solid #967a4c;padding:6px 10px;color:#ffe1a3;background:#152733;min-height:34px}
+.versus button:hover{border-color:#65d9ce}
+.rivals:not(:empty),.pairReport{margin-top:10px}
+.pairReport{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.pairReport strong,.pairReport b,.pairReport small{display:block}
+.pairReport strong{color:#8ce4da;font-size:15px}
+.pairReport b{color:#ffda90}
+.pairReport p{margin:4px 0;line-height:1.45}
+.pairReport div[role=status]>div,.pairReport small+p{margin-top:9px}
+.pairReport small+p{color:#b8cddd;font-size:12px}
+.versus h3{margin:12px 0 0;padding-top:9px;border-top:1px solid var(--line);font-size:13px;color:#eed398}
+@container(max-width:620px){.pairReport{grid-template-columns:1fr;gap:9px}.versus>div:first-child{align-items:flex-end}.versus label{flex-basis:160px}.versus{padding:9px}}
+@media(max-width:540px){header nav #duo{font-size:11px;padding-inline:3px}}
+@media(max-width:365px){header nav{--h:26px}header nav #duo{width:53px;white-space:normal;line-height:1.05;min-height:32px}header nav :is(#duo,button){height:32px}}
