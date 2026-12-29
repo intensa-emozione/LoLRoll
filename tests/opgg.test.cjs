@@ -25,7 +25,7 @@ class Win: version,created_at
 
 LolGetChampionAnalysis("Ари","MID",Data([WeakCounter(800,"Мэл",4864,0.48,0.52),WeakCounter(50,"Свейн",101,0.48,0.52)],Synergies([Jungle(950,"Наафири",2521,1363,0.54)]),Trends(Win("16.24","${date}"))))`;
     if(mode==='build'){
-      assert(args.desired_output_fields.includes('data.summary.positions[].stats.{play,win_rate}'));
+      assert(args.desired_output_fields.includes('data.summary.positions[].stats.{play,win_rate,pick_rate,ban_rate}'));
       text=text.replace('class Data: weak_counters','class Summary: positions\nclass Position: name,stats\nclass Stats: play,win_rate\nclass CoreItems: ids,ids_names,play,win,pick_rate\nclass Skills: order,play,win\nclass Data: summary,core_items,skills,weak_counters')
         .replace('Data([WeakCounter','Data(Summary([Position("TOP",Stats(500,0.3)),Position("MID",Stats(9400,0.51))]),CoreItems([1234],["Тест"],300,165,0.4),Skills(["W","Q","E"],350,180),[WeakCounter');
     }
@@ -76,4 +76,29 @@ scenario('position-specific totals differ from the build sample',async t=>{
   assert.equal(data.build.coreGames,300);
   assert.deepEqual(data.build.first,['W','Q','E']);
   assert.equal(api.count(),1);
+});
+
+scenario('role rates, distinct orders, measured late items, runes and supported combos',()=>{
+  const fs=require('node:fs'),path=require('node:path');
+  const src=fs.readFileSync(path.join(dir,'worker.mjs'),'utf8');
+  const build=new Function(src.slice(src.indexOf('function opBuild('),src.indexOf('function opStats('))+';return opBuild')();
+  const stats={play:1500,win_rate:.51,pick_rate:.08,ban_rate:0};
+  const item=(id,play)=>({ids:[id],ids_names:['Item'],play,win:10});
+  const data={summary:{positions:[{name:'MID',stats}]},
+    fourth_items:[item(1,450),item(1,250),item(2,240),item(3,120)],
+    fifth_items:[item(4,199)],
+    skills:{order:['W','Q','E','Q'],play:80,win:41},
+    skill_masteries:{builds:[{order:['W','Q','E','Q'],play:80,win:41},{order:['Q','W','E'],play:60,win:40},{order:['E','Q','?'],play:61,win:20}]},
+    skill_combos:[{name:'E+Q + AA'},{name:'Q + OLD_ITEM'},{name:'E + Q + A'}],
+    runes:{primary_page_name:'A',primary_rune_names:['B'],secondary_page_name:'C',secondary_rune_names:['D'],win:304,play:600,pick_rate:.37}};
+  const out=build(data,'MID');
+  assert.equal(out.pickPercent,8);assert.equal(out.banPercent,0);
+  assert.deepEqual(out.runeStats,{games:600,percent:50.7,pick:37});
+  assert.deepEqual(out.combos,['E → Q → A']);
+  assert.deepEqual(out.orders.map(x=>x.games),[80,60]);
+  assert.deepEqual(out.options.map(x=>[x.slot,...x.choices.map(o=>o.id)]),[[4,1,2]]);
+  stats.pick_rate=1.5;stats.ban_rate=null;
+  assert.equal(build(data,'MID').pickPercent,undefined);
+  assert.equal(build(data,'MID').banPercent,undefined);
+  assert.equal(build(data,'TOP'),null);
 });

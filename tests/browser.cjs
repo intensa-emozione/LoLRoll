@@ -574,6 +574,17 @@ async function catalogSync(){
 }
 async function guideRace(){
   const p=await open('',320,700);
+  let kits=0;
+  const headers={'access-control-allow-origin':'*'};
+  await p.route('https://ddragon.leagueoflegends.com/api/versions.json',r=>r.fulfill({headers,json:['16.24.1']}));
+  await p.route('**/data/ru_RU/champion/Aatrox.json',r=>{
+    kits++;
+    const spell={name:'Умение',description:'<b>Текст</b><br>умения',cooldown:[10,8,6],cost:[20,20,20]};
+    return r.fulfill({headers,json:{version:'16.24.1',data:{Aatrox:{
+      id:'Aatrox',partype:'Мана',stats:{attackrange:150,armor:30},passive:{name:'Пассивное',description:'{{ broken }}'},
+      spells:[spell,spell,spell,spell]
+    }}}});
+  });
   let release,started;
   const block=new Promise(resolve=>release=resolve);
   const waiting=new Promise(resolve=>started=resolve);
@@ -593,9 +604,15 @@ async function guideRace(){
   },role);
   const stable=await anchors(p);
   await result(1);await waiting;
+  assert.equal(kits,0);
   assert.deepEqual(await anchors(p),stable);
   await p.click('.buildHead');
   await p.getByText('Загружаем данные OP.GG…').waitFor();
+  await p.waitForSelector('.skillSet');
+  assert.equal(await p.locator('.skillSet article').count(),5);
+  const kit=await p.locator('.kit').innerText();
+  assert.doesNotMatch(kit,/broken|<br>|[{}]/);
+  assert.match(kit,/10\/8\/6 с · Мана 20/);
   await result(2);
   await p.getByText('Винрейт 53%').waitFor();
   const old=p.waitForResponse(r=>r.url().includes('matchups?id=Aatrox&role=1'));
@@ -604,6 +621,8 @@ async function guideRace(){
   assert.equal(await head.getAttribute('aria-expanded'),'false');
   assert.match(await head.innerText(),/53%/);
   await head.click();
+  await p.waitForSelector('.skillSet');
+  assert.equal(kits,1);
   await p.waitForFunction(()=>document.querySelector('.guideFold').getAnimations().length===0);
   assert.equal(await p.locator('.buildGuide a').count(),0);
   assert.equal(await p.getByText('Недостаточно матчей').count(),2);
@@ -822,6 +841,7 @@ async function main(){
       await demo(!interactive);assert.deepEqual(errors,[]);return;
     }
     if(process.env.NAV_ONLY){await navigation();assert.deepEqual(errors,[]);return}
+    if(process.env.GUIDES_ONLY){await guideRace();await catalogLinks();await directory();await fullHD();await offlineBuild();assert.deepEqual(errors,[]);return}
     if(process.env.LINKS_ONLY){await catalogLinks();await directory();assert.deepEqual(errors,[]);return}
     if(process.env.OLD_CLIENT){await mixedClients();assert.deepEqual(errors,[]);return}
     if(!process.env.EDITOR_ONLY&&!process.env.EXTENDED_ONLY){await navigation();await catalogLinks()}

@@ -3,7 +3,7 @@ const matchups=(()=>{
   const lanes=['','top','jungle','mid','adc','support'];
   const inFlight=new Map(),recent=new Map();
   function load(id,role){
-    const key=id+':'+role;
+    const key=id+':'+role+':'+(sharedRoster.catalog?.patch||'base');
     const cached=recent.get(key);
     if(cached?.until>Date.now())return Promise.resolve(cached.data);
     if(!inFlight.has(key)){
@@ -65,28 +65,42 @@ const matchups=(()=>{
     const label=element('span','Сборка и матчи');
     label.className='guideLabel';
     head.append(portrait,title,label,status);
-    body.className='guideBody';
+    const content=element('div',''),kit=element('div','');
+    let started=false;
+    function showKit(){
+      if(started||location.protocol==='file:'||!box.isConnected)return;
+      started=true;
+      kit.className='kit';
+      kit.textContent='Загружаем умения Riot…';
+      import('./guide.js?v=1103').then(module=>{
+        if(box.isConnected)return module.showKit(kit,c.id,role,sharedRoster.catalog?.patch);
+      }).catch(()=>{kit.textContent='Riot · описание умений временно недоступно.'});
+    }
+    content.className='guideBody';
+    content.append(body,kit);
     if(expanded){
-      box.append(head,body);
+      box.append(head,content);
     }else{
       head.type='button';
       fold.id='guide-'+(++serial);
       fold.className='guideFold';fold.inert=true;
       head.setAttribute('aria-controls',fold.id);
       head.setAttribute('aria-expanded','false');
-      fold.append(body);box.append(head,fold);
+      fold.append(content);box.append(head,fold);
       // Track natural size even when clipped; no per-frame measurements.
       const sizes=new ResizeObserver(([entry])=>{
         fold.style.setProperty('--content-height',Math.ceil(entry.contentRect.height)+'px');
       });
-      sizes.observe(body);
+      sizes.observe(content);
       head.onclick=()=>{
         const open=fold.inert;
         head.setAttribute('aria-expanded',String(open));
         fold.inert=!open;
+        if(open)showKit();
       };
     }
     target.append(box);
+    if(expanded)showKit();
     const offline=location.protocol==='file:';
     function unavailable(){
       status.textContent='OP.GG';
@@ -122,6 +136,10 @@ const matchups=(()=>{
       meta.className='guideMeta';
       meta.append(element('span','OP.GG'),element('span','Изумруд+ · Патч '+data.patch));
       if(valid)meta.append(element('span',count(b.games)+' игр'));
+      for(const [caption,value] of [['Выбор',b.pickPercent],['Бан',b.banPercent]]){
+        if(Number.isFinite(value)&&value>=0&&value<=100)meta.append(element('b',caption+' '+pct(value)));
+      }
+      const sample=x=>'Победы '+pct(x.percent)+' · '+count(x.games)+' игр'+(x.games<200?' · малая выборка':'');
       const day=Date.parse(data.date);
       if(Number.isFinite(day)){
         const age=Math.floor((Date.now()-day)/86400000);
@@ -158,7 +176,7 @@ const matchups=(()=>{
         core.append(element('small',b.core.map(i=>i.name).join(' → ')));
         if(Number.isFinite(b.corePercent)&&Number.isSafeInteger(b.coreGames))core.append(element('small','Винрейт сборки '+pct(b.corePercent)+' · '+count(b.coreGames)+' игр'+(b.coreGames<200?' · малая выборка':'')));
       }
-      if(b.late?.length){const late=group('Поздние варианты');items(late,b.late,false)}
+      if(b.late?.length&&!b.options?.length){const late=group('Поздние варианты');items(late,b.late,false)}
       if(b.spells||b.skills||b.first){
         const play=group('План игры');
         if(b.first)play.append(element('small','Уровни 1–3 · '+b.first.join(' → ')));
@@ -171,9 +189,48 @@ const matchups=(()=>{
           const line=element('small','');
           line.append(element('b',tree+' · '),names.join(' / '));runes.append(line);
         }
+        if(b.runeStats){
+          const r=b.runeStats;
+          runes.append(element('small',sample(r)+(Number.isFinite(r.pick)?' · выбор '+pct(r.pick):'')));
+        }
       }
 
       if(grid.childElementCount)body.append(grid);
+      if(b.orders?.length||b.combos?.length){
+        const sequences=element('div','');sequences.className='guidePlans';
+        if(b.orders?.length){
+          const block=element('div','');block.append(element('h3','Прокачка по уровням'));
+          for(const [i,row] of b.orders.entries()){
+            const line=element('div','');line.className='levelPath';
+            for(const [level,key] of row.order.entries()){
+              const step=element('b',key);step.append(element('small',level+1));line.append(step);
+            }
+            block.append(line,element('small',(i?'Вариант · ':'')+sample(row)));
+          }
+          sequences.append(block);
+        }
+        if(b.combos?.length){
+          const block=element('div','');block.append(element('h3','Комбо · OP.GG'));
+          for(const combo of b.combos)block.append(element('strong',combo));
+          if(b.combos.some(x=>x.split(' → ').includes('A')))block.append(element('small','A — автоатака'));
+          sequences.append(block);
+        }
+        body.append(sequences);
+      }
+      if(b.options?.length){
+        const slots=element('div','');slots.className='gearOptions';
+        for(const row of b.options){
+          const col=element('div','');col.append(element('h3',row.slot+'-й предмет'));
+          for(const item of row.choices){
+            const line=element('div','');
+            items(line,[item],false);
+            const text=element('div',item.name);text.append(element('small',sample(item)));
+            line.append(text);col.append(line);
+          }
+          slots.append(col);
+        }
+        body.append(slots,element('small','OP.GG · варианты по слотам из разных сборок. Частота побед зависит от стадии игры.'));
+      }
       function section(title,caption,rows){
         const group=element('div','');
         group.className='matchGroup';
