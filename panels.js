@@ -1,7 +1,7 @@
 'use strict';
 let playerHubRequest=0;
 // A later navigation also supersedes an import that is still in flight.
-for(const id of ['solo','home','rooms','stats','duo','draft','amount','past','spin']){
+for(const id of ['solo','home','rooms','stats','duo','patchOpen','amount','past','spin']){
   $(id).addEventListener('click',()=>{playerHubRequest++});
 }
 async function openPlayerHub(profile){
@@ -18,30 +18,6 @@ for(const id of ['hub','discounts']){
   if(location.protocol==='file:')$(id).hidden=true;
   else $(id).onclick=()=>openPlayerHub(id==='hub');
 }
-// Open immediately, including on a slow direct entry. Keep the module off the startup path.
-if(location.protocol==='file:')$('draft').hidden=true;
-else $('draft').onclick=async()=>{
-  if(spinning||!$('team').hidden||document.querySelector('dialog[open]'))return;
-  let dialog=$('draftPanel');
-  if(!dialog){
-    dialog=document.createElement('dialog');
-    dialog.id='draftPanel';
-    dialog.setAttribute('aria-labelledby','draftTitle');
-    dialog.innerHTML='<div class="bar"><h2 id="draftTitle">Помощник по драфту</h2>'+
-      '<button aria-label="Закрыть помощник" data-icon="close">'+icon('close')+'</button></div>'+
-      '<div id="draftBody" role="status">Загрузка…</div>';
-    dialog.querySelector('button').onclick=()=>dialog.close();
-    document.body.append(dialog);
-  }
-  dialog.showModal();
-  const token=playerHubRequest;
-  try{
-    const module=await import('./draft.js?v=1140');
-    if(dialog.open&&token===playerHubRequest)module.openDraft(dialog);
-  }catch{
-    if(dialog.open&&token===playerHubRequest)$('draftBody').textContent='Раздел недоступен. Проверьте соединение и откройте его снова.';
-  }
-};
 document.addEventListener('DOMContentLoaded',async()=>{
   const section=document.body.dataset.entryPanel;
   if(!section)return;
@@ -53,7 +29,7 @@ document.addEventListener('DOMContentLoaded',async()=>{
     history.replaceState(history.state,'',url);
   }
   function backToMenu(){clearEntry();showMenu(true)}
-  if(section==='duo'||section==='draft')$(section).click();
+  if(section==='duo')$(section).click();
   const pending=section==='profile'&&openPlayerHub(true);
   const token=playerHubRequest;
   const dialog=pending?await pending:$(section+'Panel');
@@ -266,7 +242,16 @@ $('close').onclick=()=>$('panel').close();
   const dialog=$('directory'),grid=$('bookGrid'),query=$('bookQuery'),roles=$('bookRoles'),view=$('bookGuide');
   const pane=()=>scrollPane(grid);
   const params=new URLSearchParams(location.search);
-  let routed=params.get('catalog')==='1'&&!params.has('room')&&!params.has('result');
+  const reserved=params.has('room')||params.has('result');
+  const legacyDraft=!location.hash&&params.get('draft')==='1'&&
+    !['patch','profile','duo'].some(key=>params.get(key)==='1');
+  let routed=(params.get('catalog')==='1'||legacyDraft)&&!reserved;
+  if(routed&&params.has('draft')){
+    const url=new URL(location.href);
+    url.searchParams.delete('draft');
+    url.searchParams.set('catalog','1');
+    history.replaceState(history.state,'',url);
+  }
   let pendingId=routed?params.get('champion'):null;
   const requestedRole=/^[1-5]$/.test(params.get('role'))?Number(params.get('role')):0;
   function address(id,role){

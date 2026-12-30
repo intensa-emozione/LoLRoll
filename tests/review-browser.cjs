@@ -1,36 +1,65 @@
-const {chromium}=require('playwright'),assert=require('node:assert/strict'),path=require('node:path');
-(async()=>{
-  const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||'/usr/bin/chromium',args:['--no-sandbox']});
-  try{
-    for(const [width,height,file] of [[1366,800,'/index.html'],[375,740,'/intensa-emozione/index.html']]){
-      const page=await browser.newPage({viewport:{width,height}});
-      page.setDefaultTimeout(5000);
-      let calls=0;
-      const errors=[];page.on('pageerror',e=>errors.push(e.message));
-      await page.route('**/*',route=>{
-        const url=new URL(route.request().url());
-        if(url.host==='local.test')return route.fulfill({path:path.resolve('.'+url.pathname)});
-        if(url.pathname==='/patch'){
-          calls++;
-          const now=Date.now();
-          return route.fulfill({headers:{'Access-Control-Allow-Origin':'*'},json:{
-            notes:{patch:'27.1',at:now,published:now,url:'https://www.leagueoflegends.com/',lang:'ru-ru',
-              champions:[{name:'Леона',sign:-1,detail:'↓ броня'}],items:[]},
-            latest:{version:'16.24',at:now,date:now,name:'Ари',role:3,play:5000},version:'17.1'
-          }});
-        }
-        return route.abort();
-      });
-      await page.goto('https://local.test'+file+(width===375?'?patch=1':''));
-      if(width!==375){assert.equal(calls,0);await page.click('#patchOpen')}
-      await page.waitForSelector('#patchReview[open] article a');
-      const body=await page.innerText('#patchReview');
-      assert.match(body,/сброса рангов/);assert.match(body,/Ждём статистику OP.GG для версии 17.1/);
-      assert.match(body,/Леона/);assert.equal(calls,1);
-      assert.ok(await page.locator('#patchReview').evaluate(el=>el.scrollWidth<=el.clientWidth));
-      await page.keyboard.press('Escape');await page.waitForSelector('#patchReview',{state:'hidden'});
-      assert.deepEqual(errors,[]);console.log(file,width,'OK');
-      await page.close();
+const {chromium}=require('playwright');
+const assert=require('node:assert/strict');
+const path=require('node:path');
+
+async function check(browser,width,height,file){
+  const page=await browser.newPage({viewport:{width,height},reducedMotion:'reduce'});
+  page.setDefaultTimeout(6000);
+  let calls=0;
+  const errors=[];
+  page.on('pageerror',error=>errors.push(error.message));
+  await page.route('**/*',route=>{
+    const url=new URL(route.request().url());
+    if(url.hostname==='local.test')return route.fulfill({path:path.resolve('.'+url.pathname)});
+    if(url.pathname==='/patch'){
+      calls++;
+      const now=Date.now();
+      return route.fulfill({headers:{'Access-Control-Allow-Origin':'*'},json:{
+        notes:{patch:'27.1',at:now,published:now,url:'https://www.leagueoflegends.com/ru-ru/',lang:'ru-ru',
+          champions:[{name:'Леона',sign:-1,detail:'↓ броня'},{name:'Ари',sign:1,detail:'↑ урон'}],
+          items:[{name:'Предмет',detail:'Изменение'}]},
+        stale:true,realm:'17.1',dd:'17.1.1',version:'17.1',aligned:true,
+        latest:{version:'16.24',at:now,date:now,name:'Ари',role:3,play:5000},up:[{delta:2.5}]
+      }});
     }
+    return route.abort();
+  });
+  const url='https://local.test'+file;
+  await page.goto(url);
+  assert.equal(calls,0);
+  assert.equal(await page.locator('#draft,#draftPanel').count(),0);
+  assert.equal(await page.locator('footer #ruPatch').count(),1);
+  await page.locator('#patchOpen').focus();
+  await page.keyboard.press('Enter');
+  const review=page.locator('#patchReview');
+  await review.getByRole('link',{name:/Заметки Riot/}).waitFor();
+  const body=await review.innerText();
+  for(const text of ['Архив','Леона','Ари','Усиления','Ослабления','Предметы','Данные RU 17.1'])assert(body.includes(text),text);
+  assert.doesNotMatch(body,/Динамика винрейта|OP\.GG/);
+  assert.equal(calls,1);
+  assert(await review.evaluate(el=>el.scrollWidth<=el.clientWidth));
+  await page.keyboard.press('Escape');
+  await review.waitFor({state:'hidden'});
+  await page.waitForFunction(()=>document.activeElement.id==='patchOpen');
+  await page.goto(url+'?patch=1&from=test');
+  await review.getByRole('link',{name:/Заметки Riot/}).waitFor();
+  assert.equal(calls,2);
+  await page.keyboard.press('Escape');
+  await page.waitForFunction(()=>document.activeElement.id==='patchOpen'&&!location.search.includes('patch=')&&location.search.includes('from=test'));
+  await page.goto(url+'?draft=1');
+  await page.locator('#directory[open]').waitFor();
+  assert.match(page.url(),/catalog=1/);
+  assert.equal(await page.locator('#draftPanel').count(),0);
+  assert.equal(calls,2);
+  assert.deepEqual(errors,[]);
+  await page.close();
+  console.log('PASS review navigation, Riot changes, archive and legacy catalog',file,width);
+}
+
+(async()=>{
+  const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||'/usr/bin/chromium'});
+  try{
+    await check(browser,1920,1080,'/index.html');
+    await check(browser,375,740,'/intensa-emozione/index.html');
   }finally{await browser.close()}
-})().catch(err=>{console.error(err);process.exitCode=1});
+})().catch(error=>{console.error(error);process.exitCode=1});

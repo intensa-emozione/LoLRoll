@@ -1,3 +1,5 @@
+@layer site, buttons;
+@layer site {
 @font-face{font-family:"Almendra SC";src:url(assets/almendra-sc.ttf) format("truetype");font-display:swap}
 /* Original Riot web fonts served by Riot CDN; keep bundled open-font fallbacks. */
 @font-face{font-family:"Beaufort for LOL";src:url(https://lolstatic-a.akamaihd.net/webfonts/live/fonts/beaufort/BeaufortforLOL-Medium.woff) format("woff");font-style:normal;font-weight:600;font-display:swap}
@@ -1399,8 +1401,8 @@ html.still .skillFold,html.still .skillToggle:after{transition:none}
  #directory[open]{display:flex;overflow:auto;overscroll-behavior-y:contain}
  #directory[open]>*{flex:none}
  #bookGrid,#bookGuide{overflow:visible}
- #directory,#playerHub section,#rules,#editor,#lobby,#panel,#duoPanel,#draftPanel,#friendsStats{scroll-padding-block:8px}
- html.keyboardViewport :is(#directory,#playerHub,#rules,#editor,#lobby,#panel,#duoPanel,#draftPanel,#friendsStats)[open]{
+ #directory,#playerHub section,#rules,#editor,#lobby,#panel,#duoPanel,#friendsStats{scroll-padding-block:8px}
+ html.keyboardViewport :is(#directory,#playerHub,#rules,#editor,#lobby,#panel,#duoPanel,#friendsStats)[open]{
   position:fixed;inset-block:calc(var(--dialog-visible-top) + 6px) auto;
   margin-block:0;max-height:calc(var(--dialog-visible-height) - 12px);
   overscroll-behavior-y:contain;
@@ -1409,69 +1411,10 @@ html.still .skillFold,html.still .skillToggle:after{transition:none}
 }
 
 /* Draft uses the existing modal and visual viewport handling. */
-#draftPanel{width:min(1020px,96vw);max-width:96vw;max-height:94svh;overflow:auto;overscroll-behavior:contain;
- background:radial-gradient(ellipse at 8% 0%,#12424f88,transparent 58%),linear-gradient(145deg,#0d2133,#040e1a)}
-#draftPanel>*{flex:none}
-#draftPanel h2{font-size:clamp(21px,3vw,30px)}
-#draftPanel h3{margin:0;color:#f2d89e;font:700 19px/1.3 var(--display)}
-#draftPanel button:not([data-icon]),#draftPanel input{min-width:0;min-height:44px;background:#061522aa;border:1px solid #8eacbf42;border-radius:4px;padding:6px;gap:6px}
-#draftPanel button:not([data-icon]):is(:hover,:focus-visible):enabled{background-color:#0f3544;border-color:#deb776}
-#draftPanel img{width:36px;height:40px;object-fit:cover;object-position:50% 20%;border:1px solid var(--line);border-radius:3px}
-#draftBoard{display:grid;grid-template-columns:1.15fr 1fr;gap:24px}
-#draftBoard>*{min-width:0}
-#draftRoles{display:grid;grid-template-columns:repeat(4,1fr) 1.6fr;gap:4px;margin:10px 0 18px}
-#draftRoles button{font:600 14px system-ui;flex-direction:column}
-#draftPanel #draftRoles [aria-pressed=true],#draftPanel #draftRun{background:linear-gradient(#126171,#073544);border-color:#e7bf74;color:#fff4da;box-shadow:inset 0 0 0 2px #072632,inset 0 0 12px #42e3e647}
-#draftTeams{display:grid;grid-template-columns:minmax(0,1fr) 28px minmax(0,1fr);align-items:stretch;text-align:center;gap:7px}
-#draftTeams h3:first-child,#draftTeams strong,#draftResults .synergy{color:#7fe3de}
-#draftTeams h3:nth-child(3),#draftResults .counter{color:#ffb6a7}
-#draftTeams>span,#draftTeams strong{align-self:center;color:#e3c181}
-#draftTeams>span svg{width:22px;height:22px}
-#draftTeams strong{background:#1b96981a;padding:14px 0;border:1px dashed #52b7bb69;border-radius:4px}
-#draftTeams>div{display:flex;gap:2px;min-height:52px}
-#draftTeams button:first-child{flex:1}
-#draftTeams button+button{flex:none;min-width:32px;font-size:21px}
-#draftTeams button span,#draftOptions span,#draftResults div{overflow-wrap:anywhere;min-width:0}
-#draftPanel .draftActions{display:flex;align-items:center;gap:10px;margin-top:16px}
-#draftPanel #draftReset{padding-inline:16px}
-#draftRun{flex:1;font:700 18px var(--display)}
-#draftRun:disabled{opacity:.6}
-#draftReport{border-left:1px solid var(--line);padding-left:22px;font:14px/1.48 system-ui;color:#b9cddd;outline:none}
-#draftReport h3{margin-bottom:10px}
-#draftResults{list-style:none;padding:0}
-#draftResults li{display:flex;align-items:center;gap:10px;border-top:1px solid #af997443;padding:9px 0}
-#draftResults li>span{font:700 20px var(--display);color:var(--gold)}
-#draftResults b{font:700 18px var(--display);color:#fff3d4}
-#draftResults small{display:block;font-size:13px}
-#draftReport summary{color:#edd297;cursor:pointer;padding:9px 0}
-#draftPicker .draftActions{margin:0}
-#draftPanel #draftQuery{width:100%;margin:12px 0;padding-inline:12px;font-size:16px}
-#draftOptions{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(158px,100%),1fr));gap:6px;padding:3px}
-#draftOptions button{justify-content:start;text-align:left}
-#draftOptions p{grid-column:1/-1}
-@media(max-width:850px){
- #draftBoard{grid-template-columns:1fr;gap:18px}
- #draftReport{padding:14px 0 0;border:0;border-top:1px solid var(--line)}
-}
-@media(max-width:540px){
- #draftPanel{padding:12px;gap:10px}
- #draftPanel .bar{margin:0;gap:4px}
- #draftPanel h3{font-size:17px}
- #draftTeams{gap:4px;grid-template-columns:minmax(0,1fr) 20px minmax(0,1fr)}
- #draftPanel #draftTeams button{font-size:14px;padding:3px}
- #draftPanel #draftTeams button+button{font-size:20px}
- #draftTeams>div{min-height:46px}
- #draftTeams img{display:none}
- #draftRoles button{font-size:12px}
- #draftPanel #draftRoles button{padding:4px 1px}
- #draftOptions{grid-template-columns:repeat(2,minmax(0,1fr))}
- #draftOptions button{font-size:14px}
-}
-
-#patchOpen{font:inherit;color:var(--gold);padding:5px 3px;text-decoration:underline;text-underline-offset:4px;text-decoration-color:#c8aa6e70}
-#patchOpen:hover,#patchOpen:focus-visible,#patchReview a{color:#7ce6e6}
+#patchReview a{color:#7ce6e6}
 #patchReview[open]{display:flex;width:min(670px,94vw);max-height:88svh;text-align:left}
 #patchReview .bar{display:flex;align-items:center;justify-content:space-between;flex:none}
+#patchReview .bar button{width:40px;height:40px;flex:none}
 #patchReview h2{margin:0;color:var(--gold);font-size:clamp(20px,4vw,27px)}
 #patchReview article{overflow:auto;overscroll-behavior:contain;scrollbar-color:#b89760 #081827;padding:0 10px 8px 0;font:15px/1.5 "Segoe UI",sans-serif}
 #patchReview h3{margin:18px 0 6px;padding-top:10px;border-top:1px solid #b8976047;color:#e3c88d;font-size:18px}
@@ -1516,4 +1459,83 @@ html.still .skillFold,html.still .skillToggle:after{transition:none}
 @media(max-width:520px){
  #friendsStats :is(form,.friendsFilters){grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
  #friendsAddButton,#friendsCompare{grid-column:1/-1;grid-row:auto}
+}
+
+}
+
+/* Shared surfaces and states. Keep the geometry of menus, illustrated cards and forms. */
+@layer buttons {
+:root{
+ --button-gold:#f6dfad;
+ --button-line:#c9a66a;
+ --button-focus:#79e9dd;
+ --button-face:linear-gradient(180deg,#163442,#081c2a);
+ --button-hover:linear-gradient(180deg,#1b4b56,#0a2938);
+ --button-selected:linear-gradient(180deg,#15515c,#0a2b38);
+ --button-edge:inset 0 0 0 1px var(--button-line),inset 0 0 0 3px #071927;
+ --button-glow:0 0 12px #42d6cb35;
+ --control-radius:6px;
+ --card-radius:10px;
+ --panel-radius:14px;
+ --panel-line:#ad8c55;
+ --panel-ink:#071725
+}
+button{font-family:Spiegel,"Segoe UI",sans-serif}
+button:focus-visible{outline:2px solid var(--button-focus);outline-offset:2px}
+button:disabled{opacity:.58;cursor:default;filter:none}
+.landing #portal>button,.action,#spin,#duoSpin{font-family:var(--display)}
+#portal>button,.mediaControls button{color:var(--button-gold)}
+#portal>button:is(:hover,:focus-visible,[aria-current=page]){color:#fff2ce}
+#portal>button:focus-visible{outline-offset:0}
+.mediaControls button{border-color:var(--button-line)}
+.mediaControls button[aria-pressed=true]{box-shadow:inset 0 0 0 2px #061625,var(--button-glow)}
+:where(.rune,.bookCard button,.snapCards button){border-color:var(--button-line);color:var(--button-gold)}
+:where(.rune,.bookCard button,.snapCards button):enabled:is(:hover,:focus-visible){filter:brightness(1.12);color:#fff2ce}
+button:not(:where(#portal>button,.mediaControls button,#home,.rune,.bookCard button,.snapCards button)){
+ color:var(--button-gold);border-color:var(--button-line);background:var(--button-face);
+ box-shadow:var(--button-edge);border-radius:var(--control-radius);
+ transition:background .18s,box-shadow .18s,color .18s;
+ &:enabled:is(:hover,:focus-visible){
+  color:#fff3d0;background:var(--button-hover);box-shadow:var(--button-edge),var(--button-glow);filter:none
+ }
+ &[aria-pressed=true]{
+  color:#d9fff2;background:var(--button-selected);
+  box-shadow:var(--button-edge),inset 0 -3px #65cabf
+ }
+}
+:is(#spin,#duoSpin,.action,#save,#findPlayer,#friendsAddButton){
+ --button-face:linear-gradient(180deg,#155564,#062c3c);
+ --button-line:#e5be7a;
+ --button-edge:inset 0 0 0 1px var(--button-line),inset 0 0 0 3px #082432,inset 0 0 17px #38b4b34a
+}
+:is(#quit,#leave,#friendsList button){
+ --button-face:linear-gradient(180deg,#382431,#211923);
+ --button-hover:linear-gradient(180deg,#57323a,#312029);
+ --button-line:#bc8b7b;
+ --button-gold:#ffd1bf
+}
+.bar button[data-icon=close],.bar button[aria-label^="Закрыть"]{
+ --button-face:linear-gradient(180deg,#263344,#101d2d)
+}
+#roles button{border-radius:var(--control-radius)}
+:where(dialog){
+ border-color:var(--panel-line);
+ border-radius:var(--panel-radius);
+ background-color:var(--panel-ink)
+}
+:where(#roles,#filters>div,.bookField,.buildGroup,.matchCard,.insightCards article,
+ .friendsResults article,#duoCards article,.bookCard>button:not(.star),.snapCards button){
+ border-color:var(--panel-line);
+ border-radius:var(--card-radius)
+}
+:where(select,textarea,input:not([type=checkbox],[type=radio],[type=range],[type=file],[type=hidden])){
+ border-color:var(--panel-line);
+ border-radius:var(--control-radius)
+}
+:where(select,textarea,input:not([type=checkbox],[type=radio],[type=range],[type=file],[type=hidden])):focus-visible{
+ outline:2px solid var(--button-focus);outline-offset:2px
+}
+#amount{padding-inline:8px;text-decoration:none}
+#bookGrid .star[aria-pressed=true]{color:#ffd368}
+@media(prefers-reduced-motion:reduce){button{transition:none}}
 }

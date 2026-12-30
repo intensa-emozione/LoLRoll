@@ -18,19 +18,19 @@
 <link rel="preload" as="font" type="font/woff2" href="assets/cormorant-sc.woff2" crossorigin>
 <link rel="preconnect" href="https://lolstatic-a.akamaihd.net" crossorigin>
 <link rel="preconnect" href="https://lolroll-roster-intensa.flutedaria128.chatgpt.site" crossorigin>
-<link rel="stylesheet" href="style.css?v=1150">
+<link rel="stylesheet" href="style.css?v=1151">
 <script defer src="roster.js?v=1110"></script>
-<script defer src="sync.js?v=1150"></script>
+<script defer src="sync.js?v=1151"></script>
 <script defer src="effects.js?v=1110"></script>
 <script defer src="matchups.js?v=1140"></script>
-<script defer src="app.js?v=1150"></script>
+<script defer src="app.js?v=1151"></script>
 <script defer src="viewport.js?v=1132"></script>
-<script defer src="panels.js?v=1150"></script>
+<script defer src="panels.js?v=1151"></script>
 <script defer src="team.js?v=1133"></script>
 <script defer src="rooms.js?v=1150"></script>
 <script defer src="friends.js?v=1"></script>
 <script defer src="snapshot.js?v=1133"></script>
-<script defer src="review.js?v=1"></script>
+<script defer src="review.js?v=2"></script>
 </head>
 <body>
 <script>
@@ -39,11 +39,12 @@
     const query=new URLSearchParams(location.search);
     if(query.has('result')||query.has('room')||query.get('catalog')==='1')return;
     if(location.protocol!=='file:'&&!location.hash){
-      const section=['profile','duo','draft'].find(key=>query.get(key)==='1');
+      const section=['profile','duo'].find(key=>query.get(key)==='1');
       if(section){
         document.body.dataset.entryPanel=section;
         return;
       }
+      if(query.get('patch')==='1'||query.get('draft')==='1')return;
     }
     document.body.classList.add('landing');
   })();
@@ -55,8 +56,8 @@
     <div id="portal">
       <div class="wordmark" role="heading" aria-level="1"><span>LoLRoll</span><img src="assets/sorcery-rune.png" alt=""></div>
       <button id="hub" data-icon="player" aria-haspopup="dialog" title="Профиль" aria-label="Профиль"><span>Профиль</span></button>
-      <button id="stats" data-icon="cards" aria-haspopup="dialog" title="Чемпионы / Контрпики" aria-label="Чемпионы / Контрпики"><span>Чемпионы / Контрпики</span></button>
-      <button id="draft" data-icon="blade" aria-haspopup="dialog" title="Помощник по драфту" aria-label="Помощник по драфту"><span>Помощник по драфту</span></button>
+      <button id="patchOpen" type="button" data-icon="patch" aria-haspopup="dialog" aria-controls="patchReview"><span>Обзор патча</span></button>
+      <button id="stats" data-icon="cards" aria-haspopup="dialog" title="Чемпионы" aria-label="Чемпионы"><span>Чемпионы</span></button>
       <button id="solo" data-icon="nova"><span>РУЛЕТКА</span></button>
       <button id="duo" data-icon="dice" aria-haspopup="dialog" title="Дуо на бот 🫛" aria-label="Дуо на бот 🫛"><span>Дуо на бот 🫛</span></button>
       <button id="rooms" data-icon="party" aria-haspopup="dialog" title="Комната друзей" aria-label="Комната друзей"><span>Комната друзей</span></button>
@@ -150,7 +151,7 @@
   <div id="lineup" hidden></div>
   <div id="roomHint" role="status"></div>
 </section>
-<footer><span>LoLRoll &nbsp; v1.15.0 <span id="ruPatch">Данные RU: —</span></span><button id="amount" type="button" title="Настроить пул рулетки" aria-haspopup="dialog" aria-live="polite"></button></footer>
+<footer><span>LoLRoll &nbsp; v1.15.1 <span id="ruPatch">Данные RU: —</span></span><button id="amount" type="button" title="Настроить пул рулетки" aria-haspopup="dialog" aria-live="polite"></button></footer>
 <dialog id="rules" aria-labelledby="rulesHeading">
   <div class="bar"><h2 id="rulesHeading">Правила комнаты</h2><button id="closeRules" data-icon="close" aria-label="Закрыть"></button></div>
   <div class="bar"><strong>Доступные роли</strong><span id="roleCount"></span></div>

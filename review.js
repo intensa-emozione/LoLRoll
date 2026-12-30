@@ -1,23 +1,20 @@
 'use strict';
 (()=>{
-  const trigger=document.querySelector('#ruPatch');
-  if(!trigger||location.protocol==='file:')return;
-  const open=document.createElement('button');
-  open.id='patchOpen';
-  open.type='button';
-  open.setAttribute('aria-haspopup','dialog');
-  trigger.replaceWith(open);
-  open.append(trigger,' · Обзор');
+  const open=$('patchOpen');
+  if(location.protocol==='file:')return;
+  const query=new URLSearchParams(location.search);
+  let direct=query.get('patch')==='1'&&!location.hash&&
+    !query.has('room')&&!query.has('result')&&
+    !['catalog','duo','profile'].some(key=>query.get(key)==='1');
   const dialog=document.createElement('dialog');
   dialog.id='patchReview';
   dialog.setAttribute('aria-labelledby','patchTitle');
-  dialog.innerHTML='<div class="bar"><h2 id="patchTitle">Обзор патча</h2><button type="button" aria-label="Закрыть">✕</button></div><article aria-live="polite"></article>';
+  dialog.innerHTML='<div class="bar"><h2 id="patchTitle">Обзор патча</h2><button type="button" data-icon="close" aria-label="Закрыть обзор патча">'+icon('close')+'</button></div><article aria-live="polite"></article>';
   document.body.append(dialog);
   dialog.querySelector('button').onclick=()=>dialog.close();
   const body=dialog.querySelector('article');
   const date=t=>new Date(t).toLocaleDateString('ru-RU');
   const time=t=>new Date(t).toLocaleString('ru-RU',{dateStyle:'short',timeStyle:'short'});
-  const roles=['','верх','лес','центр','низ','поддержка'];
   function add(tag,text,style=''){
     const el=document.createElement(tag);
     el.textContent=text;el.className=style;body.append(el);
@@ -51,31 +48,6 @@
       for(const row of rows)add('p',row.name+' — '+row.detail);
     }
     add('small','Ущелье призывателей · стрелки показывают направление изменения параметра. Нераспознанные разделы смотрите в заметках Riot.');
-    add('h3','Динамика винрейта');
-    add('p','OP.GG · рейтинговая очередь · Изумруд и выше · регион по умолчанию. По одной роли на чемпиона, от 1 000 игр в каждом патче.');
-    if(d.latest){
-      const r=d.latest;
-      add('p','Последний снимок версии '+r.version+' · '+r.name+' ('+roles[r.role]+') · '+r.play.toLocaleString('ru-RU')+' игр · дата OP.GG '+date(r.date)+' · получено '+time(r.at),'muted');
-    }
-    if(!d.previous){
-      add('p','После сброса рангов состав выборки изменился. С прошлым сезоном не сравниваем.');
-      if(n.patch==='27.1')link('Riot о сбросе рангов ↗','https://www.leagueoflegends.com/ru-ru/news/dev/dev-ranked-rush/');
-    }
-    if(d.latest&&Date.now()-d.latest.at>3*86400000)add('p','Снимок OP.GG устарел. Ждём обновления.');
-    else if(d.latest?.version!==d.version)add('p','Ждём статистику OP.GG для версии '+d.version+'.');
-    else if(!d.pairs)add('p','Сопоставимых снимков пока нет. Собрано ролей для '+d.version+' — '+d.count+'.');
-    else{
-      add('p',d.previous+' → '+d.version+' · сопоставлено ролей — '+d.pairs+'. Показываем до трёх сдвигов от 2 п. п. в каждую сторону. Это наблюдения, а не оценка причины.');
-      for(const [label,rows,style] of [['Выросли',d.up,'rise'],['Снизились',d.down,'fall']]){
-        if(!rows.length)continue;
-        add('h3',label,style);
-        for(const {r,prev,delta} of rows){
-          add('p',r.name+' · '+roles[r.role]+' · '+(delta>0?'+':'')+delta.toLocaleString('ru-RU')+' п. п.');
-          for(const x of [prev,r])add('small',x.version+' · '+(100*x.rate).toLocaleString('ru-RU',{maximumFractionDigits:2})+'% · '+x.play.toLocaleString('ru-RU')+' игр · '+date(x.date)+' · снимок '+time(x.at));
-        }
-      }
-      if(!d.up.length&&!d.down.length)add('p','Изменений от 2 п. п. в выборке нет.');
-    }
   }
   let timer,controller;
   async function load(retry=true){
@@ -87,14 +59,25 @@
       const data=await response.json();
       if(signal.aborted)return;
       display(data);
-      if(data.waiting&&retry)timer=setTimeout(()=>load(false),10000);
+      if(data.waiting&&!data.notes&&retry)timer=setTimeout(()=>load(false),10000);
     }catch{if(dialog.open&&signal.reason?.name!=='AbortError')display({})}
   }
-  dialog.onclose=()=>{clearTimeout(timer);controller?.abort()};
+  dialog.onclose=()=>{
+    clearTimeout(timer);controller?.abort();
+    if(!direct)return;
+    direct=false;
+    const url=new URL(location.href);
+    url.searchParams.delete('patch');
+    url.searchParams.delete('draft');
+    history.replaceState(history.state,'',url);
+    if(!document.body.classList.contains('ownerPage'))setMenuView(true);
+    open.focus({preventScroll:true});
+  };
   open.onclick=()=>{
+    if(spinning||!$('team').hidden||document.querySelector('dialog[open]'))return;
     body.replaceChildren();add('p','Загружаем обзор…');
     dialog.querySelector('h2').textContent='Обзор патча';
     dialog.showModal();load();
   };
-  if(location.search==='?patch=1'&&!location.hash)open.click();
+  if(direct)open.click();
 })();

@@ -1580,7 +1580,7 @@ async function landing(){
   if(!worker)for(const path of ['/duo','/sales'])await p.route(api+path,r=>r.fulfill({status:503,headers:{'access-control-allow-origin':'*'},json:{}}));
   await p.keyboard.press('Space');
   assert(await p.evaluate(()=>!spinning));
-  for(const id of ['hub','stats','draft','solo','duo','rooms','discounts','motion','sound']){
+  for(const id of ['hub','patchOpen','stats','solo','duo','rooms','discounts','motion','sound']){
     await p.keyboard.press('Tab');
     assert(await p.locator('#'+id).evaluate(button=>button.matches(':focus-visible')));
   }
@@ -1589,7 +1589,7 @@ async function landing(){
     const icon=button.querySelector('svg').getBoundingClientRect();
     return {id:button.id,diameter:icon.width,x:icon.x+icon.width/2,y:icon.y+icon.height/2};
   }));
-  assert.deepEqual(buttons.map(b=>b.id),['hub','stats','draft','solo','duo','rooms','discounts']);
+  assert.deepEqual(buttons.map(b=>b.id),['hub','patchOpen','stats','solo','duo','rooms','discounts']);
   assert(buttons.every(b=>Math.abs(b.y-buttons[3].y)<1));
   assert(Math.abs(buttons[3].x-960)<1);
   assert(buttons[3].diameter>buttons[2].diameter&&buttons[3].diameter<=buttons[2].diameter+16);
@@ -1610,7 +1610,7 @@ async function landing(){
         return r.width>0&&r.left>=0&&r.right<=innerWidth&&r.bottom<=innerHeight;
       })),String(width));
   }
-  for(const [id,panel] of [['duo','duoPanel'],['draft','draftPanel'],['stats','directory'],['discounts','playerHub'],['hub','playerHub'],['rooms','lobby']]){
+  for(const [id,panel] of [['duo','duoPanel'],['stats','directory'],['discounts','playerHub'],['hub','playerHub'],['rooms','lobby']]){
     await p.click('#'+id);await p.waitForSelector('#'+panel+'[open]');
     await p.keyboard.press('Escape');await p.waitForSelector('#'+panel,{state:'hidden'});
     assert(await p.isVisible('#solo'));
@@ -1631,8 +1631,8 @@ async function navigation(){
     const p=await open(suffix);
     if(worker&&suffix)await p.waitForSelector('#config');
     await p.evaluate(()=>document.fonts.ready);
-    assert(await p.getByRole('button',{name:'Чемпионы / Контрпики',exact:true}).isVisible());
-    assert(await p.getByRole('button',{name:'Помощник по драфту',exact:true}).isVisible());
+    assert(await p.getByRole('button',{name:'Чемпионы',exact:true}).isVisible());
+    assert(await p.getByRole('button',{name:'Обзор патча',exact:true}).isVisible());
     for(const [width,height] of [[320,640],[390,844],[630,768],[820,768],[821,768],[1024,768],[1280,720],[1366,768],[1536,864],[1920,940],[1920,1080]]){
       await p.setViewportSize({width,height});
       const issues=await p.evaluate(()=>{
@@ -1640,7 +1640,7 @@ async function navigation(){
         const nav=document.querySelector('header nav').getBoundingClientRect();
         const buttons=[...document.querySelectorAll('#portal > button')];
         const problems=[];
-        if(buttons.map(b=>b.id).join()!=='hub,stats,draft,solo,duo,rooms,discounts')problems.push('order');
+        if(buttons.map(b=>b.id).join()!=='hub,patchOpen,stats,solo,duo,rooms,discounts')problems.push('order');
         const icons=buttons.map(b=>b.querySelector('svg').getBoundingClientRect());
         if(new Set(icons.map(icon=>icon.width)).size!==1)problems.push('different icon sizes');
         if(Math.abs(nav.x+nav.width/2-innerWidth/2)>1)problems.push('navigation center');

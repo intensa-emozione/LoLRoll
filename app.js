@@ -1,6 +1,7 @@
 'use strict';
 const $ = id => document.getElementById(id);
 const paths = {
+  patch:'M5 2h11l4 4v16H5z M15 2v5h5 M8 11h8M8 15h8M8 19h5',
   sale:'M3 3h10l9 9-10 10-9-9ZM8 7a1 1 0 1 0 0 2 1 1 0 0 0 0-2Z',
   player:'M12 12a5 5 0 1 1 0-10 5 5 0 1 1 0 10ZM3 22a9 8 0 0 1 18 0Z',
   stats:'M3 19V9h4v10zM10 19V3h4v16zM17 19v-7h4v7z',
@@ -30,6 +31,7 @@ function icon(id){
   return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="'+(id==='dice'?2.3:1.75)+'" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+paths[id]+'"/></svg>';
 }
 document.querySelectorAll('[data-icon]').forEach(b=>b.insertAdjacentHTML('afterbegin',icon(b.dataset.icon)));
+if(location.protocol==='file:')$('patchOpen').hidden=true;
 const roleButtons=Array.from($('roles').children);
 const labels=roleButtons.map(button=>button.querySelector('span').textContent);
 const defaults=new Map(champions.map(c=>[c.id,{...c}]));
