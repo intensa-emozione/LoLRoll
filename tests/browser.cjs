@@ -200,7 +200,7 @@ async function offlineBuild(){
 // Use document coordinates so that a deliberate scroll to a button is not a layout shift.
 async function anchors(p,team=false){
   return p.evaluate(team=>{
-    const selectors=team?['#teamCards','.member','.teamActions','#teamGuides']:['#stage','#roles','#spin','#soloGuide'];
+    const selectors=team?['#teamCards','.member','.teamActions','#teamGuides']:['#stage','#roles','.launch','#soloGuide'];
     return selectors.map(s=>{
       const r=document.querySelector(s).getBoundingClientRect();
       return [s,Math.round(r.x+scrollX),Math.round(r.y+scrollY),Math.round(r.width)];
@@ -1670,7 +1670,13 @@ async function navigation(){
         if(innerWidth>820&&(brand.right>nav.left||media.left<nav.right))problems.push('side controls');
         if(innerWidth<=820&&(brand.bottom>nav.top||media.bottom>nav.top))problems.push('mobile control row');
         const spin=document.getElementById('spin').getBoundingClientRect(),history=document.getElementById('past').getBoundingClientRect();
-        if(Math.abs(spin.x+spin.width/2-innerWidth/2)>1||history.right>innerWidth||history.height!==spin.height)problems.push('history');
+        if(Math.abs(spin.x+spin.width/2-innerWidth/2)>1||history.right>innerWidth||history.height!==44)problems.push('history');
+        if(buttons.some(b=>getComputedStyle(b.querySelector('span')).textDecorationLine!=='none'))problems.push('nav underline');
+        const roles=[...document.querySelectorAll('#roles button,#filters button')];
+        for(const role of roles){
+          const css=getComputedStyle(role);
+          if(css.borderTopWidth!=='0px'||(role.getAttribute('aria-pressed')!=='true'&&css.boxShadow!=='none'))problems.push('segment frame');
+        }
         if(document.documentElement.scrollWidth>innerWidth)problems.push('horizontal overflow');
         if(innerWidth>=1366&&innerHeight>=768&&document.documentElement.scrollHeight>innerHeight)problems.push('desktop vertical overflow');
         return problems;

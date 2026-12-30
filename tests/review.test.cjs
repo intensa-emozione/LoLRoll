@@ -24,8 +24,38 @@ test('Riot • режимы, направление, проверка верси
   assert.deepEqual(n.champions.map(c=>c.sign),[-1,1]);
   assert.match(n.champions[1].detail,/↓/);
   assert.deepEqual(n.items.map(i=>i.name),['Рукавица']);
+  assert.deepEqual(n.items[0].changes,[{label:'Ускорение умений',labelRu:'Ускорение умений',before:'15',after:'20',direction:1}]);
+  assert.equal(n.items[0].group,'buff');
   assert.throws(()=>a.reviewArticle(article,{...entry,patch:'27.1'}));
   assert.equal(a.reviewIndex('href="/en-us/news/game-updates/league-of-legends-patch-27-1-notes"','en-us').patch,'27.1');
+});
+test('Riot • названия навыков, формулы, смешанные изменения и безопасный текст',()=>{
+  const mixed='<h2 id="patch-champions">Чемпионы</h2><h3 class="change-title">Герой</h3>'+
+    '<h4><img src="portrait.png">Навык [E]</h4>'+
+    '<li>Прочность щита: 75/100 + 50% ⇒ 75/90 + 60%</li>'+
+    '<li>Урон: 30/50 (+10%) → 30/50 (+12%)</li>'+
+    '<li>Эффект: &lt;script&gt; ⇒ неизвестно</li></html>';
+  const n=api().reviewArticle(article.split('<h2')[0]+mixed,entry);
+  assert.equal(n.champions[0].group,'mixed');
+  assert.equal(n.champions[0].sign,0);
+  assert.deepEqual(n.champions[0].changes,[
+    {ability:'Навык [E]',label:'Прочность щита',labelRu:'Навык [E] · Прочность щита',before:'75/100 + 50%',after:'75/90 + 60%',direction:0},
+    {ability:'Навык [E]',label:'Урон',labelRu:'Навык [E] · Урон',before:'30/50 (+10%)',after:'30/50 (+12%)',direction:1}
+  ]);
+});
+test('Riot • опубликованная русская статья 26.24',{skip:!process.env.LOLROLL_RIOT_2624},()=>{
+  const html=fs.readFileSync(process.env.LOLROLL_RIOT_2624,'utf8');
+  const n=api().reviewArticle(html,entry);
+  assert.equal(n.champions.length,17);
+  assert.equal(n.items.length,1);
+  const vayne=n.champions.find(c=>c.name==='Вейн');
+  assert.equal(vayne.group,'buff');
+  assert.match(vayne.changes[0].labelRu,/\[Q\]/);
+  assert.match(vayne.changes[0].before,/^75\/85\/95\/105\/115%/);
+  assert.match(vayne.changes[0].after,/^85\/95\/105\/115\/125%/);
+  assert.equal(n.champions.find(c=>c.name==='Иверн').group,'mixed');
+  assert.equal(n.champions.find(c=>c.name==='Леона').group,'nerf');
+  assert.deepEqual(n.items[0].changes.map(c=>[c.before,c.after]),[['15','20']]);
 });
 test('OP.GG • сопоставимость, граница рангов, истечение',()=>{
   const a=api(),r={version:'16.24',role:3,id:'Ahri',play:1500,rate:.52,date:now,at:now};
@@ -57,6 +87,7 @@ test('Обновление • реальный формат OP.GG, кэш, за
   const key='review/v1',obj=a.store.get(key),s=await obj.json();
   assert.equal(s.latest.play,409814);assert.equal(s.latest.version,'16.24');
   assert.equal(s.failures,0);assert.equal(calls,6);
+  assert.equal(s.notes.assetVersion,'16.24.1');
   obj.json=async()=>({...s,next:0});failed=true;
   await a.reviewRefresh();
   const after=await a.store.get(key).json();
@@ -85,7 +116,8 @@ test('27.1 • свежая EN-статья при запаздывании RU �
   const en='https://www.leagueoflegends.com/en-us/news/game-updates/league-of-legends-patch-27-1-notes/';
   const a=api(async url=>{
     if(url.endsWith('/game-updates/'))return new Response('href="'+(url.includes('en-us')?en:entry.url)+'"');
-    if(url===en)return new Response(article.replace('26.24','27.1'));
+    if(url===en)return new Response('<h1>Patch 27.1 fixture</h1>"datePublished":"'+
+      new Date(now-1000).toISOString()+'"<h2 id="patch-champions">Champions</h2></html>');
     if(url.endsWith('ru.json'))return Response.json({l:'ru_RU',v:'17.1.1'});
     if(url.endsWith('versions.json'))return Response.json(['17.1.1']);
     return Response.json({id:1,jsonrpc:'2.0',result:{content:[{type:'text',text:raw}]}});
@@ -93,7 +125,9 @@ test('27.1 • свежая EN-статья при запаздывании RU �
   await a.reviewRefresh();
   const d=a.reviewPublic(await a.store.get('review/v1').json());
   assert.equal(d.notes.url,en);assert.equal(d.latest.version,'16.24');
+  assert.deepEqual(d.notes.champions,[]);assert.deepEqual(d.notes.items,[]);
   assert.equal(d.aligned,true);assert.equal(d.count,0);assert.equal(d.pairs,0);
+  assert.equal(d.notes.assetVersion,'17.1.1');
 });
 test('Discord • неопределённый исход не порождает повтор',async()=>{
   const channel='123456789012345678',guild='987654321098765432';

@@ -8,7 +8,7 @@ async function openPlayerHub(profile){
   if(spinning||$('hub').disabled)return;
   const request=++playerHubRequest;
   try{
-    const module=await import('./player.js?v=1140');
+    const module=await import('./player.js?v=1152');
     if(request===playerHubRequest&&!spinning&&!document.querySelector('dialog[open]'))return module.openHub(profile);
   }catch{
     if(request===playerHubRequest)sharedRoster.notify('Не удалось открыть раздел. Проверьте соединение.');

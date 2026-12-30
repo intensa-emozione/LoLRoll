@@ -1220,7 +1220,7 @@ header nav{grid-area:sections;display:block;min-width:0}
  box-shadow:0 0 0 3px #06282f,0 0 0 4px #ffe2a3,0 0 20px #26e0d889,inset 0 0 14px #18b8b37a
 }
 #portal>button:is(:hover,:focus-visible) svg{transform:translateY(-2px)}
-#portal>button[aria-current=page] span{text-decoration:underline #75d8d1;text-underline-offset:.25em}
+#portal>button[aria-current=page] span{color:#fff1c5;text-shadow:0 1px 3px #010811,0 0 10px #3baaa685}
 #portal>button:focus-visible{outline-offset:0}
 
 .landing:before{background:linear-gradient(#010b1ac9,transparent 33%,transparent 46%,#02132380 68%,#010b16f5 98%),var(--valley) center/cover}
@@ -1411,17 +1411,39 @@ html.still .skillFold,html.still .skillToggle:after{transition:none}
 }
 
 /* Draft uses the existing modal and visual viewport handling. */
-#patchReview a{color:#7ce6e6}
-#patchReview[open]{display:flex;width:min(670px,94vw);max-height:88svh;text-align:left}
-#patchReview .bar{display:flex;align-items:center;justify-content:space-between;flex:none}
-#patchReview .bar button{width:40px;height:40px;flex:none}
-#patchReview h2{margin:0;color:var(--gold);font-size:clamp(20px,4vw,27px)}
-#patchReview article{overflow:auto;overscroll-behavior:contain;scrollbar-color:#b89760 #081827;padding:0 10px 8px 0;font:15px/1.5 "Segoe UI",sans-serif}
-#patchReview h3{margin:18px 0 6px;padding-top:10px;border-top:1px solid #b8976047;color:#e3c88d;font-size:18px}
-#patchReview p{margin:6px 0}
-#patchReview small,#patchReview .muted{display:block;color:#b1c9d4;font-size:13px}
-#patchReview .rise{color:#6be4ca}
-#patchReview .fall{color:#ffab94}
+#patchReview[open]{display:flex;width:min(920px,94vw);max-height:88svh;text-align:left;gap:14px}
+#patchReview .bar{flex:none;gap:12px}
+#patchReview .bar button{width:42px;height:42px;flex:none}
+#patchReview h2{margin:0;color:var(--gold);font-size:clamp(22px,4vw,31px)}
+#patchReview article{overflow:auto;overscroll-behavior:contain;scrollbar-color:#ad8c55 #081827;padding:0 5px 10px 0;font:15px/1.45 Spiegel,"Segoe UI",sans-serif;overflow-wrap:anywhere}
+#patchReview article:focus-visible{outline:2px solid #79e9dd;outline-offset:-2px}
+#patchReview a{color:#9aeee5;text-underline-offset:.18em}
+.patchMeta{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:6px 16px;margin-bottom:12px}
+.patchMeta p{margin:0;color:#bdd0db;font-size:13px}
+.patchMeta .patchArchive{color:#ffd69e;font-weight:700}
+.patchMeta .patchVersions,.patchMeta .patchWarning{flex-basis:100%}
+.patchMeta .patchWarning{color:#ffdbb1}
+.patchGroups{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;align-items:start}
+.patchGroup{min-width:0;padding:10px 12px;border:1px solid #c5a06450;border-radius:10px;background:linear-gradient(155deg,#15344070,#06162588)}
+.patchGroup h3{display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin:0 0 5px;color:#f1d8a4;font:700 19px/1.25 var(--display)}
+.patchGroup h3 small{color:#c4d1da;font:600 13px Spiegel,"Segoe UI",sans-serif}
+.patchGroup.rise h3{color:#9ce9d4}
+.patchGroup.fall h3{color:#ffbea9}
+.patchGroup ul{list-style:none;margin:0;padding:0}
+.patchRow{display:grid;grid-template-columns:38px minmax(0,1fr);gap:10px;align-items:start;padding:8px 0}
+.patchRow + .patchRow{border-top:1px solid #ceb0792d}
+.patchIcon{position:relative;display:grid;place-items:center;width:38px;height:38px;overflow:hidden;border:1px solid #c8aa6e85;border-radius:7px;color:#d6b87c;background:#102e3a}
+.patchIcon svg{width:19px;height:19px}
+.patchIcon img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.patchEntry strong{display:block;color:#fff0cf;font-size:15px}
+.patchDetail,.patchChange{margin:2px 0 0;color:#d2e1e9;font-size:14px}
+.patchChange b{color:#c0faee;font-weight:600;font-variant-numeric:tabular-nums}
+.patchFootnote{display:block;margin-top:11px;color:#bdd0db;font-size:13px}
+@media(max-width:580px){
+ #patchReview[open]{padding:10px 12px;gap:10px}
+ .patchGroups{grid-template-columns:minmax(0,1fr);gap:9px}
+ .patchGroup{padding:8px 10px}
+}
 
 #lobbyFriendsStats{margin-top:14px;padding:8px 12px;border:1px solid var(--line);color:var(--gold)}
 #friendsStats{box-sizing:border-box;width:min(760px,94vw);max-height:92svh;overflow:auto;overscroll-behavior:contain}
@@ -1517,7 +1539,6 @@ button:not(:where(#portal>button,.mediaControls button,#home,.rune,.bookCard but
 .bar button[data-icon=close],.bar button[aria-label^="Закрыть"]{
  --button-face:linear-gradient(180deg,#263344,#101d2d)
 }
-#roles button{border-radius:var(--control-radius)}
 :where(dialog){
  border-color:var(--panel-line);
  border-radius:var(--panel-radius);
@@ -1534,6 +1555,46 @@ button:not(:where(#portal>button,.mediaControls button,#home,.rune,.bookCard but
 }
 :where(select,textarea,input:not([type=checkbox],[type=radio],[type=range],[type=file],[type=hidden])):focus-visible{
  outline:2px solid var(--button-focus);outline-offset:2px
+}
+/* The roulette filters share a surface. A selected segment gets a single accent. */
+:is(#roles,#filters>div){
+ background:linear-gradient(180deg,#0b202bd9,#061421e6);
+ border-color:#bc9b614f;box-shadow:none;border-radius:7px
+}
+#roles{padding:2px}
+#filters>div{gap:0;padding:2px}
+:is(#roles,#filters) button{
+ min-width:0;position:relative;border:0;border-radius:4px;
+ background:transparent;box-shadow:none;color:#d4e3e8
+}
+#roles button{height:clamp(37px,4.6svh,46px)}
+#roles button svg{width:20px;height:20px;color:#a7bbc6}
+#filters button{min-height:30px}
+#filters button+button::before,#roles button:not(:first-child)::before{
+ content:"";position:absolute;left:0;top:27%;width:1px;height:46%;background:#c1a46e42
+}
+:is(#roles,#filters) button:enabled:is(:hover,:focus-visible){
+ background:#153945;box-shadow:none;color:#fff2d2
+}
+:is(#roles,#filters) button[aria-pressed=true]{
+ background:linear-gradient(180deg,#17464b,#112c35);color:#fff0d0;
+ box-shadow:inset 0 -2px #72d4c5
+}
+#roles button[aria-pressed=true] svg{color:#f2cb85}
+:is(#roles,#filters) button:focus-visible{z-index:1;outline-offset:-2px}
+:is(#roles,#filters) button:disabled{opacity:.46}
+#past{
+ top:50%;translate:0 -50%;width:44px;height:44px;border-color:#c4a26799;
+ background:#0b2532;box-shadow:none
+}
+#past svg{width:19px;height:19px}
+#past:enabled:is(:hover,:focus-visible){background:#16434c;box-shadow:0 0 12px #42d6cb35}
+main:has(#stage.won) #spin{scale:.84}
+main:has(#stage.won) #past{left:calc(92% + 8px)}
+@media(max-width:680px) and (orientation:portrait){
+ #roles button{height:48px}
+ #roles button svg{width:17px;height:17px}
+ #filters button{min-height:34px}
 }
 #amount{padding-inline:8px;text-decoration:none}
 #bookGrid .star[aria-pressed=true]{color:#ffd368}

@@ -76,6 +76,7 @@ run('history and detail reject an explicit region mismatch for the same Riot ID'
 run('sales are active only, RP only, shared cache does not extend an expired deal',async t=>{
   const f=fixture(t);
   const data=await (await f.sales()).json();
+  assert.equal(data.scope,'unspecified');
   assert.equal(data.items.length,1);assert.equal(data.items[0].skin,2);
   f.advance(61000);assert.deepEqual((await (await f.sales()).json()).items,[]);
   assert.equal(f.calls.length,1);

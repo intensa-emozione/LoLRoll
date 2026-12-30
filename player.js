@@ -398,7 +398,8 @@ function paintSales(data){
   const root=$('offers'),now=Date.now();
   const items=data.items.filter(x=>x.from<=now&&now<x.until).sort(compareSales);
   const grid=el('div','','saleGrid');
-  root.replaceChildren(el('small','Проверено '+date(data.checked)));
+  root.replaceChildren(el('p','Общие предложения OP.GG в RP. Регион действия не указан.'),
+    el('small','Проверено '+date(data.checked)));
   const missing=[];
   for(const x of items){
     const card=el('article'),title=el('strong',/[а-яё]/i.test(x.name)?x.name:'Образ · '+localName(x.champion,x.riot));
