@@ -22,8 +22,8 @@ let browser,force=false;
 const shot=async(p,name)=>{
   if(screenshots)await p.screenshot({path:path.join(screenshots,name+'.png'),fullPage:true});
 };
-async function open(suffix='',width=1366,height=768,reducedMotion='no-preference',clientRoot=root,rosterHandler){
-  const p=await browser.newPage({viewport:{width,height},reducedMotion,serviceWorkers:'block'});
+async function open(suffix='',width=1366,height=768,reducedMotion='no-preference',clientRoot=root,rosterHandler,hasTouch=false){
+  const p=await browser.newPage({viewport:{width,height},reducedMotion,hasTouch,serviceWorkers:'block'});
   p.setDefaultTimeout(15000);
   p.on('pageerror',e=>{errors.push(e);console.error(e)});
   await p.exposeFunction('onClip',duration=>(duration===1?sparkles:Math.abs(duration-7.6)<.01?intros:clips).push({p,duration}));
@@ -1626,6 +1626,86 @@ async function landing(){
   await p.close();
   console.log('PASS landing, all destinations, keyboard, return and retained role');
 }
+async function rouletteButtons(){
+  for(const [suffix,width,height,touch] of [['',1366,768,false],['intensa-emozione/',390,844,true]]){
+    const p=await open(suffix,width,height,'reduce',root,undefined,touch);
+    const roles=p.locator('#roles button'),melee=p.locator('[data-range=melee]'),ranged=p.locator('[data-range=ranged]');
+    const ad=p.locator('[data-damage=AD]'),ap=p.locator('[data-damage=AP]');
+    const activate=button=>touch?button.tap():button.click();
+    const appearance=button=>button.evaluate(el=>{
+      const css=getComputedStyle(el);
+      return {pressed:el.getAttribute('aria-pressed'),image:css.backgroundImage,color:css.color,
+        background:css.backgroundColor,shadow:css.boxShadow,focus:el.matches(':focus-visible'),outline:css.outlineStyle};
+    });
+    async function selected(button){
+      const state=await appearance(button);
+      assert.equal(state.pressed,'true');
+      assert.match(state.image,/linear-gradient/,JSON.stringify(state));
+      assert.notEqual(state.shadow,'none',JSON.stringify(state));
+    }
+    await activate(p.locator('#sound'));
+    await selected(roles.nth(0));
+    if(!touch){
+      await roles.nth(1).hover();
+      const hover=await appearance(roles.nth(1));
+      assert.equal(hover.pressed,'false');
+      assert.equal(hover.image,'none');
+      assert.notEqual(hover.background,'rgba(0, 0, 0, 0)');
+    }
+    await activate(roles.nth(1));
+    await selected(roles.nth(1));
+    await activate(roles.nth(1));
+    await selected(roles.nth(1));
+    assert.equal(await roles.nth(0).getAttribute('aria-pressed'),'false');
+    if(touch)await activate(roles.nth(2));
+    else{
+      await p.keyboard.press('Tab');
+      await p.keyboard.press('Enter');
+      const focus=await appearance(roles.nth(2));
+      assert(focus.focus&&focus.outline==='solid');
+    }
+    await selected(roles.nth(2));
+    assert.equal(await roles.nth(1).getAttribute('aria-pressed'),'false');
+    await activate(roles.nth(0));
+    await selected(roles.nth(0));
+    await activate(melee);
+    await selected(melee);
+    await activate(ad);
+    await selected(ad);
+    await selected(melee);
+    await activate(ranged);
+    await selected(ranged);
+    assert.equal(await melee.getAttribute('aria-pressed'),'false');
+    await activate(ap);
+    await selected(ap);
+    assert.equal(await ad.getAttribute('aria-pressed'),'false');
+    await activate(ranged);
+    assert.equal(await ranged.getAttribute('aria-pressed'),'false');
+    await selected(ap);
+    await activate(ap);
+    assert.equal(await ap.getAttribute('aria-pressed'),'false');
+    const spin=p.locator('#spin');
+    await p.evaluate(()=>{
+      window.rouletteLocks=[];
+      const observer=new MutationObserver(changes=>{
+        for(const change of changes)if(change.oldValue===null)window.rouletteLocks.push(change.target.id);
+      });
+      observer.observe(document.getElementById('spin'),{attributes:true,attributeOldValue:true,attributeFilter:['disabled']});
+      for(const id of ['roles','filters']){
+        observer.observe(document.getElementById(id),{attributes:true,attributeOldValue:true,attributeFilter:['inert']});
+      }
+    });
+    for(let count=1;count<=2;count++){
+      await activate(spin);
+      await p.waitForFunction(count=>prefs.history.length===count&&
+        document.getElementById('spin').textContent.includes('Ещё раз'),count);
+      assert.deepEqual(await p.evaluate(()=>window.rouletteLocks.splice(0).sort()),['filters','roles','spin']);
+      await selected(roles.nth(0));
+    }
+    await p.close();
+  }
+  console.log('PASS roulette selected, hover, focus, touch, reset, independent filters and repeat');
+}
 async function navigation(){
   for(const suffix of ['',worker?'intensa-emozione/#'+checkKey:'intensa-emozione/']){
     const p=await open(suffix);
@@ -1707,6 +1787,7 @@ async function main(){
     if(process.env.ART_ONLY){await automaticArt();assert.deepEqual(errors,[]);return}
     if(process.env.UX_ONLY){await landing();await matchupFlow();await tipRecovery();assert.deepEqual(errors,[]);return}
     if(process.env.MENU_ONLY){await landing();assert.deepEqual(errors,[]);return}
+    if(process.env.ROULETTE_BUTTONS_ONLY){await rouletteButtons();await offlineBuild();assert.deepEqual(errors,[]);return}
     if(process.env.NAV_ONLY){await ruRealm();await navigation();assert.deepEqual(errors,[]);return}
     if(process.env.DUO_ONLY){await duoCounts();await lateDuo();await duoReel();assert.deepEqual(errors,[]);return}
     if(process.env.RECOVERY_ONLY){await sharedPreferences();await catalogRecovery();await tipRecovery();await playerFlow();assert.deepEqual(errors,[]);return}
