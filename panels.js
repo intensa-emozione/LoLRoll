@@ -74,7 +74,7 @@ function findChampions(q){
   return searchIndex.filter(([,text])=>text.includes(q)).map(([c])=>c);
 }
 // Keep full-resolution portraits, but don't fetch entire lists on open.
-function hasPortrait(c){return c.picture||c.image||c.riotPortrait}
+function hasPortrait(c){return c.picture||c.image||automaticPortrait(c)}
 function listArt(c){
   return hasPortrait(c)?'<div class="art portrait" data-portrait="'+c.id+'"></div>':art(c);
 }
@@ -88,9 +88,13 @@ function observePortraits(root){
   function show(node){
     const c=lookup.get(node.dataset.portrait);
     if(!c)return;
-    const url=basePortrait(c);
-    if(node.tagName==='IMG')node.src=url;
-    else node.style.backgroundImage='url("'+url+'")';
+    if(node.tagName!=='IMG'){
+      node.outerHTML=art(c);
+      return;
+    }
+    const url=roulettePortrait(c);
+    if(url)node.src=url;
+    else node.remove();
     delete node.dataset.portrait;
   }
   const images=root.querySelectorAll('[data-portrait]');
@@ -680,7 +684,12 @@ $('close').onclick=()=>$('panel').close();
         portrait.className='duoPortrait';
         image.alt='';image.decoding='async';
         image.fetchPriority=index===rows.length?'high':'low';
-        image.src=basePortrait(champion);
+        const url=roulettePortrait(champion);
+        if(url){
+          const local=packedPortrait(champion);
+          if(!champion.image&&local&&local!==url)image.addEventListener('error',()=>{image.src=local},{once:true});
+          image.src=url;
+        }
         label.textContent=champion.name;
         portrait.append(image,label);tile.append(portrait);
       }

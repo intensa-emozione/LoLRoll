@@ -33,6 +33,7 @@ document.querySelectorAll('[data-icon]').forEach(b=>b.insertAdjacentHTML('afterb
 const roleButtons=Array.from($('roles').children);
 const labels=roleButtons.map(button=>button.querySelector('span').textContent);
 const defaults=new Map(champions.map(c=>[c.id,{...c}]));
+const packedPortraits=new Set(champions.filter(c=>c.picture).map(c=>c.id));
 function validName(name){return typeof name==='string'&&name.trim().length>0&&name.length<=28&&!/[<>&]/.test(name)}
 if(typeof sharedRoster!=='undefined')sharedRoster.restore();
 champions.sort((a,b)=>a.name.localeCompare(b.name,'ru'));
@@ -197,12 +198,32 @@ function basePortrait(c){
   if(!c.picture)return '';
   return window.bundled?.[c.id]||(adminPage?'../':'')+'assets/champions/'+c.id+(c.id==='Fiddlesticks'?'.png':'.jpg');
 }
+function packedPortrait(c){
+  if(!packedPortraits.has(c.id))return '';
+  return window.bundled?.[c.id]||(adminPage?'../':'')+'assets/champions/'+c.id+(c.id==='Fiddlesticks'?'.png':'.jpg');
+}
+function automaticPortrait(c){
+  const skin=typeof sharedRoster==='undefined'?null:sharedRoster.art(c.id);
+  if(!skin)return '';
+  const [num,patch]=skin;
+  return 'https://ddragon.leagueoflegends.com/cdn/img/champion/loading/'+c.id+'_'+num+'.jpg?v='+patch;
+}
+function roulettePortrait(c){
+  return c.image?sharedRoster.photo(c.image):automaticPortrait(c)||packedPortrait(c);
+}
+document.addEventListener('error',event=>{
+  if(event.target.matches?.('img.autoPortrait'))event.target.hidden=true;
+},true);
 function art(c,src){
-  const url=src??basePortrait(c), a=c.art;
-  if(url)return '<div class="art portrait" style="background-image:url('+url+')"></div>';
-  let bg=url?'background:url('+url+') center/cover':
-    `background-position:${a%3*50}% ${Math.floor(a%6/3)*100}%`;
-  return '<div class="art sheet'+(a>5?2:1)+'" style="'+bg+'"></div>';
+  const url=src??roulettePortrait(c);
+  const local=packedPortrait(c),a=c.art;
+  if(url&&(src!=null||c.image||url===local)){
+    return '<div class="art portrait" style="background-image:url('+url+')"></div>';
+  }
+  const fallback=local?'class="art portrait" style="background-image:url('+local+')"':
+    'class="art sheet'+(a>5?2:1)+'" style="background-position:'+a%3*50+'% '+Math.floor(a%6/3)*100+'%"';
+  const picture=url?'<img class="autoPortrait" src="'+url+'" alt="" decoding="async">':'';
+  return '<div '+fallback+'>'+picture+'</div>';
 }
 function face(item){
   if(!item)return $('mystery').innerHTML;
@@ -335,7 +356,7 @@ async function spin(){
   if(!quick){
     // The first hidden slot is index 6. Only wait for the leading cards and
     // intro; later faces have several seconds to decode during acceleration.
-    const sources=new Set(sequence.slice(6).map(item=>item?.c&&basePortrait(item.c)).filter(Boolean));
+    const sources=new Set(sequence.slice(6).map(item=>item?.c&&roulettePortrait(item.c)).filter(Boolean));
     const leading=prefs.sound&&introBuffer?[introBuffer]:[];
     const warm=(url,priority)=>{
       const img=new Image();
@@ -409,8 +430,15 @@ function sweep(from,to,len,volume){
   gain.gain.exponentialRampToValueAtTime(.0001,t+len);
   osc.connect(gain).connect(mix());osc.start(t);osc.stop(t+len);
 }
-function showMenu(open){
+function setMenuView(open){
   document.body.classList.toggle('landing',open);
+  if(open)$('solo').removeAttribute('aria-current');
+  else $('solo').setAttribute('aria-current','page');
+}
+setMenuView(document.body.classList.contains('landing'));
+
+function showMenu(open){
+  setMenuView(open);
   window.scrollTo(0,0);
   (open?$('solo'):$('spin')).focus({preventScroll:true});
 }
@@ -439,7 +467,7 @@ refreshPool();preview();
     }catch{}
   }
   function show(data,stale){
-    node.textContent='Патч LoL RU: '+(data?data.patch+(stale?' (кэш)':''):'—');
+    node.textContent='Данные RU: '+(data?data.patch+(stale?' (кэш)':''):'—');
     node.title=data?'Riot Data Dragon · RU · проверено '+new Date(data.at).toLocaleString('ru-RU'):'Riot Data Dragon · нет данных RU';
   }
   async function check(){

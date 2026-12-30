@@ -14,7 +14,7 @@ document.body.insertAdjacentHTML('beforeend',`<dialog id="editor" aria-labelledb
         <label for="nickname">Имя чемпиона</label>
         <input id="nickname" maxlength="28" required autocomplete="off">
         <button type="button" id="replace" data-icon="image">Выбрать портрет</button>
-        <button type="button" id="restorePhoto">Исходный портрет</button>
+        <button type="button" id="restorePhoto">Вернуть автоматический портрет</button>
       </div>
     </div>
     <input type="file" id="customPic" hidden accept="image/png,image/webp,image/jpeg">
@@ -202,6 +202,7 @@ function openForm(c){
   $('notice').textContent='';
   $('restore').hidden=!overrides.has(c.id);
   $('restore').textContent=defaults.has(c.id)?'Сбросить':'Удалить';
+  $('restorePhoto').textContent=defaults.has(c.id)?'Вернуть автоматический портрет':'Убрать портрет';
   $('restorePhoto').hidden=!c.image;
   $('portrait').innerHTML=art(c);
   for(const field of $('form').querySelectorAll('[name]')){

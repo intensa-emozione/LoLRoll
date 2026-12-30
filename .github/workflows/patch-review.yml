@@ -1,0 +1,25 @@
+name: LoLRoll patch review
+on:
+  schedule:
+    - cron: '17,47 * * * *'
+  workflow_dispatch:
+permissions: {}
+concurrency:
+  group: patch-review
+  cancel-in-progress: false
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Обновить обзор
+        env:
+          TICK: ${{ secrets.PATCH_TICK_KEY }}
+        run: |
+          if [ -z "$TICK" ]; then
+            echo "::notice::PATCH_TICK_KEY не задан. Фоновая проверка пропущена."
+            exit 0
+          fi
+          curl --silent --show-error --fail --max-time 55 --request POST \
+            -H "Authorization: Bearer $TICK" \
+            https://lolroll-roster-intensa.flutedaria128.chatgpt.site/patch | jq -e '.ok == true'

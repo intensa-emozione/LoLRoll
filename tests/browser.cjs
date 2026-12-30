@@ -51,7 +51,7 @@ async function open(suffix='',width=1366,height=768,reducedMotion='no-preference
     if(offline.has(p))return route.abort();
     const headers={'access-control-allow-origin':new URL(site).origin};
     if(url.startsWith(api+'/portrait/')&&special.image&&url===api+'/'+special.image)return route.fulfill({headers,path:process.env.LOLROLL_PORTRAIT});
-    if(rosterHandler&&url===api+'/roster')return rosterHandler(route,headers);
+    if(rosterHandler&&new URL(url).pathname==='/roster')return rosterHandler(route,headers);
     if(!worker&&url===api+'/roster')return route.fulfill({headers,json:snapshot});
     assert(worker);
     const res=await worker.fetch(new Request(url,{method:req.method(),headers:req.headers(),body:req.postData()}));
@@ -677,6 +677,78 @@ async function sharedPreferences(){
   }finally{await second.close();await first.close()}
   console.log('PASS two tabs, pool, history, clearing and independent sound changes');
 }
+async function automaticArt(){
+  const portrait='portrait/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa.webp';
+  const patch='16.25.1',at=Date.now();
+  const catalog={patch,at,cards:[{id:'NewHero',name:'Новинка',roles:[3],riotPortrait:true}]};
+  const art={rev:at,cards:{Ahri:[3,patch],NewHero:[8,patch],Lux:[9,patch],'user-b75eaf3c-77a7-4408-8e56-b92422fe14d5':[1,patch]}};
+  const manual={id:'Lux',name:'Люкс',range:'ranged',damage:'AP',roles:[3],image:portrait};
+  const initial={catalog,art,version:'initial',changes:[manual,{...special,image:portrait}]};
+  const photo=fs.readFileSync(path.join(root,'assets/champions/Ahri.jpg'));
+  const cdn='https://ddragon.leagueoflegends.com/cdn/img/champion/loading/';
+  for(const [suffix,width,height] of [['',1366,768],['intensa-emozione/',375,812]]){
+    let offline=false,manifest=initial;
+    const requested=[];
+    const p=await open(suffix,width,height,'reduce',root,(route,headers)=>{
+      requested.push(route.request().url());
+      return offline?route.abort():route.fulfill({headers,json:manifest});
+    });
+    try{
+      await p.route(cdn+'**',route=>offline?route.abort():route.fulfill({contentType:'image/jpeg',body:photo}));
+      await p.waitForFunction(()=>lookup.has('NewHero'));
+      assert.equal(await p.evaluate(()=>sharedRoster.art('user-b75eaf3c-77a7-4408-8e56-b92422fe14d5')),undefined);
+      await p.click('#amount');
+      await p.fill('#search','Люкс');
+      await p.waitForFunction(()=>document.querySelector('#list .art')?.style.backgroundImage.includes('portrait/aaaaaaaa'));
+      assert.equal(await p.locator('#list img.autoPortrait').count(),0);
+      await p.fill('#search','Новинка');
+      await p.click('#only');await p.click('#close');
+      await p.click('#spin');
+      await p.waitForSelector('#stage.won');
+      const winner=p.locator('#deck .card.focus img.autoPortrait');
+      await winner.waitFor();
+      assert.equal(await winner.getAttribute('src'),cdn+'NewHero_8.jpg?v='+patch);
+      assert.equal(await p.locator('#deck .card.focus b').textContent(),'Новинка');
+      await p.waitForFunction(()=>document.querySelector('#deck .focus img.autoPortrait')?.naturalWidth>0);
+
+      offline=true;
+      await p.reload();if(!suffix)await p.click('#solo');
+      await p.click('#spin');await p.waitForSelector('#stage.won');
+      assert.equal(await winner.getAttribute('src'),cdn+'NewHero_8.jpg?v='+patch);
+      await p.waitForFunction(()=>document.querySelector('#deck .focus img.autoPortrait')?.hidden);
+      assert.match(await p.locator('#deck .focus .art').getAttribute('class'),/sheet/);
+      assert(requested.some(url=>new URL(url).searchParams.get('art')===String(at)));
+
+      if(suffix){
+        offline=false;
+        const headers={'access-control-allow-origin':'*','access-control-allow-headers':'x-lolroll-key',
+          'access-control-allow-methods':'POST, OPTIONS'};
+        await p.route(api+'/check',route=>route.fulfill({headers,json:manifest}));
+        await p.route(api+'/save',route=>{
+          if(route.request().method()==='OPTIONS')return route.fulfill({status:204,headers});
+          const body=route.request().postDataJSON();
+          assert.equal(body.id,'Lux');
+          assert.equal(body.photo,null);
+          manifest={...initial,version:'updated',changes:[{...manual,image:undefined},initial.changes[1]]};
+          return route.fulfill({headers,json:manifest});
+        });
+        await p.goto(site+'intensa-emozione/index.html#'+checkKey);
+        p.on('dialog',dialog=>dialog.accept());
+        await p.click('#config');await p.fill('#find','Люкс');
+        await p.click('#entries .row');
+        assert.equal(await p.locator('#portrait img.autoPortrait').count(),0);
+        await p.getByRole('button',{name:'Вернуть автоматический портрет'}).click();
+        assert.equal(await p.locator('#portrait img.autoPortrait').getAttribute('src'),cdn+'Lux_9.jpg?v='+patch);
+        await p.click('#save');
+        await p.waitForFunction(()=>lookup.get('Lux').image===undefined);
+        assert.equal(await p.evaluate(()=>lookup.get('Lux').name),'Люкс');
+      }
+    }finally{await p.close()}
+  }
+  console.log('PASS official skin in roulette, cached fallback, editor override and automatic reset on desktop/mobile');
+}
+
+
 async function catalogSync(){
   let requests=0;
   const data={version:randomUUID(),changes:[{...special,name:'Патокин'}]};
@@ -1493,12 +1565,12 @@ async function ruRealm(){
     return r.fulfill({headers:{'access-control-allow-origin':'*'},json:{l:calls===1?'ru_RU':'en_US',v:calls===1?'16.20.2':'17.1.1'}});
   });
   await p.reload();
-  await p.waitForFunction(()=>document.getElementById('ruPatch').textContent==='Патч LoL RU: 16.20');
+  await p.waitForFunction(()=>document.getElementById('ruPatch').textContent==='Данные RU: 16.20');
   await p.reload();assert.equal(calls,1);
   await p.evaluate(()=>localStorage.setItem('lolroll:realm:ru:1',JSON.stringify({patch:'16.20',at:Date.now()-1900000})));
   await p.reload();assert.equal(calls,2);assert.match(await p.textContent('#ruPatch'),/16.20 .кэш./);
   await p.evaluate(()=>localStorage.removeItem('lolroll:realm:ru:1'));
-  await p.reload();assert.equal(await p.textContent('#ruPatch'),'Патч LoL RU: —');
+  await p.reload();assert.equal(await p.textContent('#ruPatch'),'Данные RU: —');
   await p.close();console.log('PASS RU realm, cache, stale and invalid locale');
 }
 async function landing(){
@@ -1508,6 +1580,19 @@ async function landing(){
   if(!worker)for(const path of ['/duo','/sales'])await p.route(api+path,r=>r.fulfill({status:503,headers:{'access-control-allow-origin':'*'},json:{}}));
   await p.keyboard.press('Space');
   assert(await p.evaluate(()=>!spinning));
+  for(const id of ['hub','stats','draft','solo','duo','rooms','discounts','motion','sound']){
+    await p.keyboard.press('Tab');
+    assert(await p.locator('#'+id).evaluate(button=>button.matches(':focus-visible')));
+  }
+  assert.equal(await p.getAttribute('#solo','aria-current'),null);
+  const buttons=await p.locator('#portal > button').evaluateAll(nodes=>nodes.map(button=>{
+    const icon=button.querySelector('svg').getBoundingClientRect();
+    return {id:button.id,diameter:icon.width,x:icon.x+icon.width/2,y:icon.y+icon.height/2};
+  }));
+  assert.deepEqual(buttons.map(b=>b.id),['hub','stats','draft','solo','duo','rooms','discounts']);
+  assert(buttons.every(b=>Math.abs(b.y-buttons[3].y)<1));
+  assert(Math.abs(buttons[3].x-960)<1);
+  assert(buttons[3].diameter>buttons[2].diameter&&buttons[3].diameter<=buttons[2].diameter+16);
   for(const [width,height] of [[1920,940],[1366,768],[390,844],[320,640]]){
     await p.setViewportSize({width,height});
     assert(await p.locator('.wordmark').evaluate(mark=>{
@@ -1531,8 +1616,10 @@ async function landing(){
     assert(await p.isVisible('#solo'));
   }
   await p.press('#solo','Enter');
+  assert.equal(await p.getAttribute('#solo','aria-current'),'page');
   await p.click('#roles button:nth-child(2)');
   await p.press('#home','Enter');assert(await p.evaluate(()=>document.activeElement.id==='solo'));
+  assert.equal(await p.getAttribute('#solo','aria-current'),null);
   await p.keyboard.press('Space');
   assert.equal(await p.getAttribute('#roles button:nth-child(2)','aria-pressed'),'true');
   assert(await p.isVisible('#spin'));
@@ -1540,40 +1627,55 @@ async function landing(){
   console.log('PASS landing, all destinations, keyboard, return and retained role');
 }
 async function navigation(){
-  for(const suffix of ['',...(worker?['intensa-emozione/#'+checkKey]:[])]){
+  for(const suffix of ['',worker?'intensa-emozione/#'+checkKey:'intensa-emozione/']){
     const p=await open(suffix);
-    if(suffix)await p.waitForSelector('#config');
+    if(worker&&suffix)await p.waitForSelector('#config');
     await p.evaluate(()=>document.fonts.ready);
-    for(const width of [320,347,366,375,396,541,611,720,821,981,1024,1100,1239,1240,1280,1341,1366,1440,1600,1781,1920,2560]){
-      for(const scale of width<1280?[1]:[1,1.25,1.5]){
-        await p.setViewportSize({width:Math.floor(width/scale),height:Math.floor(960/scale)});
-        const issues=await p.evaluate(()=>{
-          const header=document.querySelector('header').getBoundingClientRect();
-          const buttons=[...document.querySelectorAll('header .brand,nav button')].filter(el=>el.offsetWidth);
-          const toolbar=buttons.filter(b=>b.closest('nav'));
-          const problems=[];
-          if(toolbar.map(b=>b.id).join()!=='duo,stats,draft,discounts,hub,rooms,motion,sound')problems.push('order');
-          const main=toolbar.slice(0,6);
-          const presentation=main.map(b=>{
-            const s=getComputedStyle(b),r=b.getBoundingClientRect(),i=b.querySelector('svg').getBoundingClientRect();
-            return [r.width,r.height,s.border,s.padding,s.font,s.background,s.boxShadow,i.width,i.height,i.left-r.left,i.top-r.top].join('|');
-          });
-          if(new Set(presentation).size!==1)problems.push('inconsistent buttons');
-          if(main[1].textContent!=='Чемпионы / Контрпики')problems.push('name');
-          const spin=document.getElementById('spin').getBoundingClientRect(),history=document.getElementById('past').getBoundingClientRect();
-          if(Math.abs(spin.x+spin.width/2-innerWidth/2)>1||history.right>innerWidth||history.height!==spin.height)problems.push('history '+[spin.x,spin.width,spin.height,history.right,history.height]);
-          let edge=0;
-          for(const el of buttons){
-            const r=el.getBoundingClientRect();
-            if(r.left<edge||r.right>innerWidth||r.top<header.top||r.bottom>header.bottom||el.scrollWidth>el.clientWidth+1)problems.push(el.id||'brand');
-            edge=r.right;
+    assert(await p.getByRole('button',{name:'Чемпионы / Контрпики',exact:true}).isVisible());
+    assert(await p.getByRole('button',{name:'Помощник по драфту',exact:true}).isVisible());
+    for(const [width,height] of [[320,640],[390,844],[630,768],[820,768],[821,768],[1024,768],[1280,720],[1366,768],[1536,864],[1920,940],[1920,1080]]){
+      await p.setViewportSize({width,height});
+      const issues=await p.evaluate(()=>{
+        const header=document.querySelector('header').getBoundingClientRect();
+        const nav=document.querySelector('header nav').getBoundingClientRect();
+        const buttons=[...document.querySelectorAll('#portal > button')];
+        const problems=[];
+        if(buttons.map(b=>b.id).join()!=='hub,stats,draft,solo,duo,rooms,discounts')problems.push('order');
+        const icons=buttons.map(b=>b.querySelector('svg').getBoundingClientRect());
+        if(new Set(icons.map(icon=>icon.width)).size!==1)problems.push('different icon sizes');
+        if(Math.abs(nav.x+nav.width/2-innerWidth/2)>1)problems.push('navigation center');
+        if(document.querySelector('[aria-current=page]')?.id!=='solo')problems.push('current section');
+        for(const [index,element] of buttons.entries()){
+          const box=element.getBoundingClientRect(),icon=icons[index],label=element.querySelector('span');
+          for(const [side,neighbor] of [['before',buttons[index-1]],['after',buttons[index+1]]]){
+            const line=getComputedStyle(element,'::'+side);
+            const connected=line.display!=='none'&&line.content!=='none'&&line.height==='1px';
+            const sameRow=neighbor&&Math.abs(neighbor.getBoundingClientRect().top-box.top)<1;
+            if(connected!==Boolean(sameRow))problems.push(element.id+' connector '+side);
+            if(connected&&Math.abs(box.top+parseFloat(line.top)-icon.top-icon.height/2)>1){
+              problems.push(element.id+' connector height');
+            }
           }
-          if(new Set(toolbar.map(b=>b.offsetHeight)).size!==1)problems.push('height');
-          if(innerWidth>=1920&&innerHeight>=940&&document.documentElement.scrollHeight>innerHeight)problems.push('scroll');
-          return problems;
-        });
-        assert.deepEqual(issues,[],[!!suffix,width,scale,issues].join(' '));
-      }
+          const range=document.createRange();
+          range.selectNodeContents(label);
+          const text=[...range.getClientRects()];
+          if(box.width<44||box.height<44||box.left<0||box.right>innerWidth||
+            box.top<header.top||box.bottom>header.bottom||parseFloat(getComputedStyle(label).fontSize)<14||
+            !text.length||text.some(r=>r.left<box.left-1||r.right>box.right+1||r.top<=icon.bottom||r.bottom>box.bottom+1)){
+            problems.push(element.id);
+          }
+        }
+        const brand=document.querySelector('header .brand').getBoundingClientRect();
+        const media=document.querySelector('.mediaControls').getBoundingClientRect();
+        if(innerWidth>820&&(brand.right>nav.left||media.left<nav.right))problems.push('side controls');
+        if(innerWidth<=820&&(brand.bottom>nav.top||media.bottom>nav.top))problems.push('mobile control row');
+        const spin=document.getElementById('spin').getBoundingClientRect(),history=document.getElementById('past').getBoundingClientRect();
+        if(Math.abs(spin.x+spin.width/2-innerWidth/2)>1||history.right>innerWidth||history.height!==spin.height)problems.push('history');
+        if(document.documentElement.scrollWidth>innerWidth)problems.push('horizontal overflow');
+        if(innerWidth>=1366&&innerHeight>=768&&document.documentElement.scrollHeight>innerHeight)problems.push('desktop vertical overflow');
+        return problems;
+      });
+      assert.deepEqual(issues,[],[suffix,width,height].join(' '));
     }
     await p.click('#stats');
     await p.locator('#directory').evaluate(d=>Promise.allSettled(d.getAnimations().map(a=>a.finished)));
@@ -1596,6 +1698,7 @@ async function main(){
     if(interactive||process.argv.includes('--demo-smoke')){
       await demo(!interactive);assert.deepEqual(errors,[]);return;
     }
+    if(process.env.ART_ONLY){await automaticArt();assert.deepEqual(errors,[]);return}
     if(process.env.UX_ONLY){await landing();await matchupFlow();await tipRecovery();assert.deepEqual(errors,[]);return}
     if(process.env.MENU_ONLY){await landing();assert.deepEqual(errors,[]);return}
     if(process.env.NAV_ONLY){await ruRealm();await navigation();assert.deepEqual(errors,[]);return}

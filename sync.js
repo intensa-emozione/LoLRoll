@@ -8,9 +8,25 @@ const sharedRoster=(()=>{
   let version='0', reading=false, ticket=0, toastTimer;
   const overrides=new Set();
   const validId=id=>typeof id==='string'&&/^(?:[A-Z][A-Za-z0-9]{1,28}|user-[a-f0-9-]{36})$/.test(id);
-  let catalog=null;
+  let catalog=null, portraits=null;
+  function checkedPortraits(fresh){
+    if(!fresh||!Number.isSafeInteger(fresh.rev)||fresh.rev<=0||!fresh.cards||
+      typeof fresh.cards!=='object'||Array.isArray(fresh.cards))return portraits;
+    if(portraits&&fresh.rev<=portraits.rev)return portraits;
+    const rows=Object.entries(fresh.cards);
+    if(rows.length>300)return portraits;
+    const cards=Object.create(null);
+    for(const [id,value] of rows){
+      if(!/^[A-Z][A-Za-z0-9]{1,28}$/.test(id)||!Array.isArray(value)||value.length!==2)continue;
+      const [num,patch]=value;
+      if(Number.isSafeInteger(num)&&num>=0&&num<=99999&&typeof patch==='string'&&
+        /^\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(patch))cards[id]=value;
+    }
+    return Object.keys(cards).length?{rev:fresh.rev,cards}:portraits;
+  }
   function prepare(snapshot){
     if(!Array.isArray(snapshot.changes)||typeof snapshot.version!=='string'||!snapshot.version)throw Error('Некорректный список');
+    snapshot={...snapshot,art:checkedPortraits(snapshot.art)};
     const official=new Map(defaults);
     const fresh=snapshot.catalog;
     if(fresh&&(!catalog||fresh.at>=catalog.at)){
@@ -47,6 +63,7 @@ const sharedRoster=(()=>{
   function merge({snapshot,ids,official,cards}){
     for(const [id,c] of official)defaults.set(id,c);
     catalog=snapshot.catalog||null;
+    portraits=snapshot.art;
     overrides.clear();
     for(const id of ids)overrides.add(id);
     version=snapshot.version;
@@ -59,7 +76,7 @@ const sharedRoster=(()=>{
   }
   function apply(prepared){
     const data=prepared.snapshot;
-    if(version===data.version&&catalog?.at===data.catalog?.at)return;
+    if(version===data.version&&catalog?.at===data.catalog?.at&&portraits?.rev===data.art?.rev)return;
     merge(prepared);
     try{localStorage.setItem(storageKey,JSON.stringify(data))}catch{}
     lookup.clear();for(const c of champions)lookup.set(c.id,c);
@@ -113,7 +130,7 @@ const sharedRoster=(()=>{
     const current=++ticket;
     if(!loaded&&!failures)status('Загружаем общие карты…');
     try{
-      const data=await request('/roster'+(catalog?'?at='+catalog.at+'&v='+encodeURIComponent(version):''));
+      const data=await request('/roster'+(catalog?'?at='+catalog.at+'&v='+encodeURIComponent(version)+'&art='+(portraits?.rev??0):''));
       if(current===ticket&&data.unchanged===true&&data.version===version&&data.at===catalog?.at){
         pending=null;loaded=true;failures=0;status('');return;
       }
@@ -136,7 +153,7 @@ const sharedRoster=(()=>{
         if(!/^[a-f0-9]{64}$/.test(key))throw Error('Некорректная ссылка редактора.');
         const data=await request('/check',{});
         pending=prepare(data);flush();
-        const {setup}=await import('./editor.js?v=1133');
+        const {setup}=await import('./editor.js?v=1150');
         setup({
           overrides,canEditEffects:data.effectsVersion===1,canUpload:data.audioVersion===1,
           async reload(){await edit('/check',{})},
@@ -154,7 +171,7 @@ const sharedRoster=(()=>{
     document.addEventListener('visibilitychange',refresh);
     window.addEventListener('online',refresh);
   }
-  return {init,api,notify,get catalog(){return catalog},photo:path=>api+'/'+path,restore(){
+  return {init,api,notify,get catalog(){return catalog},art:id=>portraits?.cards[id],photo:path=>api+'/'+path,restore(){
     if(location.protocol==='file:')return;
     try{const saved=localStorage.getItem(storageKey);if(saved)merge(prepare(JSON.parse(saved)))}catch{}
   }};
