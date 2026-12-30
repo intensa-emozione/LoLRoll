@@ -1,0 +1,93 @@
+diff --git a/discord.js b/discord.js
+index 3591dbd..992e084 100644
+--- a/discord.js
++++ b/discord.js
+@@ -251,6 +251,11 @@ async function botDispatch(i,ctx){
+     return botNotice(ok?'Команда обновлена. Запустите /lol.':'Обновление команды временно недоступно.');
+   }
+   if(command&&i.data?.name!=='lol')return botNotice('Используйте /lol');
++  const mode=command&&i.data.options?.find(option=>option.name==='mode')?.value;
++  if(mode==='help')return botNotice('Команда /lol открывает панель в этом канале. '+
++    'Ведущий может играть соло, собрать команду из голосового канала или выбрать до четырёх друзей вручную. '+
++    'Нажмите «Крутить», чтобы раздать чемпионов и роли. '+
++    'Если панель удалили, ведущий может создать новую командой /lol mode:reset.');
+   const key='discord/'+i.guild_id+'/'+i.channel_id;
+   const obj=await env.BUCKET.get(key);
+   let r=obj?await obj.json():null;
+@@ -261,7 +266,7 @@ async function botDispatch(i,ctx){
+   if(command){
+     if(r?.closed&&r.nonce===i.id)return botNotice(outdated);
+     if(active&&r.nonce===i.id)return r.rev===0?{type:4,data:botPanel(r)}:botNotice(outdated);
+-    if(active&&!(r.players[0].id===user.id&&i.data.options?.[0]?.value==='reset')){
++    if(active&&!(r.players[0].id===user.id&&mode==='reset')){
+       return botNotice('Уже открыто · '+(r.message?'https://discord.com/channels/'+i.guild_id+'/'+i.channel_id+'/'+r.message:
+         'Панель выше в этом канале. Если её удалили, ведущий может вызвать /lol mode:reset.'));
+     }
+diff --git a/worker.mjs b/worker.mjs
+index e26d9a0..5e86466 100644
+--- a/worker.mjs
++++ b/worker.mjs
+@@ -303,7 +303,6 @@ export default {async fetch(request,envBindings,ctx){
+ const positions = ['', 'top', 'jungle', 'mid', 'adc', 'support'];
+ const partner = ['', 'jungle', 'mid', 'jungle', 'support', 'adc'];
+ const opCache = new Map();
+-const opLatest = new Map();
+ const opPending = new Map();
+ const opCalls = [];
+ const opAliases = {
+@@ -487,7 +486,8 @@ function opStats(text,champ,role,roster=BASE,pairs=false) {
+         if(!result.some(row=>row.id===other.id))result.push({id:other.id,games,wins:item.win});
+         continue;
+       }
+-      if(!other || other.id===champ.id || result.some(row=>row.id===other.id) ||
++      if(!other || other.id===champ.id || (other.riotId&&other.riotId!==String(number)) ||
++         result.some(row=>row.id===other.id) ||
+          !Number.isSafeInteger(number)||number<1||!Number.isSafeInteger(games)||games<200||!rate(wr)) continue;
+       if(duo){
+         if(item.$type.toLowerCase()!==lane || !Number.isSafeInteger(item.win) || item.win<0 ||
+@@ -720,8 +720,7 @@ async function opRequest(request){
+   }
+   const key=id+':'+role+':emerald_plus:'+(memoryCatalog?.data?.patch||'base');
+   const now=Date.now();
+-  const previous=opLatest.get(key);
+-  const hit=opCache.get(previous);
++  const hit=opCache.get(key);
+   if(hit?.expires>now) return reply(hit.data);
+   if(!opPending.has(key)){
+     while(opCalls.length && now-opCalls[0]>=60000) opCalls.shift();
+@@ -729,10 +728,9 @@ async function opRequest(request){
+     opCalls.push(now);
+     const job=opLoad(champ,role,roster).then(async data=>{
+       await localizeGear(data.build,data.patch+'.1');
+-      const full=key+':'+data.patch;
+-      opCache.delete(previous);
+-      opLatest.set(key,full);
+-      opCache.set(full,{expires:now+1800000,data});
++      opCache.delete(key);
++      if(opCache.size>=256)opCache.delete(opCache.keys().next().value);
++      opCache.set(key,{expires:now+halfHour,data});
+       return data;
+     }).finally(()=>opPending.delete(key));
+     opPending.set(key,job);
+@@ -805,7 +803,9 @@ async function duoResponse(ctx){
+   const patch=catalog?.patch.split('.').slice(0,2).join('.');
+   let {state}=record;
+   const stale=s=>!s.rows||s.legacy||s.patch!==patch||catalog?.statsAt!=null||Date.now()-s.at>=duoTTL;
+-  if(stale(state)&&patch&&!(state.next>Date.now())){
++  // An archived lane snapshot cannot seed a collection. Leave the failure
++  // backoff untouched so a recovered catalog can be used immediately.
++  if(stale(state)&&patch&&catalog.statsAt==null&&!(state.next>Date.now())){
+     const refresh=duoRefresh(record,catalog,patch).catch(()=>null);
+     if(ctx?.waitUntil)ctx.waitUntil(refresh);
+     else state=await refresh||state;
+@@ -841,7 +841,9 @@ async function localizeGear(build,patch){
+     }
+   }
+   if(build.runes?.flat().some(x=>!russianName(x))){
+-    const list=rows=>Array.isArray(rows)?rows.flatMap(r=>[r,...r.slots.flatMap(slot=>slot.runes)]):[];
++    const array=rows=>Array.isArray(rows)?rows:[];
++    const list=rows=>array(rows).flatMap(r=>[r,...array(r?.slots).flatMap(slot=>array(slot?.runes))])
++      .filter(r=>Number.isSafeInteger(r?.id)&&typeof r.name==='string'&&r.name.trim());
+     const [ru,en]=await Promise.all(['ru_RU','en_US'].map(lang=>localeFile(patch,'runesReforged',lang)));
+     const names=new Map(list(ru).map(r=>[r.id,r.name]));
+     const translated=new Map(list(en).map(r=>[r.name,names.get(r.id)]));

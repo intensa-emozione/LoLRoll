@@ -4,13 +4,13 @@ function mean(values){
   return valid.length?valid.reduce((a,b)=>a+b,0)/valid.length:null;
 }
 export function measures(g){
-  const score=[g.kills,g.deaths,g.assists].every(Number.isFinite);
-  const involved=score?g.kills+g.assists:null;
+  const involved=Number.isFinite(g.kills)&&Number.isFinite(g.assists)?g.kills+g.assists:null;
+  const perMinute=value=>Number.isFinite(value)&&Number.isFinite(g.duration)&&g.duration>0?60*value/g.duration:null;
   return {
-    cs:typeof g.cs==='number'&&g.duration>0?60*g.cs/g.duration:null,
-    kp:score&&g.teamKills>0&&involved<=g.teamKills?100*involved/g.teamKills:null,
-    kda:score?involved/Math.max(1,g.deaths):null,
-    damage:Number.isFinite(g.damage)&&g.duration>0?60*g.damage/g.duration:null
+    cs:perMinute(g.cs),
+    kp:involved!==null&&Number.isFinite(g.teamKills)&&g.teamKills>0&&involved<=g.teamKills?100*involved/g.teamKills:null,
+    kda:involved!==null&&Number.isFinite(g.deaths)?involved/Math.max(1,g.deaths):null,
+    damage:perMinute(g.damage)
   };
 }
 export function form(games){
@@ -39,8 +39,9 @@ export function form(games){
   const metrics={};
   for(const key of ['kda','cs','kp','damage']){
     const series=values.map(v=>v[key]);
-    metrics[key]={value:mean(series),n:series.filter(Number.isFinite).length,
-      recent:series.length>=10&&series.slice(0,5).every(Number.isFinite)?mean(series.slice(0,5)):null};
+    const n=series.filter(Number.isFinite).length;
+    metrics[key]={value:mean(series),n,
+      recent:n>=10&&series.slice(0,5).every(Number.isFinite)?mean(series.slice(0,5)):null};
   }
   return {best,n:rows.length,wins,losses:rows.length-wins,streak,winning:rows[0]?.result==='WIN',
     averages:['kills','deaths','assists'].map(key=>mean(scores.map(g=>g[key]))),

@@ -108,10 +108,22 @@ async function latestMenuChoice(ctx){
   assert.equal(await p.textContent('#hubTitle'),'Скидки на образы','При медленной загрузке модуля открылось первое меню вместо последнего');
   assert.equal(new URL(p.url()).search,'');
 }
+async function delayedProfileAfterSolo(ctx){
+  const p=await ctx.newPage(),requested=gate(),release=gate();
+  await p.route(site+'player.js?*',async r=>{
+    requested.resolve();await release.promise;return r.fulfill({path:path.resolve('player.js')});
+  });
+  await p.goto(site);await p.click('#hub');await requested.promise;
+  try{await p.click('#solo')}finally{release.resolve()}
+  await p.waitForSelector('#playerHub',{state:'attached'});
+  await p.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>resolve())));
+  assert.equal(await p.locator('dialog[open]').count(),0);
+  assert(await p.isVisible('#spin'));
+}
 async function main(){
   browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH});
   try{
-    for(const check of [joinResponseLost,favoritesTabs,historyNetworkFailure,latestMenuChoice]){
+    for(const check of [joinResponseLost,favoritesTabs,historyNetworkFailure,latestMenuChoice,delayedProfileAfterSolo]){
       try{await withPages(check);console.log('PASS',check.name)}
       catch(e){console.error('FAIL',check.name,e.message);process.exitCode=1}
     }

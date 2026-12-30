@@ -18,17 +18,17 @@
 <link rel="preload" as="font" type="font/woff2" href="assets/cormorant-sc.woff2" crossorigin>
 <link rel="preconnect" href="https://lolstatic-a.akamaihd.net" crossorigin>
 <link rel="preconnect" href="https://lolroll-roster-intensa.flutedaria128.chatgpt.site" crossorigin>
-<link rel="stylesheet" href="style.css?v=1132">
+<link rel="stylesheet" href="style.css?v=1133">
 <script defer src="roster.js?v=1110"></script>
-<script defer src="sync.js?v=1131"></script>
+<script defer src="sync.js?v=1133"></script>
 <script defer src="effects.js?v=1110"></script>
-<script defer src="matchups.js?v=11211"></script>
-<script defer src="app.js?v=1125"></script>
+<script defer src="matchups.js?v=1133"></script>
+<script defer src="app.js?v=1133"></script>
 <script defer src="viewport.js?v=1132"></script>
-<script defer src="panels.js?v=1132"></script>
-<script defer src="team.js?v=1110"></script>
-<script defer src="rooms.js?v=1132"></script>
-<script defer src="snapshot.js?v=1131"></script>
+<script defer src="panels.js?v=1133"></script>
+<script defer src="team.js?v=1133"></script>
+<script defer src="rooms.js?v=1133"></script>
+<script defer src="snapshot.js?v=1133"></script>
 </head>
 <body>
 <script>
@@ -51,7 +51,7 @@
   <div class="brand"><img src="assets/sorcery-rune.png" alt=""><span>Olegov Codding<small>PRESENTED</small></span><button type="button" id="home" aria-label="Главное меню" title="Главное меню"></button></div>
   <nav aria-label="Разделы">
     <div id="portal">
-      <div class="wordmark" role="heading" aria-level="1">LoLRoll</div>
+      <div class="wordmark" role="heading" aria-level="1"><span>LoLRoll</span><img src="assets/sorcery-rune.png" alt=""></div>
       <button id="solo" data-icon="nova"><span>Рулетка чемпионов</span></button>
       <button id="duo" data-icon="dice" aria-haspopup="dialog" title="Дуо на бот 🫛" aria-label="Дуо на бот 🫛"><span>Дуо на бот 🫛</span></button>
       <button id="stats" data-icon="cards" aria-haspopup="dialog" title="Чемпионы / Контрпики" aria-label="Чемпионы / Контрпики"><span>Чемпионы / Контрпики</span></button>
@@ -144,7 +144,7 @@
   <div id="lineup" hidden></div>
   <div id="roomHint" role="status"></div>
 </section>
-<footer><span>LoLRoll &nbsp; v1.13.2 <span id="ruPatch">Патч LoL RU: —</span></span><span id="amount" aria-live="polite"></span></footer>
+<footer><span>LoLRoll &nbsp; v1.13.3 <span id="ruPatch">Патч LoL RU: —</span></span><button id="amount" type="button" title="Настроить пул рулетки" aria-haspopup="dialog" aria-live="polite"></button></footer>
 <dialog id="rules" aria-labelledby="rulesHeading">
   <div class="bar"><h2 id="rulesHeading">Правила комнаты</h2><button id="closeRules" data-icon="close" aria-label="Закрыть"></button></div>
   <div class="bar"><strong>Доступные роли</strong><span id="roleCount"></span></div>

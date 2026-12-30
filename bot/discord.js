@@ -251,6 +251,11 @@ async function botDispatch(i,ctx){
     return botNotice(ok?'Команда обновлена. Запустите /lol.':'Обновление команды временно недоступно.');
   }
   if(command&&i.data?.name!=='lol')return botNotice('Используйте /lol');
+  const mode=command&&i.data.options?.find(option=>option.name==='mode')?.value;
+  if(mode==='help')return botNotice('Команда /lol открывает панель в этом канале. '+
+    'Ведущий может играть соло, собрать команду из голосового канала или выбрать до четырёх друзей вручную. '+
+    'Нажмите «Крутить», чтобы раздать чемпионов и роли. '+
+    'Если панель удалили, ведущий может создать новую командой /lol mode:reset.');
   const key='discord/'+i.guild_id+'/'+i.channel_id;
   const obj=await env.BUCKET.get(key);
   let r=obj?await obj.json():null;
@@ -261,7 +266,7 @@ async function botDispatch(i,ctx){
   if(command){
     if(r?.closed&&r.nonce===i.id)return botNotice(outdated);
     if(active&&r.nonce===i.id)return r.rev===0?{type:4,data:botPanel(r)}:botNotice(outdated);
-    if(active&&!(r.players[0].id===user.id&&i.data.options?.[0]?.value==='reset')){
+    if(active&&!(r.players[0].id===user.id&&mode==='reset')){
       return botNotice('Уже открыто · '+(r.message?'https://discord.com/channels/'+i.guild_id+'/'+i.channel_id+'/'+r.message:
         'Панель выше в этом канале. Если её удалили, ведущий может вызвать /lol mode:reset.'));
     }

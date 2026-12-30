@@ -16,10 +16,13 @@ const sharedRoster=(()=>{
     if(fresh&&(!catalog||fresh.at>=catalog.at)){
       if(!Number.isSafeInteger(fresh.at)||!/^\d+\.\d+\.\d+$/.test(fresh.patch)||!Array.isArray(fresh.cards)||fresh.cards.length>300)throw Error('catalog');
       if(fresh.statsAt!=null&&(!Number.isSafeInteger(fresh.statsAt)||fresh.statsAt<0||fresh.statsAt>fresh.at))throw Error('stats');
+      const seen=new Set();
       for(const row of fresh.cards){
         const {id,name,roles}=row;
-        if(!/^[A-Z][A-Za-z0-9]{1,28}$/.test(id)||!validName(name)||!Array.isArray(roles)||
+        if(typeof id!=='string'||!/^[A-Z][A-Za-z0-9]{1,28}$/.test(id)||seen.has(id)||!validName(name)||
+          !Array.isArray(roles)||new Set(roles).size!==roles.length||
           !roles.every(r=>Number.isInteger(r)&&r>=1&&r<=5))throw Error('catalog');
+        seen.add(id);
         official.set(id,{art:3,range:'',damage:'',picture:true,
           ...defaults.get(id),id,name,roles,riotPortrait:!!row.riotPortrait,riotPatch:fresh.patch});
       }
@@ -28,7 +31,7 @@ const sharedRoster=(()=>{
     const ids=new Set();
     for(const c of snapshot.changes){
       if(!validId(c?.id)||!validName(c.name)||!['AD','AP'].includes(c.damage)||
-        !['melee','ranged'].includes(c.range)||!Array.isArray(c.roles)||!c.roles.length||
+        !['melee','ranged'].includes(c.range)||!Array.isArray(c.roles)||!c.roles.length||new Set(c.roles).size!==c.roles.length||
         !c.roles.every(n=>Number.isInteger(n)&&n>=1&&n<=5)||
         (c.image&&!/^portrait\/[a-f0-9-]{36}\.webp$/.test(c.image)))throw Error('Портрет или данные карты');
       const {id,name,damage,range,roles,image}=c;
@@ -37,7 +40,9 @@ const sharedRoster=(()=>{
       next.set(id,{art:3,...official.get(id),id,name,damage,range,roles,image,...effect});
       ids.add(id);
     }
-    return {snapshot,ids,official,cards:Array.from(next.values()).sort((a,b)=>a.name.localeCompare(b.name,'ru'))};
+    const cards=Array.from(next.values());
+    if(!cards.some(c=>c.roles.length))throw Error('roles');
+    return {snapshot,ids,official,cards:cards.sort((a,b)=>a.name.localeCompare(b.name,'ru'))};
   }
   function merge({snapshot,ids,official,cards}){
     for(const [id,c] of official)defaults.set(id,c);
@@ -63,7 +68,8 @@ const sharedRoster=(()=>{
     refreshPool();
     document.dispatchEvent(new Event('lolroll:roster'));
     if(!$('stage').classList.contains('won'))preview();
-    persist();
+    // Nothing here was changed by the user. A stale tab must not overwrite
+    // the latest pool, filters, audio preferences or history on refresh.
     if($('panel').open&&!$('catalog').hidden)renderList();
   }
   async function request(path,body){
@@ -130,7 +136,7 @@ const sharedRoster=(()=>{
         if(!/^[a-f0-9]{64}$/.test(key))throw Error('Некорректная ссылка редактора.');
         const data=await request('/check',{});
         pending=prepare(data);flush();
-        const {setup}=await import('./editor.js?v=1110');
+        const {setup}=await import('./editor.js?v=1133');
         setup({
           overrides,canEditEffects:data.effectsVersion===1,canUpload:data.audioVersion===1,
           async reload(){await edit('/check',{})},

@@ -1,10 +1,14 @@
 'use strict';
 let playerHubRequest=0;
+// A later navigation also supersedes an import that is still in flight.
+for(const id of ['solo','home','rooms','stats','duo','amount','past','spin']){
+  $(id).addEventListener('click',()=>{playerHubRequest++});
+}
 async function openPlayerHub(profile){
   if(spinning||$('hub').disabled)return;
   const request=++playerHubRequest;
   try{
-    const module=await import('./player.js?v=1132');
+    const module=await import('./player.js?v=1133');
     if(request===playerHubRequest&&!spinning&&!document.querySelector('dialog[open]'))return module.openHub(profile);
   }catch{
     if(request===playerHubRequest)sharedRoster.notify('Не удалось открыть раздел. Проверьте соединение.');
@@ -17,15 +21,18 @@ for(const id of ['hub','discounts']){
 document.addEventListener('DOMContentLoaded',async()=>{
   const section=document.body.dataset.entryPanel;
   if(!section)return;
-  function backToMenu(){
+  function clearEntry(){
     const url=new URL(location.href);
     url.searchParams.delete('profile');
     url.searchParams.delete('duo');
     history.replaceState(history.state,'',url);
-    showMenu(true);
   }
+  function backToMenu(){clearEntry();showMenu(true)}
   if(section==='duo')$('duo').click();
-  const dialog=section==='duo'?$('duoPanel'):await openPlayerHub(true);
+  const pending=section==='profile'&&openPlayerHub(true);
+  const token=playerHubRequest;
+  const dialog=pending?await pending:$('duoPanel');
+  if(token!==playerHubRequest)return clearEntry();
   if(dialog?.open)dialog.addEventListener('close',backToMenu,{once:true});
   else if(!document.querySelector('dialog[open]'))backToMenu();
 });
@@ -42,8 +49,9 @@ function findChampions(q){
   return searchIndex.filter(([,text])=>text.includes(q)).map(([c])=>c);
 }
 // Keep full-resolution portraits, but don't fetch entire lists on open.
+function hasPortrait(c){return c.picture||c.image||c.riotPortrait}
 function listArt(c){
-  return basePortrait(c)?'<div class="art portrait" data-portrait="'+c.id+'"></div>':art(c);
+  return hasPortrait(c)?'<div class="art portrait" data-portrait="'+c.id+'"></div>':art(c);
 }
 const pendingImages=new WeakMap();
 function scrollPane(content){
@@ -73,19 +81,23 @@ function observePortraits(root){
   images.forEach(node=>observer.observe(node));
 }
 function changePool(items,include){
+  if(!include){
+    const removed=new Set(items.map(c=>c.id));
+    if(!champions.some(c=>c.roles.length&&!excluded.has(c.id)&&!removed.has(c.id)))return;
+  }
   for(const c of items){
     if(include)excluded.delete(c.id);
-    else if(excluded.size<champions.length-1)excluded.add(c.id);
+    else excluded.add(c.id);
   }
-  dirty=true;refreshPool();persist();renderList(true);
+  dirty=true;refreshPool();persist('pool');renderList(true);
 }
 function renderList(keepRows=false){
   const top=$('list').scrollTop,active=document.activeElement;
   const row=active.closest('.row')?.dataset.id;
   const bottom=$('bottom').contains(active);
   const q=normalizeName($('search').value);
-  if(!keepRows)visible=findChampions(q);
-  $('count').textContent='Выбрано '+pool.length+' из '+champions.length;
+  if(!keepRows)visible=findChampions(q).filter(c=>c.roles.length);
+  $('count').textContent='Выбрано '+pool.length+' из '+champions.filter(c=>c.roles.length).length;
   const include=visible.some(c=>excluded.has(c.id));
   $('toggle').textContent=(include?'Добавить':'Исключить')+(q?' ('+visible.length+')':' все');
   $('toggle').disabled=!visible.length||(!include&&pool.length<=visible.length);
@@ -111,8 +123,9 @@ function renderList(keepRows=false){
     const only=document.createElement('button');
     only.id='only';only.textContent='Только найденные';
     only.onclick=()=>{
+      const selected=new Set(visible);
       excluded.clear();
-      changePool(champions.filter(c=>!visible.includes(c)),false);
+      changePool(champions.filter(c=>!selected.has(c)),false);
     };
     $('bottom').prepend(only);
   }
@@ -131,13 +144,15 @@ $('list').onchange=e=>{
 };
 $('search').oninput=()=>{renderList();$('list').scrollTop=0};
 function openPool(){
+  if(spinning||!$('team').hidden||document.querySelector('dialog[open]'))return;
   $('journal').hidden=true;
-  $('heading').textContent='Чемпионы';
+  $('heading').textContent='Пул рулетки';
   $('catalog').hidden=false;
   $('search').value='';
   renderList();
   $('panel').showModal();$('list').scrollTop=0;
-};
+}
+$('amount').onclick=openPool;
 const journal=(()=>{
   const key='lolroll-my-room-draws-1';
   let sessionLog=[],memoryOnly=false;
@@ -201,7 +216,7 @@ const journal=(()=>{
       (log.length?'<button id="clear">Очистить</button>':'');
     if($('clear'))$('clear').onclick=()=>{
       $('clear').textContent='Удалить эту историю?';
-      $('clear').onclick=()=>{if(team)store([]);else{prefs.history=[];persist()}open(team,collection)};
+      $('clear').onclick=()=>{if(team)store([]);else persist('history');open(team,collection)};
     };
     if(!$('panel').open)$('panel').showModal();
     $('list').scrollTop=0;
@@ -234,7 +249,7 @@ $('close').onclick=()=>$('panel').close();
     if(!dialog.open)url.searchParams.delete('catalog');
     history.replaceState(history.state,'',url);
   }
-  let selected,top=0;
+  let selected,top=0,waitingRole=0;
   const favorites=$('favorites'),storage='lolroll-favorites-1';
   function storedStars(){
     try{
@@ -318,8 +333,7 @@ $('close').onclick=()=>$('panel').close();
         tag.textContent=(labels[role||c.roles[0]]||'Роль')+' · —';
         name.append(tag);
       }
-      const src=basePortrait(c);
-      if(src){
+      if(hasPortrait(c)){
         const img=new Image();
         img.decoding='async';img.alt='';
         img.onerror=()=>img.remove();img.dataset.portrait=c.id;card.append(img);
@@ -368,7 +382,7 @@ $('close').onclick=()=>$('panel').close();
     grid.replaceChildren(nodes);observePortraits(grid);
   }
   function showChampion(c,requested=0){
-    pendingId=null;
+    pendingId=null;waitingRole=0;
     $('bookSearch').hidden=grid.hidden=true;
     view.hidden=$('bookBack').hidden=false;
     $('bookTitle').textContent=c.name;
@@ -395,7 +409,7 @@ $('close').onclick=()=>$('panel').close();
       btn.onclick=()=>{if(btn.getAttribute('aria-pressed')!=='true')choose(role)};
       roles.append(btn);
     }
-    if(!available.size){view.textContent='Роли ещё не опубликованы.';$('bookBack').focus();return}
+    if(!available.size){waitingRole=requested;view.textContent='Роли ещё не опубликованы.';$('bookBack').focus();return}
     const initial=requested||(available.has(+lane.value)?+lane.value:available.values().next().value);
     choose(initial);roles.querySelector('[aria-pressed=true]').focus();
   }
@@ -450,7 +464,7 @@ $('close').onclick=()=>$('panel').close();
     if(pendingId)return followLink();
     if(selected&&!lookup.has(selected))$('bookBack').click();
     else if(selected&&!roles.hidden&&!roles.childElementCount&&lookup.get(selected).roles.length){
-      showChampion(lookup.get(selected));
+      showChampion(lookup.get(selected),waitingRole);
     }else if(!selected){
       pane().scrollTop=scroll;
       if(focused){
@@ -467,7 +481,7 @@ $('close').onclick=()=>$('panel').close();
     return;
   }
   const dialog=$('duoPanel'),summary=$('duoSummary'),cards=$('duoCards'),spin=$('duoSpin');
-  let pool,pending,last,timer,checks,run=0;
+  let pool,pending,last,timer,checks,shownPool,run=0;
   const advice={
     Yunara:'Включайте Q, когда поддержка удерживает соперников рядом. Атаки заденут обоих.',
     Jhin:'Пусть поддержка первой нанесёт урон. Подхватите атаку дальним W, пока цель открыта.',
@@ -480,7 +494,7 @@ $('close').onclick=()=>$('panel').close();
   };
   function load(){
     if(pool?.at>Date.now()-300000)return pool.data;
-    if(!pending)pending=fetch(sharedRoster.api+'/duo',{credentials:'omit',signal:AbortSignal.timeout(20000)})
+    if(!pending)pending=fetch(sharedRoster.api+'/duo',{credentials:'omit',redirect:'error',signal:AbortSignal.timeout(20000)})
       .then(res=>{if(!res.ok)throw Error();return res.json()})
       .then(data=>{
         if(!Array.isArray(data.rows)||!/^\d{1,2}\.\d{1,2}$/.test(data.patch))throw Error();
@@ -493,6 +507,11 @@ $('close').onclick=()=>$('panel').close();
   function withArchiveStatus(data){
     const patch=sharedRoster.catalog?.patch.split('.').slice(0,2).join('.');
     return patch&&patch.localeCompare(data.patch,'en',{numeric:true})>0&&!data.archive?{...data,archive:true}:data;
+  }
+  function markResult(){
+    if(!shownPool)return;
+    const data=withArchiveStatus(shownPool);
+    shownPool.label.data=(data.archive?'архив ':'патч ')+data.patch;
   }
   function available(data){
     const unique=new Map();
@@ -524,7 +543,9 @@ $('close').onclick=()=>$('panel').close();
     }
   }
   document.addEventListener('lolroll:roster',()=>{
-    if(dialog.open&&pool&&!pending&&pool.at>Date.now()-300000)available(withArchiveStatus(pool.data));
+    if(!dialog.open)return;
+    markResult();
+    if(pool&&!pending)available(withArchiveStatus(pool.data));
   });
   const scene=$('duoScene');
   const lanes=['adc','support'];
@@ -553,6 +574,7 @@ $('close').onclick=()=>$('panel').close();
     if(audioSource){audioSource.stop();audioSource=null}
   }
   function reset(){
+    shownPool=null;
     cards.replaceChildren();
     scene.classList.remove('revealed');
     const back=lanes.map(lane=>'<div class="back duoPortrait">'+
@@ -632,7 +654,9 @@ $('close').onclick=()=>$('panel').close();
       });
       cards.append(...nodes);
       last=pair;
-      summary.textContent=lookup.get(pair.adc).name+' + '+lookup.get(pair.support).name+' · '+(100*pair.wins/pair.games).toFixed(2)+'% побед вместе · '+pair.games.toLocaleString('ru')+' игр'+(pair.games<500?' · малая выборка':'')+(data.partial?' · неполные данные':'')+' · '+(data.archive?'архив ':'патч ')+data.patch;
+      summary.textContent=lookup.get(pair.adc).name+' + '+lookup.get(pair.support).name+' · '+(100*pair.wins/pair.games).toFixed(2)+'% побед вместе · '+pair.games.toLocaleString('ru')+' игр'+(pair.games<500?' · малая выборка':'')+(data.partial?' · неполные данные':'')+' · ';
+      shownPool={patch:data.patch,archive:data.archive,label:document.createTextNode('')};
+      summary.append(shownPool.label);markResult();
       const tip=document.createElement('p');
       tip.textContent=advice[pair.adc]||({Braum:'После замедления Q Браума атакуйте отмеченную цель.',Thresh:'Дождитесь попадания Q Треша, прежде чем сближаться.',Blitzcrank:'Освободите линию от миньонов для Q Блицкранка.'}[pair.support]||'');
       if(tip.textContent)tip.textContent+=' · Умения Riot Data Dragon';

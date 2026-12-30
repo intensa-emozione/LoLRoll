@@ -22,7 +22,8 @@ async function kit(id,patch){
     if(cache.size>=40)cache.delete(cache.keys().next().value);
     const job=json('cdn/'+patch+'/data/ru_RU/champion/'+id+'.json').then(data=>{
       const c=data.data?.[id];
-      if(c?.id!==id||!Array.isArray(c.spells)||c.spells.length!==4||!c.passive||data.version!==patch)throw Error('champion');
+      if(c?.id!==id||data.version!==patch||!Array.isArray(c.spells)||c.spells.length!==4||
+         ![c.passive,...c.spells].every(s=>s&&typeof s==='object'&&!Array.isArray(s)))throw Error('champion');
       return {patch,c};
     }).catch(e=>{if(cache.get(key)===job)cache.delete(key);throw e});
     cache.set(key,job);
@@ -221,6 +222,11 @@ async function browserGet(data,client,original){
   }
   return {text:lines.join(' ').replace(/Фишбоунса/gi,'ракетницы').replace(/Дравен/g,'Дрейвен'),provider:'MyMemory'};
 }
+// A quota pause can last a full day. A timer must not keep an old guide alive.
+function tipDue(ref){
+  const btn=ref.deref();
+  if(btn?.isConnected)btn.dispatchEvent(new Event('lolroll:tip-due'));
+}
 async function localTip(box,data,active,retry){
   const {original,client,retryAt}=data.laneTip;
   if(!original||typeof original!=='string'||original.length>2400||/[<>{}@]|https?:|www\./i.test(original))return;
@@ -271,9 +277,10 @@ async function localTip(box,data,active,retry){
   if(!active()||!box.isConnected)return;
   if(result.text)return show(result);
   label.textContent='OP.GG · перевод временно недоступен. Повтор после '+new Date(result.retryAt).toLocaleTimeString('ru-RU')+'. ';
-  setTimeout(()=>{
-    if(active()&&btn.isConnected){btn.disabled=false;retry(false)}
-  },Math.min(2147483647,Math.max(0,result.retryAt-Date.now()+250)));
+  btn.addEventListener('lolroll:tip-due',()=>{
+    if(active()){btn.disabled=false;retry(false)}
+  },{once:true});
+  setTimeout(tipDue,Math.min(2147483647,Math.max(0,result.retryAt-Date.now()+250)),new WeakRef(btn));
   if(result.state==='downloadable'||result.state==='downloading'){
     const download=el('button','Скачать языковой пакет и перевести в браузере');
     download.type='button';download.onclick=async()=>{
@@ -285,33 +292,51 @@ async function localTip(box,data,active,retry){
     box.append(download);
   }
 }
-function pairReport(root,data,champ,other,role,retry,active){
-  root.replaceChildren();
+function pairTip(box,data,champ,other,role,patch,active,attempt=0){
   const tip=data.laneTip;
-  if(tip?.lang==='ru'&&typeof tip.text==='string'&&!warning(tip.text)&&!/[a-z]{3}/.test(tip.text)&&tip.text.length>0&&tip.text.length<=6000){
-    const note=el('div'),line=el('p',tip.text);
-    line.lang=tip.lang;note.className='laneTip';
+  if(tip?.lang==='ru'&&typeof tip.text==='string'&&!warning(tip.text)&&!/[a-z]{3}/.test(tip.text)&&/[а-яё]{3}/i.test(tip.text)&&tip.text.length<=6000){
+    const line=el('p',tip.text);
+    line.lang=tip.lang;box.className='laneTip';
     const source=tip.machine?' · машинный перевод MyMemory':tip.translated?' · перевод':'';
-    note.append(el('b',champ.name+' × '+other.name+' · '+labels[role]),line,el('small','OP.GG'+source));
-    root.append(note);
-  }else if(tip){
-    const box=el('div'),btn=el('button','Повторить');
-    box.className='translationPending';
-    btn.type='button';btn.onclick=()=>retry(true);
-    box.append(el('small','OP.GG · перевод временно недоступен. '),btn);
-    root.append(box);
-    localTip(box,data,active,retry);
+    box.replaceChildren(el('b',champ.name+' × '+other.name+' · '+labels[role]),line,el('small','OP.GG'+source));
+    return;
   }
+  if(!tip?.pending||!tip.original){box.remove();return}
+  const btn=el('button','Повторить'),label=el('small','OP.GG · перевод временно недоступен. ');
+  // A translation retry must not clear the pair stats, reload Riot or reset the search.
+  async function retry(manual){
+    if(!active()||!btn.isConnected||btn.disabled||(!manual&&attempt>=2))return;
+    btn.disabled=true;
+    label.textContent='OP.GG · переводим совет… ';
+    try{
+      const next=await pairData(champ.id,role,other.id,patch);
+      if(active()&&btn.isConnected)pairTip(box,next,champ,other,role,patch,active,manual?0:attempt+1);
+    }catch{
+      label.textContent='OP.GG · перевод временно недоступен. ';
+      btn.disabled=false;
+    }
+  }
+  box.className='translationPending';
+  btn.type='button';btn.onclick=()=>retry(true);
+  box.replaceChildren(label,btn);
+  localTip(box,data,active,retry);
+}
+function pairReport(root,data,champ,other,role,patch,active){
+  const box=el('div');
+  root.replaceChildren(box);
+  pairTip(box,data,champ,other,role,patch,active);
   const total=statsLine(data);
   if(!total){root.append(el('small','OP.GG · нет подтверждённой выборки этой пары на выбранной роли.'));return}
   root.append(el('strong','Победы · '+champ.name+' · '+total));
-  const patch=/^\d{1,2}\.\d{1,2}$/.test(data.guidePatch)?' · патч гайда '+data.guidePatch:'';
-  root.append(el('small','OP.GG'+patch+' · период выборки отдельно не указан'));
-  if(data.core?.items?.length&&statsLine(data.core)){
+  const guidePatch=/^\d{1,2}\.\d{1,2}$/.test(data.guidePatch)?' · патч гайда '+data.guidePatch:'';
+  root.append(el('small','OP.GG'+guidePatch+' · период выборки отдельно не указан'));
+  const names=x=>typeof x==='string'&&x.trim().length>0;
+  const items=data.core?.items,trees=data.runes?.trees;
+  if(Array.isArray(items)&&items.length&&items.every(i=>names(i?.name))&&data.core.games<=data.games&&statsLine(data.core)){
     const col=el('div');col.append(el('b','Предметы против соперника'),el('p',data.core.items.map(i=>i.name).join(' → ')),el('small','Победы со сборкой '+statsLine(data.core)));
     root.append(col);
   }
-  if(data.runes?.trees?.length&&statsLine(data.runes)){
+  if(Array.isArray(trees)&&trees.length&&trees.every(t=>Array.isArray(t)&&t.length>1&&t.every(names))&&data.runes.games<=data.games&&statsLine(data.runes)){
     const col=el('div');col.append(el('b','Руны против соперника'));
     for(const [tree,...names] of data.runes.trees)col.append(el('p',tree+' · '+names.join(' / ')));
     col.append(el('small','Победы с рунами '+statsLine(data.runes)));root.append(col);
@@ -332,7 +357,7 @@ export function matchup(root,champ,role){
     generation++;selected=null;reset.hidden=caption.hidden=report.hidden=true;
     results.replaceChildren();info.replaceChildren();tactic.replaceChildren();
   }
-  function select(other,attempt=0){
+  function select(other){
     clear();selected=other.id;tactic.hidden=false;
     input.value=other.name;reset.hidden=report.hidden=caption.hidden=false;
     caption.textContent='↓ Базовый гайд · '+champ.name+' · '+labels[role]+' · все соперники';
@@ -340,9 +365,7 @@ export function matchup(root,champ,role){
     const turn=generation,patch=sharedRoster.catalog?.patch;
     const active=()=>turn===generation&&root.isConnected;
     pairData(champ.id,role,other.id,patch).then(data=>{
-      if(active())pairReport(info,data,champ,other,role,manual=>{
-        if(active()&&(manual||attempt<2))select(other,manual?0:attempt+1);
-      },active);
+      if(active())pairReport(info,data,champ,other,role,patch,active);
     }).catch(()=>{if(active())info.textContent='OP.GG не вернул статистику этой пары. Ниже доступен базовый гайд.'});
     kit(other.id,patch).then(({c,patch})=>{
       if(!active())return;

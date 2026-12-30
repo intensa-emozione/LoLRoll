@@ -37,6 +37,21 @@ run('signed ping, tampering and expired timestamp',async()=>{
   assert.equal(await send(1,0,'ping',{},undefined,true),401);
   assert.equal(await send(1,0,'ping',{},'1600000000'),401);
 });
+run('help is private and never starts voice discovery or replaces the channel panel',async()=>{
+  let lookups=0;
+  const {send,restart,share}=fixture(Date,async()=>{lookups++;return [{id:id(1)}]});
+  const help={options:[{name:'mode',value:'help'}]};
+  const answer=await send(1,0,null,help);
+  assert.equal(answer.type,4);assert.equal(answer.data.flags,64);
+  assert.match(answer.data.content,/Крутить/);
+  assert.equal(lookups,0);
+  assert.equal((await restart()).data.flags,32768);
+  assert.equal((await send(1,0,'roll')).type,7);
+  const current=await share();
+  assert.equal((await restart(2,help)).data.content,answer.data.content);
+  assert.equal(await share(),current);
+  assert.equal(lookups,2);
+});
 function team(n){
   const values=Array.from({length:n-1},(_,j)=>id(j+2));
   const users={},members={};

@@ -62,6 +62,16 @@ const ok={'access-control-allow-origin':'*'};
       await cards.last().press('Space');
       await p.waitForSelector('#snapGuide [data-champ="'+players[n-1].id+'"] .buildGrid');
       assert.deepEqual(guides.at(-1),players[n-1]);
+      if(n===5){
+        const search=p.locator('#snapGuide .versus input');
+        await search.fill('Ahri');
+        await p.evaluate(()=>new Promise(resolve=>{
+          document.addEventListener('lolroll:roster',()=>resolve(),{once:true});
+          window.dispatchEvent(new Event('online'));
+        }));
+        assert.equal(await search.inputValue(),'Ahri');
+        assert(await search.evaluate(el=>el===document.activeElement));
+      }
       await p.keyboard.press('Escape');
       assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth&&!spinning&&!prefs.history.length));
       assert(await p.evaluate(k=>![JSON.stringify(localStorage),JSON.stringify(sessionStorage),document.body.innerText].some(s=>s.includes(k)),key));

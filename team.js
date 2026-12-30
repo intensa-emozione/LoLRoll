@@ -2,13 +2,31 @@
 const roomRules=(()=>{
   let roles,bans,editable,onlyBanned,teamSize,save,shown,busy;
   const hint=()=>'Минимум ролей — '+teamSize+'. Сохранение сбросит текущий результат.';
+  function enoughLanes(pool){
+    // Reassign flexible champions when a later role has no other candidate.
+    const assigned=new Map();
+    function take(role,seen){
+      for(const champ of pool){
+        if(!champ.roles.includes(role)||seen.has(champ))continue;
+        seen.add(champ);
+        if(!assigned.has(champ)||take(assigned.get(champ),seen)){
+          assigned.set(champ,role);
+          return true;
+        }
+      }
+      return false;
+    }
+    for(const role of roles)if(take(role,new Set())&&assigned.size===teamSize)return true;
+    return false;
+  }
   function counts(){
     $('roleCount').textContent=roles.size+' из 5';
     $('onlyBanned').textContent='Запрещено · '+bans.size;
     $('onlyBanned').setAttribute('aria-pressed',onlyBanned);
     const pool=champions.filter(c=>!bans.has(c.id)&&c.roles.some(r=>roles.has(r)));
     const reason=roles.size<teamSize?'Минимум ролей — '+teamSize+'.':
-      bans.size>256?'Допустимо до 256 запретов.':pool.length<teamSize?'Слишком мало чемпионов для команды.':'';
+      bans.size>256?'Допустимо до 256 запретов.':pool.length<teamSize?'Слишком мало чемпионов для команды.':
+      !enoughLanes(pool)?'В списке не хватает чемпионов для разных ролей.':'';
     const missing=[...bans].filter(id=>!lookup.has(id)).length;
     $('ruleNote').textContent=missing?'В списке недоступны '+missing+' карт. Закройте правила и откройте снова для обновления.':editable?reason||hint():'Правила меняет ведущий. Запрещённые чемпионы отмечены галочкой.';
     $('applyRules').disabled=!!reason||busy||!!missing;

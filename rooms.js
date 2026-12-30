@@ -57,7 +57,7 @@ function showLobby(code=''){
 $('rooms').onclick=()=>showLobby();
 $('closeLobby').onclick=()=>$('lobby').close();
 $('lobby').onclose=()=>{
-  clearTimeout(retryTimer);restoring=null;joinRetry=null;
+  clearTimeout(retryTimer);restoring=null;
   $('restoreStatus').hidden=true;
   $('alias').disabled=$('code').disabled=$('connect').disabled=false;
   if(!session)cleanURL();
@@ -70,16 +70,20 @@ function cleanURL(){
 function depart(message){
   clearTimeout(pollTimer);cancelAnimationFrame(animId);
   lens?.close();lens=null;stopIntro();stopSparkle();stopClip();connection(false);
-  $('rules').close();$('lineup').hidden=true;
+  $('rules').close();$('panel').close();$('lineup').hidden=true;
   session=null;room=null;latency=Infinity;lockedClock=undefined;doneRound=null;
-  remember('team',null);setMode(false);cleanURL();$('teamCards').replaceChildren();
+  remember('team',null);setMode(false);cleanURL();
+  // A removal during a spin must also release the roster sync lock.
+  $('teamCards').classList.remove('rolling','complete','settled','canReroll');
+  $('teamCards').replaceChildren();$('teamGuides').replaceChildren();
+  $('lineup').replaceChildren();$('roomCode').textContent='';
   $('roomHint').textContent='';
   if(message)sharedRoster.notify(message);
 }
 async function request(action,s,extra={}){
   const before=performance.now();
   const response=await fetch(sharedRoster.api+'/rooms',{
-    method:'POST',credentials:'omit',referrerPolicy:'no-referrer',cache:'no-store',
+    method:'POST',credentials:'omit',referrerPolicy:'no-referrer',cache:'no-store',redirect:'error',
     body:JSON.stringify({action,code:s.code,token:s.token,round:room?.round?.id,seq:room?.seq,
       compact:action==='state'&&s===session&&room?1:undefined,...extra}),
     signal:AbortSignal.timeout(9000)
@@ -118,6 +122,7 @@ async function poll(){
   }finally{if(polling===s)polling=null}
 }
 function enter(s,data){
+  joinRetry=null;
   connection(false);session={...s,code:data.code};remember('team',JSON.stringify(session));
   history.replaceState(null,'',location.pathname+'?room='+session.code);
   setMode(true);update(data);plan(350);
@@ -134,7 +139,7 @@ $('roomForm').onsubmit=async e=>{
     ?joinRetry.token:crypto.randomUUID();
   const s={code,token};
   joinRetry=code?{...s,name}:null;
-  actionPending=true;$('connect').disabled=true;$('closeLobby').disabled=true;
+  actionPending=true;$('alias').disabled=$('code').disabled=$('connect').disabled=$('closeLobby').disabled=true;
   $('connect').textContent='Подключение…';failure('');
   try{
     const data=await request(code?'join':'create',s,{name});
@@ -143,7 +148,12 @@ $('roomForm').onsubmit=async e=>{
     if(err.status>=400&&err.status<500)joinRetry=null;
     failure(err.reason?err.message:'Не удалось подключиться. Проверьте сеть.');
   }
-  finally{actionPending=false;$('connect').disabled=$('closeLobby').disabled=false;$('code').oninput()}
+  finally{
+    actionPending=false;$('alias').disabled=$('code').disabled=$('connect').disabled=$('closeLobby').disabled=false;
+    $('code').oninput();
+    // A compact poll may never rerender this room until someone else joins.
+    if(session)buttons();
+  }
 };
 $('lobby').oncancel=e=>{if(actionPending)e.preventDefault()};
 async function action(op,extra={}){
@@ -156,7 +166,12 @@ async function action(op,extra={}){
     connection(false);update(data);
     if(op==='configure')$('rules').close();
   }catch(e){
-    if(op==='leave'||['removed','missing'].includes(e.reason))return depart();
+    if(['removed','missing'].includes(e.reason))return depart(e.message);
+    if(op==='leave'){
+      // The server might still have our seat. Allow a retry in this tab only.
+      joinRetry={...session,name:room.players.find(p=>p.id===room.me)?.name};
+      return depart('Не удалось подтвердить выход. Для повторного входа используйте тот же ник.');
+    }
     if(!e.reason)connection(true);
     const message=e.reason?e.message:'Не удалось связаться с комнатой.';
     if($('rules').open)$('ruleNote').textContent=message;
@@ -214,6 +229,26 @@ function update(next){
   if(change)render();
   buttons();
 }
+function fillGuides(picks){
+  const guides=$('teamGuides');
+  let index=0;
+  for(const {champ,role} of picks){
+    if(!defaults.has(champ.id))continue;
+    const next=guides.children[index++];
+    if(next?.dataset.champ===champ.id)continue;
+    matchups.guide(guides,champ,role);
+    if(next){
+      // Fill a delayed catalog entry in pick order without closing other guides.
+      next.before(guides.lastElementChild);
+      guides.querySelector('.guideSpace')?.remove();
+    }
+  }
+  matchups.reserve(guides,room.players.length);
+}
+document.addEventListener('lolroll:roster',()=>{
+  if(room?.round&&room.round.id===doneRound&&$('teamGuides').querySelector('.guideSpace'))
+    fillGuides(room.round.picks);
+});
 function render(){
   cancelAnimationFrame(animId);
   lens?.close();lens=null;
@@ -309,7 +344,7 @@ function render(){
     }
     cards.append(column);
   }
-  if(!round)return;
+  if(!round){stopIntro();stopSparkle();stopClip();return}
   if(fresh){prepareIntro();stopIntro();stopSparkle();stopClip();cards.classList.add('rolling')}
   let phase='',lastTick=0;
   function animate(){
@@ -348,8 +383,7 @@ function render(){
     }
     const current=round.picks.filter(p=>room.players.some(player=>player.id===p.id));
     guides.replaceChildren();
-    for(const result of current)matchups.guide(guides,result.champ,result.role);
-    matchups.reserve(guides,room.players.length);
+    fillGuides(current);
     showLineup(current);
     const mine=current.find(p=>p.id===room.me);
     if(mine&&(!round.changedPlayer||round.changedPlayer===room.me)){

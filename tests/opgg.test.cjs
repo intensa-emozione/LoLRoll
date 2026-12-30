@@ -3,11 +3,17 @@ const assert=require('node:assert/strict');
 const isolated=require('./worker.cjs');
 const dir=process.env.LOLROLL_WORKER;
 const scenario=dir?test:test.skip;
-function setup(t){
-  let count=0,time=Date.now(),mode='sse';
+function setup(t,cards){
+  let count=0,time=Date.now(),mode='sse',runeFiles=0;
   class Clock extends Date{static now(){return time}}
-  const worker=isolated(dir,{changes:[],version:'0'},'temporary',Clock);
+  const files=new Map();
+  if(cards)files.set('catalog/riot-op-default-default-all-v1',{json:async()=>({cards,patch:'16.24.1'})});
+  const worker=isolated(dir,{changes:[],version:'0'},'temporary',Clock,undefined,undefined,files);
   t.mock.method(global,'fetch',async(url,options)=>{
+    if(mode==='badRunes'&&url.endsWith('runesReforged.json')){
+      runeFiles++;
+      return Response.json([{id:1,name:'Tree',slots:null},{id:2,name:'Branch',slots:[null,{runes:[null]},{runes:{}}]}]);
+    }
     count++;
     assert.equal(url,'https://mcp-api.op.gg/mcp');
     const args=JSON.parse(options.body).params.arguments;
@@ -24,10 +30,17 @@ class Trends: win
 class Win: version,created_at
 
 LolGetChampionAnalysis("Ари","MID",Data([WeakCounter(800,"Мэл",4864,0.48,0.52),WeakCounter(50,"Свейн",101,0.48,0.52)],Synergies([Jungle(950,"Наафири",2521,1363,0.54)]),Trends(Win("16.24","${date}"))))`;
-    if(mode==='build'){
+    if(mode==='wrongNumbers'){
+      text=text.replace('[WeakCounter(800','[WeakCounter(950,"Мэл",500,0.4,0.6),WeakCounter(800')
+        .replace('[Jungle(950','[Jungle(800,"Наафири",500,300,0.6),Jungle(950');
+    }
+    if(mode==='build'||mode==='badRunes'){
       assert(args.desired_output_fields.includes('data.summary.positions[].stats.{play,win_rate,pick_rate,ban_rate}'));
       text=text.replace('class Data: weak_counters','class Summary: positions\nclass Position: name,stats\nclass Stats: play,win_rate\nclass CoreItems: ids,ids_names,play,win,pick_rate\nclass Skills: order,play,win\nclass Data: summary,core_items,skills,weak_counters')
         .replace('Data([WeakCounter','Data(Summary([Position("TOP",Stats(500,0.3)),Position("MID",Stats(9400,0.51))]),CoreItems([1234],["Тест"],300,165,0.4),Skills(["W","Q","E"],350,180),[WeakCounter');
+      if(mode==='badRunes')text=text
+        .replace('class Data: summary','class Runes: primary_page_name,primary_rune_names,secondary_page_name,secondary_rune_names,play,win\nclass Data: runes,summary')
+        .replace('Data(Summary(', 'Data(Runes("Tree",["One"],"Branch",["Two"],600,312),Summary(');
     }
     if(mode==='invalid')text+=';bad()';
     if(mode==='wrong')text=text.replace('"MID"','"TOP"');
@@ -38,7 +51,7 @@ LolGetChampionAnalysis("Ари","MID",Data([WeakCounter(800,"Мэл",4864,0.48,0
     return mode==='sse'?new Response('event: message\r\ndata: '+rpc+'\r\n\r\n',{headers:{'content-type':'text/event-stream'}}):new Response(rpc);
   });
   const call=(query='id=Ahri&role=3')=>worker.fetch(new Request('https://test.invalid/matchups?'+query));
-  return {call,count:()=>count,advance:()=>time+=1800001,set:value=>mode=value};
+  return {call,count:()=>count,runeFiles:()=>runeFiles,advance:()=>time+=1800001,set:value=>mode=value};
 }
 scenario('MCP compact data, role, SSE, cache, deduplication and JSON refresh',async t=>{
   const api=setup(t);
@@ -76,6 +89,29 @@ scenario('position-specific totals differ from the build sample',async t=>{
   assert.equal(data.build.coreGames,300);
   assert.deepEqual(data.build.first,['W','Q','E']);
   assert.equal(api.count(),1);
+});
+
+scenario('guide rows with mismatched Riot IDs do not displace the correct counter and ally',async t=>{
+  const api=setup(t,[{id:'Ahri',name:'Ари',riotId:'103'},{id:'Mel',name:'Мэл',riotId:'800'},
+    {id:'Naafiri',name:'Наафири',riotId:'950'}]);
+  api.set('wrongNumbers');
+  const data=await (await api.call()).json();
+  assert.deepEqual(data.counters,[{id:'Mel',games:4864,percent:52}]);
+  assert.deepEqual(data.allies,[{id:'Naafiri',games:2521,percent:54}]);
+});
+
+scenario('guide survives malformed Riot rune slots and nested rune arrays',async t=>{
+  const api=setup(t);api.set('badRunes');
+  const response=await api.call();
+  assert.ok(api.runeFiles()>0);
+  assert.equal(response.status,200);
+  const data=await response.json();
+  assert.equal(data.build.runes,undefined);
+  assert.equal(data.build.games,9400);
+  assert.equal(data.build.corePercent,55);
+  assert.deepEqual(data.build.first,['W','Q','E']);
+  assert.deepEqual(data.counters,[{id:'Mel',games:4864,percent:52}]);
+  assert.deepEqual(data.allies,[{id:'Naafiri',games:2521,percent:54}]);
 });
 
 scenario('role rates, distinct orders, measured late items, runes and supported combos',()=>{

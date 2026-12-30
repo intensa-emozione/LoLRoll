@@ -38,6 +38,7 @@
   }
   function show(picks){
     let waiting=picks.some(p=>!lookup.has(p.id));
+    let activeGuide;
     state.hidden=true;
     const buttons=picks.map((_,index)=>{
       const card=document.createElement('button');
@@ -50,6 +51,9 @@
       selected=index;
       buttons.forEach((card,i)=>card.setAttribute('aria-pressed',String(i===index)));
       const {id,role}=picks[index],champ=lookup.get(id);
+      // Refresh names and portraits without discarding the user's open matchup.
+      if(champ&&activeGuide===id)return;
+      activeGuide=champ?id:undefined;
       guide.replaceChildren();
       if(!champ)guide.textContent=waiting?'Загружаем общий каталог…':'Карта отсутствует в загруженном каталоге.';
       else if(!defaults.has(id))guide.textContent='Пользовательская карта · В OP.GG нет статистики этой карты.';
@@ -72,8 +76,11 @@
     function update(){clearTimeout(timeout);ready()}
     document.addEventListener('lolroll:roster',update);
     render();
+    let expiryTimer;
     const check=()=>{
-      if(Date.now()<deadline)return;
+      clearTimeout(expiryTimer);
+      const left=deadline-Date.now();
+      if(left>0){expiryTimer=setTimeout(check,Math.min(left,2147483647));return}
       clearTimeout(timeout);
       document.removeEventListener('lolroll:roster',update);
       window.removeEventListener('pageshow',check);
@@ -82,7 +89,7 @@
     };
     document.addEventListener('visibilitychange',check);
     window.addEventListener('pageshow',check);
-    setTimeout(check,Math.max(0,deadline-Date.now()));
+    check();
   }
   async function load(){
     if(ids.length!==1||!/^[a-f0-9]{32}$/i.test(ids[0]))return message('Некорректная ссылка на результат.');

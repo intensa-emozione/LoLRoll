@@ -81,6 +81,21 @@ check('Duo: malformed identity, lane or missing list cannot replace a complete s
     assert(old.archive);assert.deepEqual(old.rows,good.rows);
   }
 });
+check('Duo: an archived lane catalog does not delay a healthy replacement',async()=>{
+  const f=fixture(1),good=await f.read();
+  f.catalog.patch='16.25.1';
+  f.catalog.statsAt=good.at;
+  f.patch='16.25';
+  const archive=await f.read();
+  assert(archive.archive);
+  assert.deepEqual(archive.rows,good.rows);
+  assert.equal(f.calls.length,1);
+  delete f.catalog.statsAt;
+  const recovered=await f.read();
+  assert.equal(recovered.patch,'16.25');
+  assert(!recovered.archive&&!recovered.partial);
+  assert.equal(f.calls.length,2);
+});
 check('Duo: migration never presents legacy top as complete or keeps weak pairs',async()=>{
   const f=fixture(1);
   const old={patch:'16.24',at:Date.now(),rows:[{adc:'A',support:'N',games:1000,wins:510},

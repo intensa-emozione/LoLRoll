@@ -46,7 +46,8 @@ async function open(suffix='',width=1366,height=768,reducedMotion='no-preference
       return route.fulfill({path:path.join(clientRoot,name.endsWith('/')||!name?name+'index.html':name)});
     }
     if(!url.startsWith(api+'/'))return route.abort();
-    if(url.startsWith(api+'/matchups?'))return route.fulfill({status:503,headers:{'access-control-allow-origin':'*'},json:{}});
+    if(url.startsWith(api+'/matchups?')||url===api+'/sales'||url===api+'/player')
+      return route.fulfill({status:503,headers:{'access-control-allow-origin':'*'},json:{}});
     if(offline.has(p))return route.abort();
     const headers={'access-control-allow-origin':new URL(site).origin};
     if(url.startsWith(api+'/portrait/')&&special.image&&url===api+'/'+special.image)return route.fulfill({headers,path:process.env.LOLROLL_PORTRAIT});
@@ -118,7 +119,7 @@ async function solo(){
   for(const s of ['#motion','#sound'])assert.equal(await p.getAttribute(s,'aria-pressed'),'false');
   await p.keyboard.press('Space');await p.waitForSelector('.won');
   assert(await p.evaluate(()=>{const e=prefs.history[0];return e.r===1&&matches(lookup.get(e.id),prefs)}));
-  await p.evaluate(()=>openPool());await p.fill('#search','тестовая карта');
+  await p.click('#amount');await p.fill('#search','тестовая карта');
   await p.getByText('Только найденные').click();await p.click('#close');
   await p.click('#spin');await p.waitForSelector('.won[data-legend]');
   assert.equal(clips.length,0);assert.equal(intros.length,0);
@@ -157,7 +158,7 @@ async function solo(){
   await standard.close();
   const small=await open('',320,640,'reduce');
   assert.equal(await small.getAttribute('#motion','aria-pressed'),'false');
-  await small.evaluate(()=>openPool());await small.fill('#search','Aatrox');
+  await small.click('#amount');await small.fill('#search','Aatrox');
   await small.getByText('Только найденные').click();await small.click('#close');
   await small.click('#spin');await small.waitForSelector('#soloGuide .buildHead');
   assert.equal(await small.locator('#soloGuide a').count(),0);
@@ -177,6 +178,15 @@ async function offlineBuild(){
     p.on('pageerror',e=>errors.push(e));
     await p.route('https://**/*',r=>r.abort());
     await p.goto(require('node:url').pathToFileURL(path.resolve(name)).href);
+    if(name==='LolRoll.html'){
+      assert(await p.locator('.wordmark img').evaluate(img=>img.naturalWidth>0&&img.src.startsWith('data:image/png;')));
+      const loaded=()=>p.evaluate(()=>Object.values(Object.getOwnPropertyDescriptors(window.bundled)).filter(d=>d.value).length);
+      assert(await loaded()<=4);
+      await p.click('#stats');
+      await p.waitForFunction(()=>document.querySelector('#bookGrid img')?.naturalWidth>0);
+      assert(await loaded()<100);
+      await p.click('#bookClose');
+    }
     await p.evaluate(()=>{window.open=(...args)=>{window.link=args}});
     await p.click('#duo');
     assert.deepEqual(await p.evaluate(()=>window.link),[site+'?duo=1','_blank','noopener']);
@@ -230,6 +240,9 @@ async function party(){
   await host.context().grantPermissions(['clipboard-read','clipboard-write']);
   await host.click('#rooms');await host.fill('#alias','Лидер');await host.click('#connect');
   await host.waitForSelector('#team');
+  // With no new players the next polls are compact, with no UI redraw.
+  for(const id of ['quit','teamHistory','ruleButton'])assert(await host.isEnabled('#'+id),id);
+  assert(await host.isDisabled('#teamSpin'));
   assert.equal(await host.locator('.rune[aria-pressed=true]').count(),0);
   const code=await host.innerText('#roomCode');
   await host.click('#invite');
@@ -242,6 +255,7 @@ async function party(){
   assert.match(await guest.innerText('#lobbyError'),/занят/);
   await guest.fill('#alias','Игрок2');await guest.click('#connect');
   await guest.waitForSelector('#team');pages.push(guest);
+  assert(await guest.isEnabled('#quit'));
   const check=async n=>{
     await Promise.all(pages.map(p=>p.waitForFunction(n=>document.querySelectorAll('.member').length===n,n)));
     assert(await guest.isHidden('#teamSpin'));
@@ -330,6 +344,21 @@ async function party(){
   await host.waitForTimeout(600);assert.equal(clips.length,count);
   await host.click('#quit');await guest.waitForSelector('#teamSpin');
   assert.equal(await guest.locator('.member').count(),4);
+  assert.equal(await host.locator('#teamGuides > *').count(),0);
+  // Leave never reaches the server. Reconnecting with the same name must
+  // recover the existing seat and its host rights, even in a reopened lobby.
+  offline.add(guest);
+  await guest.click('#quit');await guest.waitForSelector('#team',{state:'hidden'});
+  offline.delete(guest);
+  await guest.click('#rooms');await guest.fill('#code',code);await guest.click('#connect');
+  await guest.waitForSelector('#teamSpin:enabled');
+  assert.equal(await guest.locator('.member').count(),4);
+  force=false;
+  await guest.click('#teamSpin');await guest.waitForSelector('#teamCards.rolling');
+  await guest.route(api+'/rooms',route=>route.fulfill({status:403,headers:{'access-control-allow-origin':'*'},json:{error:'removed'}}));
+  await guest.waitForSelector('#team',{state:'hidden'});
+  assert.equal(await guest.locator('#teamCards.rolling').count(),0);
+  assert.equal(await guest.locator('#teamGuides > *').count(),0);
   await Promise.all(pages.map(p=>p.close()));
   console.log('PASS invite link, duplicate/full, reload, reconnect, single legendary audio, host transfer');
 }
@@ -337,6 +366,8 @@ async function editor(){
   const p=await open('intensa-emozione/#'+checkKey);
   p.on('dialog',d=>d.accept());
   await p.click('#config');assert(!p.url().includes('#'));
+  await p.waitForSelector('#entries button:enabled');
+  assert(await p.locator('#entries [data-portrait]').count()>0);
   await p.fill('#find','тестовая карта');await p.click('#entries .row');
   assert(await p.isChecked('#legendary'));
   assert.equal(await p.inputValue('#clip'),'patokin');
@@ -386,9 +417,10 @@ async function rulesAndHistory(){
     await host.uncheck('#banList input[value="'+id+'"]');
   };
   await allow('Garen');await allow('Aatrox');
-  await host.click('#applyRules');
-  await host.waitForFunction(()=>document.querySelector('#ruleNote').textContent.includes('не хватает'));
+  assert(await host.isDisabled('#applyRules'));
+  assert.match(await host.innerText('#ruleNote'),/не хватает/);
   await allow('Azir');
+  assert(await host.isEnabled('#applyRules'));
   await host.fill('#banSearch','');
   await shot(host,'rules');
   await host.click('#applyRules');await host.waitForSelector('#rules',{state:'hidden'});
@@ -456,6 +488,32 @@ async function rulesAndHistory(){
     assert.equal(await p.locator('#list .row').count(),0);
   }
   await Promise.all(pages.map(p=>p.close()));
+  // A finished room can arrive before the first roster containing a new champion.
+  const {promise,resolve}=Promise.withResolvers();
+  const newcomer={id:'NextHero',name:'Новый герой',roles:[4],art:3,range:'ranged',damage:'AD'};
+  const late=await open('',1366,768,'reduce',root,async(route,headers)=>{
+    await promise;
+    return route.fulfill({headers,json:{version:'late-room',changes:[],
+      catalog:{patch:'17.1.1',at:Date.now(),cards:[newcomer]}}});
+  });
+  const finished={id:'old',start:Date.now()-10000,picks:[
+    {id:'a',champ:newcomer,role:4},{id:'b',champ:{id:'Ahri',name:'Ари',art:3},role:3}
+  ]};
+  await late.route(api+'/rooms',route=>{
+    const now=Date.now();
+    const json=route.request().postDataJSON().compact?{unchanged:true,received:now,now}:
+      {code:'ABCD2345',seq:1,me:'b',players:[{id:'a',name:'A'},{id:'b',name:'B'}],received:now,now,round:finished};
+    return route.fulfill({headers:{'access-control-allow-origin':'*'},json});
+  });
+  await late.click('#rooms');await late.fill('#alias','B');await late.fill('#code','ABCD2345');await late.click('#connect');
+  await late.waitForSelector('#teamCards.settled');
+  assert.equal(await late.locator('#teamGuides .buildHead').count(),1);
+  await late.click('#teamGuides .buildHead');
+  resolve();
+  await late.waitForSelector('#teamGuides [data-champ=NextHero]');
+  assert.deepEqual(await late.locator('#teamGuides .buildGuide').evaluateAll(list=>list.map(x=>x.dataset.champ)),['NextHero','Ahri']);
+  assert.equal(await late.locator('#teamGuides [data-champ=Ahri] .buildHead').getAttribute('aria-expanded'),'true');
+  await late.close();
   console.log('PASS UI rules, limited pool, invalid assignment, one-card reroll, reconnect, private history and clear');
 }
 async function audioEditor(){
@@ -566,20 +624,58 @@ async function catalogRecovery(){
     await p.route(api+'/roster*',r=>r.fulfill({headers:{'access-control-allow-origin':'*'},json:{
       ...snapshot,catalog:{patch:'18.1.1',at:at+Number(ready),stats:{},
         ...ready?{}:{statsAt:at-3600000,statsPatch:'17.9.1'},
-        cards:[{id:'NextHero',name:'Следующий',roles:ready?[3]:[],riotPortrait:true}]}
+        cards:[{id:'NextHero',name:'Следующий',roles:ready?[3,4]:[],riotPortrait:true}]}
     }}));
     await p.evaluate(()=>window.dispatchEvent(new Event('online')));
     await p.waitForFunction(()=>lookup.has('NextHero'));
     assert.equal(await p.evaluate(()=>pool.some(c=>c.id==='NextHero')),false);
+    await p.click('#amount');await p.fill('#search','Следующий');
+    assert.equal(await p.locator('#only').count(),0);
+    assert(await p.isDisabled('#toggle'));
+    await p.click('#close');
     await p.click('#stats');await p.fill('#bookQuery','Следующий');
     assert.match(await p.innerText('#metaStatus'),/архив при Riot 17.9.1/);
     await p.click('[data-champ="NextHero"]');await p.getByText('Роли ещё не опубликованы.').waitFor();
+    await p.goto(site+path+'?catalog=1&champion=NextHero&role=4');
+    await p.getByText('Роли ещё не опубликованы.').waitFor();
     ready=true;await p.evaluate(()=>window.dispatchEvent(new Event('online')));
     await p.waitForSelector('#bookRoles button[value="3"]');
+    await p.waitForSelector('#bookRoles button[value="4"][aria-pressed=true]');
+    assert.equal(new URL(p.url()).searchParams.get('role'),'4');
     assert.equal(await p.evaluate(()=>pool.some(c=>c.id==='NextHero')),true);
-    assert.doesNotMatch(await p.textContent('#metaStatus'),/архив/);await p.close();
+    assert.doesNotMatch(await p.textContent('#metaStatus'),/архив/);
+    await p.click('#bookClose');await p.click('#amount');await p.fill('#search','Следующий');
+    assert(await p.isEnabled('#only'));await p.close();
   }
   console.log('PASS Riot-only cards, archive age, verified role recovery on both pages');
+}
+async function sharedPreferences(){
+  const first=await open('',1366,768,'reduce');
+  await first.waitForFunction(()=>lookup.size===174);
+  const opened=first.waitForEvent('popup');
+  await first.evaluate(()=>{window.open()});
+  const second=await opened;
+  try{
+    await second.goto(site+'intensa-emozione/');
+    await second.waitForFunction(()=>lookup.size===174);
+    await first.click('#amount');await first.fill('#search','Aatrox');
+    await first.click('#only');await first.click('#close');
+    await first.click('#spin');await first.waitForSelector('#stage.won');
+    await second.route(api+'/roster*',r=>r.fulfill({headers:{'access-control-allow-origin':'*'},
+      json:{...snapshot,version:randomUUID(),changes:[{...special,name:'Другая карта'}]}}));
+    await second.evaluate(()=>window.dispatchEvent(new Event('online')));
+    await second.waitForFunction(()=>champions.some(c=>c.name==='Другая карта'));
+    await second.click('#sound');await second.click('#spin');await second.waitForSelector('#stage.won');
+    await first.reload();await first.click('#solo');
+    assert.equal(await first.getAttribute('#sound','aria-pressed'),'false');
+    assert.deepEqual(await first.evaluate(()=>pool.map(c=>c.id)),['Aatrox']);
+    await first.click('#past');assert.equal(await first.locator('#list .row').count(),2);
+    await first.click('#clear');await first.click('#clear');await first.click('#close');
+    await second.click('#sound');
+    await first.reload();await first.click('#solo');await first.click('#past');
+    assert.equal(await first.locator('#list .row').count(),0);
+  }finally{await second.close();await first.close()}
+  console.log('PASS two tabs, pool, history, clearing and independent sound changes');
 }
 async function catalogSync(){
   let requests=0;
@@ -590,7 +686,7 @@ async function catalogSync(){
     if(n===2)return route.abort();
     return route.fulfill({headers,json:n===1?data:{...data,version:randomUUID()}});
   });
-  await p.evaluate(()=>openPool());
+  await p.click('#amount');
   await p.fill('#search','Патокин');
   assert.match(await p.innerText('#rosterStatus'),/Загружаем/);
   await p.waitForSelector('#list .star');
@@ -617,7 +713,7 @@ async function guideRace(){
     const spell={name:'Умение',description:'<b>Текст</b><br>умения',cooldown:[10,8,6],cost:[20,20,20]};
     return r.fulfill({headers,json:{version:'16.24.1',data:{Aatrox:{
       id:'Aatrox',partype:'Мана',stats:{attackrange:150,armor:30},passive:{name:'Пассивное',description:'{{ broken }}'},
-      spells:[spell,spell,spell,spell]
+      spells:[kits===1?null:spell,spell,spell,spell]
     }}}});
   });
   let release,started;
@@ -631,8 +727,8 @@ async function guideRace(){
     if(role===1){started();await block}
     await route.fulfill({headers:{'access-control-allow-origin':'*'},json:{
       id,role,tier:'emerald_plus',patch:'16.24',build:{games:1200,percent:role===1?46:53,boots:[{id:3006,name:'Обувь'}],
-        options:[4,5,6].map(slot=>({slot,choices:[{id:3006,name:'Вариант',games:99,percent:53}]})),
-        runes:[['Ветка','Руна']],combos:['Q → E']}
+        options:[4,5,6].map(slot=>({slot,choices:[{id:3006,name:'Вариант',games:99,percent:53},{id:3007,name:'Без выборки'}]})),
+        core:[null],runes:[['Ветка','Руна']],runeStats:{games:0},orders:[{}],combos:[null,'Q → E']}
     }});
   });
   const result=role=>p.evaluate(role=>{
@@ -645,7 +741,13 @@ async function guideRace(){
   assert.deepEqual(await anchors(p),stable);
   await p.click('.buildHead');
   await p.getByText('Загружаем данные OP.GG…').waitFor();
+  await p.getByText('Riot · описание умений временно недоступно.').waitFor();
+  await p.fill('.versus input','Ари');
+  await p.click('.buildHead');
+  await p.click('.buildHead');
   await p.waitForSelector('.skillToggle');
+  assert.equal(await p.inputValue('.versus input'),'Ари');
+  assert.equal(await p.locator('.versus input').count(),1);
   assert.equal(await p.getAttribute('.skillToggle','aria-expanded'),'false');
   await p.press('.skillToggle','Enter');
   await p.waitForSelector('.skillSet');
@@ -668,10 +770,11 @@ async function guideRace(){
   assert.equal(await p.getAttribute('.skillToggle','aria-expanded'),'false');
   await p.press('.skillToggle','Enter');
   await p.waitForSelector('.skillSet');
-  assert.equal(kits,1);
+  assert.equal(kits,2);
   assert.deepEqual(await p.locator('.buildGroup>h3').allTextContents(),['Предметы','Руны','План игры']);
   assert.equal(await p.locator('.equipment .gearOptions>div').count(),3);
   assert.match(await p.innerText('.equipment'),/малая выборка/);
+  assert.doesNotMatch(await p.innerText('.buildGrid'),/Без выборки|undefined|null|NaN/);
   assert.equal(await p.locator('.kit>.skillFold:last-child').count(),1);
   await p.waitForFunction(()=>document.querySelector('.guideFold').getAnimations().length===0);
   assert.equal(await p.locator('.buildGuide a').count(),0);
@@ -858,9 +961,12 @@ async function lateDuo(){
     await p.getByText('Метовых пар: 0',{exact:true}).waitFor();
     release();
     await p.getByText('Метовых пар: 1',{exact:true}).waitFor();
+    await p.click('#duoSpin');await p.waitForSelector('#duoScene.revealed');
+    assert.match(await p.innerText('#duoSummary'),/патч 16.24/);
     version=1;
     await p.evaluate(()=>window.dispatchEvent(new Event('online')));
     await p.getByText('Метовых пар: 1 · архив 16.24',{exact:true}).waitFor();
+    assert.match(await p.innerText('#duoSummary'),/архив 16.24/);
     await p.click('#duoSpin');await p.waitForSelector('#duoScene.revealed');
     assert.match(await p.innerText('#duoSummary'),/Новый герой.*51.00%.*архив 16.24/);
     assert.equal(calls,1);
@@ -983,7 +1089,7 @@ async function matchupFlow(){
   await p.evaluate(()=>Object.defineProperty(window,"Translator",{configurable:true,value:undefined}));
   await p.waitForFunction(()=>lookup.size===174);
   assert.equal(await p.textContent('#duo'),'Дуо на бот 🫛');
-  let release;
+  let release,tipRequests=0;
   const delay=new Promise(r=>release=r),calls=[];
   await p.route(api+'/matchups?*',async route=>{
     const url=new URL(route.request().url()),id=url.searchParams.get('id'),role=Number(url.searchParams.get('role'));
@@ -993,6 +1099,14 @@ async function matchupFlow(){
     calls.push([id,role,opponent]);
     if(opponent==='Zed')await delay;
     if(opponent==='Swain')return route.fulfill({headers,status:503,json:{}});
+    if(opponent==='Lux'){
+      tipRequests++;
+      if(tipRequests===2)return route.fulfill({headers,status:503,json:{}});
+      const laneTip=tipRequests===1?{pending:true,original:'Avoid the binding.',retryAt:Date.now()+1200}:
+        {lang:'ru',text:'Уклоняйтесь от связывания.'};
+      return route.fulfill({headers,json:{id,role,opponent,laneTip,games:800,wins:400,
+        core:{items:[{name:'Ботинки'}],games:160,wins:88},runes:{trees:[null],games:240,wins:120}}});
+    }
     const laneTip=opponent==='Yasuo'?{pending:true,original:'Wait until the wall drops to cast Q.',client:'f'.repeat(64)}:opponent==='Sylas'?{lang:'ru',translated:true,machine:true,text:'Сохраните E до рывка Сайласа. QSS '+ 'Противник отступает. '.repeat(32)}:{lang:'en',text:'Save E for a dash.'};
     await route.fulfill({headers,json:{id,role,opponent,laneTip,...(opponent==='Garen'?{}:{games:1000,wins:opponent==='Zed'?410:520})}});
   });
@@ -1029,6 +1143,18 @@ async function matchupFlow(){
     await p.getByText('Дождитесь исчезновения стены перед Q.').waitFor();
     await p.click('.versus button:visible');
   }
+  assert.equal(gets,1);
+  await input.fill('Lux');await input.press('Enter');
+  const report=p.locator('.pairReport'),retry=report.getByRole('button',{name:'Повторить'});
+  await report.getByText(/Победы · Ари · 50%/).waitFor();
+  await p.waitForFunction(()=>document.querySelector('.translationPending button:enabled'));
+  assert.equal(tipRequests,2);
+  assert.match(await report.innerText(),/Победы со сборкой 55%/);
+  assert.equal(await p.locator('#bookGuide .buildGrid').count(),1);
+  await retry.click();
+  await report.getByText('Уклоняйтесь от связывания.').waitFor();
+  assert.equal(tipRequests,3);
+  assert.match(await report.innerText(),/Победы · Ари · 50%/);
   assert.equal(gets,1);
   await p.click('#bookClose');await p.close();
   console.log('PASS matchup search, late reply, reset, cache, partial coverage and mobile');
@@ -1092,6 +1218,7 @@ async function playerFlow(){
     assert.equal(r.request().method(),'POST');assert.equal(body.region,body.id==='NewPlayer#321'?'EUW':'RU');
     calls.push(body.mode);
     if(body.id==='Wrong#404')return r.fulfill({headers,status:503,json:{}});
+    if(body.id==='Broken#500')return r.fulfill({headers,json:{ranks:[null],pool:[]}});
     if(body.id==='Delayed#111'){started();await wait}
     if(body.mode==='profile')return r.fulfill({headers,json:{ranks:[],pool:[],level:40}});
     if(historyDown&&body.mode==='matches')return r.fulfill({headers,status:503,json:{}});
@@ -1122,6 +1249,8 @@ async function playerFlow(){
     return {heights:[...new Set(heights)],fits:pane.scrollWidth<=pane.clientWidth+1};
   });
   assert.deepEqual(await geometry(),{heights:[44],fits:true});
+  await p.focus('#publicId');await p.keyboard.type('Tester#12345');
+  assert.equal(await p.inputValue('#publicId'),'Tester');assert.equal(await p.inputValue('#publicTag'),'12345');
   await p.fill('#publicId','Delayed#111');await p.press('#publicId','Enter');await pending;
   await p.fill('#publicId','Tester#123');await p.press('#publicId','Enter');
   await p.waitForSelector('.recentGames summary');release();
@@ -1163,7 +1292,13 @@ async function playerFlow(){
   assert(!p.url().includes('Tester'));
   await p.click('#hubClose');const before=calls.length;await p.reload();assert.equal(calls.length,before);
   await p.click('#hub');await p.waitForSelector('.formOverview');assert.equal(await p.inputValue('#publicId'),'Tester');assert.equal(await p.inputValue('#publicTag'),'123');
+  // A malformed detail response must not be cached for the next disclosure.
+  await p.route(api+'/player',r=>r.fulfill({headers,json:{}}),{times:1});
+  const game=p.locator('.recentGames summary').first();
+  await game.click();await p.getByText(/Нет деталей/).waitFor();
+  await game.click();await game.click();await p.waitForSelector('.gameMore span');
   await p.fill('#publicId','Wrong#404');await p.click('#findPlayer');await p.getByText(/Профиль не получен/).waitFor();
+  await p.fill('#publicId','Broken#500');await p.click('#findPlayer');await p.getByText(/Не удалось подтвердить профиль/).waitFor();
   assert.match(await p.innerText('.playerSummary'),/Tester#123/);
   const saved=()=>p.evaluate(()=>JSON.parse(localStorage.getItem('lolroll:last-player:1')));
   assert.deepEqual(await saved(),{id:'Tester#123',region:'RU'});
@@ -1175,6 +1310,24 @@ async function playerFlow(){
   assert.deepEqual(await saved(),{id:'NewPlayer#321',region:'EUW'});
   await p.reload();await p.click('#hub');await p.getByText('NewPlayer#321 · EUW').waitFor();
   assert.equal(await p.inputValue('#publicId'),'NewPlayer');assert.equal(await p.inputValue('#publicTag'),'321');
+  // A slow automatic restore in another tab cannot undo an explicit successful search.
+  const popup=p.waitForEvent('popup');
+  await p.evaluate(()=>{window.open()});
+  const other=await popup;
+  let releaseRestore;
+  const paused=new Promise(resolve=>releaseRestore=resolve);
+  await other.route(api+'/player',async r=>{
+    await paused;
+    return r.fulfill({headers,json:{ranks:[],pool:[],games:[]}});
+  });
+  try{
+    const restoring=other.waitForRequest(api+'/player');
+    await other.goto(site+'?profile=1',{waitUntil:'domcontentloaded'});await restoring;
+    await p.fill('#publicId','Tester#123');await p.selectOption('#serverRegion','RU');
+    await p.click('#findPlayer');await p.getByText('Tester#123 · RU',{exact:true}).waitFor();
+    releaseRestore();await other.getByText('У OP.GG нет недавних игр.').waitFor();
+    assert.deepEqual(await saved(),{id:'Tester#123',region:'RU'});
+  }finally{releaseRestore();await other.close()}
   await p.close();
   console.log('PASS profile input, stale response, match details, sales, privacy');
 }
@@ -1255,6 +1408,14 @@ async function landing(){
   assert(await p.evaluate(()=>!spinning));
   for(const [width,height] of [[1920,940],[1366,768],[390,844],[320,640]]){
     await p.setViewportSize({width,height});
+    assert(await p.locator('.wordmark').evaluate(mark=>{
+      const rune=mark.querySelector('img'),title=mark.querySelector('span');
+      const r=rune.getBoundingClientRect(),t=title.getBoundingClientRect();
+      return rune.naturalWidth>0&&t.width>0&&t.height>0&&r.top>t.bottom&&r.width>=28&&
+        Math.abs(r.x+r.width/2-innerWidth/2)<1&&getComputedStyle(mark).filter==='none'&&
+        getComputedStyle(rune).backgroundImage==='none'&&
+        !getComputedStyle(mark,'::after').backgroundImage.includes('radial-gradient');
+    }),'rune and title '+width);
     assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth &&
       document.documentElement.scrollHeight<=innerHeight+1 &&
       [...document.querySelectorAll('#portal button')].every(b=>{
@@ -1337,14 +1498,14 @@ async function main(){
     if(process.env.MENU_ONLY){await landing();assert.deepEqual(errors,[]);return}
     if(process.env.NAV_ONLY){await ruRealm();await navigation();assert.deepEqual(errors,[]);return}
     if(process.env.DUO_ONLY){await duoCounts();await lateDuo();await duoReel();assert.deepEqual(errors,[]);return}
-    if(process.env.RECOVERY_ONLY){await catalogRecovery();await tipRecovery();await playerFlow();assert.deepEqual(errors,[]);return}
+    if(process.env.RECOVERY_ONLY){await sharedPreferences();await catalogRecovery();await tipRecovery();await playerFlow();assert.deepEqual(errors,[]);return}
     if(process.env.PLAYER_ONLY){await playerFlow();await sectionLinks();assert.deepEqual(errors,[]);return}
     if(process.env.PAIRS_ONLY){await matchupFlow();await guideRace();await directory();assert.deepEqual(errors,[]);return}
     if(process.env.GUIDES_ONLY){await guideRace();await catalogLinks();await directory();await fullHD();await offlineBuild();assert.deepEqual(errors,[]);return}
     if(process.env.LINKS_ONLY){await catalogLinks();await sectionLinks();await directory();assert.deepEqual(errors,[]);return}
     if(process.env.OLD_CLIENT){await mixedClients();assert.deepEqual(errors,[]);return}
     if(!process.env.EDITOR_ONLY&&!process.env.EXTENDED_ONLY){await landing();await duoCounts();await lateDuo();await ruRealm();await navigation();await catalogLinks();await matchupFlow();await tipRecovery();await playerFlow();await sectionLinks()}
-    if(!process.env.EDITOR_ONLY&&!process.env.EXTENDED_ONLY){await catalogSync();await catalogRecovery();await guideRace();await directory();await ornaments();await fullHD();await solo();await offlineBuild()}
+    if(!process.env.EDITOR_ONLY&&!process.env.EXTENDED_ONLY){await catalogSync();await sharedPreferences();await catalogRecovery();await guideRace();await directory();await ornaments();await fullHD();await solo();await offlineBuild()}
     if(worker){
       if(!process.env.EDITOR_ONLY&&!process.env.EXTENDED_ONLY)await party();
       if(!process.env.EDITOR_ONLY)await rulesAndHistory();

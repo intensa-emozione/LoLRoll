@@ -1200,7 +1200,8 @@ footer{color:#f2d89f;font:600 clamp(14px,.83vw,17px)/1.2 Spiegel,"Segoe UI",sans
 footer>span{display:flex;align-items:center;gap:10px}
 footer>span:before{content:"";width:6px;height:6px;transform:rotate(45deg);border:1px solid #dcb875;background:#087b84;box-shadow:0 0 7px #54d6df77}
 #ruPatch{color:#f3e5c7;margin-left:2px}
-#amount{color:#d5e8e8}
+#amount{color:#d5e8e8;min-height:28px;text-decoration:underline dotted #9fb6bf;text-underline-offset:4px}
+#amount:enabled:is(:hover,:focus-visible){color:#ffe0a0;text-decoration-style:solid}
 @media(max-width:680px){
  footer{font-size:12px;min-height:34px}
  footer>span{gap:5px;flex-wrap:wrap}
@@ -1245,15 +1246,20 @@ header .brand:has(#home:enabled:is(:hover,:focus-visible)) img{filter:drop-shado
  align-items:start;justify-items:center
 }
 .wordmark{
- grid-column:1/-1;font:400 clamp(66px,min(16vw,17svh),200px)/1 "Almendra SC",var(--display);
- letter-spacing:.025em;background:linear-gradient(#fffde0 16%,#f6d991 46%,#c38b41 72%,#ffe8aa 91%);
+ grid-column:1/-1;display:grid;row-gap:8px;align-items:center;
+ font:400 clamp(66px,min(16vw,17svh),200px)/1 "Almendra SC",var(--display)
+}
+.wordmark span{
+ display:block;letter-spacing:.025em;background:linear-gradient(#fffde0 16%,#f6d991 46%,#c38b41 72%,#ffe8aa 91%);
  background-clip:text;color:transparent;filter:drop-shadow(0 2px 1px #36210b) drop-shadow(0 3px 15px #001123)
 }
+.wordmark img{
+ grid-area:2/1;justify-self:center;height:clamp(30px,4.6svh,44px);width:auto;
+ filter:drop-shadow(0 0 6px #65aeffb3)
+}
 .wordmark:after{
- content:"";display:block;height:clamp(30px,4.6svh,44px);margin-top:8px;
- background:url(assets/sorcery-rune.png) center/auto 100% no-repeat,
- radial-gradient(closest-side,#409bdd44,transparent) center/58px 58px no-repeat,
- linear-gradient(90deg,transparent,#ffda85 calc(50% - 29px),transparent calc(50% - 29px) calc(50% + 29px),#ffda85 calc(50% + 29px),transparent) center/100% 1px no-repeat
+ content:"";grid-area:2/1;height:1px;
+ background:linear-gradient(90deg,transparent,#ffda85 calc(50% - 29px),transparent calc(50% - 29px) calc(50% + 29px),#ffda85 calc(50% + 29px),transparent)
 }
 .landing #solo{
  grid-area:3/1/4/-1;width:min(92%,clamp(370px,30vw,550px));height:clamp(62px,8svh,94px);
@@ -1301,7 +1307,7 @@ header .brand:has(#home:enabled:is(:hover,:focus-visible)) img{filter:drop-shado
 @keyframes glint{35%,100%{background-position:-20%,center,center}}
 @media(max-width:760px){
  .landing header{grid-template-rows:96px 1fr}
- .landing .wordmark:after{height:32px}
+ .landing .wordmark img{height:32px}
  .landing footer{height:auto;min-height:42px;padding-block:4px}
  .landing #portal{grid-template-columns:repeat(6,1fr);--orb:48px;row-gap:12px;padding:6px 0 10px}
  .landing #solo{font-size:clamp(18px,5vw,23px);height:56px;margin-bottom:16px}
@@ -1316,8 +1322,8 @@ header .brand:has(#home:enabled:is(:hover,:focus-visible)) img{filter:drop-shado
 }
 @media(max-height:560px){
  .landing #portal{padding:0 0 8px;--orb:40px}
- .landing .wordmark{font-size:42px}
- .landing .wordmark:after{height:28px;margin-top:3px}
+ .landing .wordmark{font-size:42px;row-gap:3px}
+ .landing .wordmark img{height:28px}
  .landing #solo{margin:10px 0 16px;height:46px}
  .landing #portal button[aria-haspopup]{gap:8px;font-size:14px}
 }

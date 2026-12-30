@@ -1,4 +1,4 @@
-import {form,measures} from './form.js?v=1120';
+import {form,measures} from './form.js?v=1133';
 const hub=document.createElement('dialog');
 hub.id='playerHub';
 hub.setAttribute('aria-labelledby','hubTitle');
@@ -56,6 +56,7 @@ function errorMsg(error,fallback){
   return error.status===429?'Слишком много запросов. Повторите через минуту.':fallback;
 }
 const savedKey='lolroll:last-player:1';
+const records=rows=>Array.isArray(rows)&&rows.every(row=>row&&typeof row==='object'&&!Array.isArray(row));
 const decimal=n=>Number.isFinite(n)?n.toLocaleString('ru-RU',{maximumFractionDigits:2}):'—';
 function localName(name,riot){
   if(/[а-яё]/i.test(name))return name;
@@ -87,7 +88,15 @@ function pasteFullId(event){
   if(fillFullId(event.clipboardData?.getData('text/plain')||''))event.preventDefault();
 }
 $('publicId').onpaste=$('publicTag').onpaste=pasteFullId;
-$('publicId').oninput=()=>fillFullId($('publicId').value);
+$('publicId').oninput=event=>{
+  if(event.isComposing)return;
+  const value=$('publicId').value;
+  // Move on the separator so the fourth and fifth typed tag characters stay in the tag.
+  if(value.endsWith('#')&&value.indexOf('#')===value.length-1){
+    setRiotId(value);
+    $('publicTag').focus();
+  }else fillFullId(value);
+};
 $('publicTag').oninput=()=>{
   if($('publicTag').value.startsWith('#'))$('publicTag').value=$('publicTag').value.slice(1);
 };
@@ -95,7 +104,7 @@ function restore(){
   const p=readPlayer();
   setRiotId(p?.id||'');
   $('serverRegion').value=p?.region||regions[0];
-  if(p)search(false);
+  if(p)search({restoring:true});
 }
 function analysis(games,checked){
   const box=el('div','','formOverview'),f=form(games);
@@ -125,7 +134,7 @@ function analysis(games,checked){
     if(!m.n)continue;
     const suffix=key==='kp'?'%':'';
     metric(labels[key],decimal(m.value)+suffix,m.n);
-    if(m.recent!==null&&m.n>=10&&m.value>0&&decimal(m.recent)!==decimal(m.value))
+    if(m.recent!==null&&m.value>0&&decimal(m.recent)!==decimal(m.value))
       changes.push({diff:m.recent/m.value-1,text:labels[key]+' '+decimal(m.recent)+suffix+' против '+decimal(m.value)+suffix+' за '+m.n+' игр'});
   }
   box.append(metrics);
@@ -203,6 +212,7 @@ function gameRow(g,user,signal){
       const hit=details.get(key);
       const data=hit?.until>Date.now()?hit.data:await request({...user,mode:'detail',at:g.at},signal);
       if(signal.aborted)return;
+      if(!Array.isArray(data?.items))throw Error();
       if(data!==hit?.data){
         if(details.size>=40)details.delete(details.keys().next().value);
         details.set(key,{data,until:Date.now()+600000});
@@ -224,9 +234,9 @@ function gameRow(g,user,signal){
 $('playerSearch').onsubmit=e=>{
   e.preventDefault();
   const saved=readPlayer();
-  search(saved?.id===riotId()&&saved.region===$('serverRegion').value);
+  search({refresh:saved?.id===riotId()&&saved.region===$('serverRegion').value});
 };
-async function search(refresh){
+async function search({refresh=false,restoring=false}){
   const id=riotId(),region=$('serverRegion').value;
   const status=$('playerStatus'),user={id,region},key=JSON.stringify([region,id]);
   if(searchJob?.key===key)return;
@@ -243,28 +253,33 @@ async function search(refresh){
   try{
     const p=await request({...user,refresh,mode:'profile'},controller.signal);
     if(controller.signal.aborted)return;
-    if(!Array.isArray(p?.pool)||!Array.isArray(p?.ranks)){
+    if(!records(p?.pool)||!records(p?.ranks)||p.pool.some(c=>typeof c.name!=='string')){
       status.textContent='Не удалось подтвердить профиль.';
       return;
     }
-    try{localStorage.setItem(savedKey,JSON.stringify(user))}catch{}
+    const summary=overview(p,user);
+    // A restore may finish after another tab has confirmed a different profile.
+    if(!restoring)try{localStorage.setItem(savedKey,JSON.stringify(user))}catch{}
     status.textContent='';
     resultController?.abort();
     resultController=new AbortController();
-    await renderPlayer(p,user,key,refresh,resultController.signal);
+    await renderPlayer(summary,user,key,refresh,resultController.signal);
   }catch(error){
     if(!controller.signal.aborted)status.textContent=errorMsg(error,'Профиль не получен. Проверьте Riot ID и регион или повторите позже.');
   }finally{
     if(searchJob===job)searchJob=null;
   }
 }
-async function renderPlayer(p,user,key,refresh,signal){
+async function renderPlayer(summary,user,key,refresh,signal){
   const history=el('div','Загружаем игры…','recentGames');
   history.setAttribute('aria-live','polite');
-  $('playerResult').replaceChildren(overview(p,user),history);
+  $('playerResult').replaceChildren(summary,history);
   let cached=false;
   try{
-    const {games,checked}=await request({...user,refresh,mode:'matches'},signal).catch(error=>{
+    const {games,checked}=await request({...user,refresh,mode:'matches'},signal).then(data=>{
+      if(!records(data?.games)||data.games.some(g=>typeof g.champion!=='string'||!Number.isFinite(Date.parse(g.at))))throw new TypeError();
+      return data;
+    }).catch(error=>{
       const temporary=error.status>=500||error.name==='TimeoutError'||error instanceof TypeError;
       if(signal.aborted||!temporary||lastHistory?.key!==key||lastHistory.until<=Date.now())throw error;
       cached=true;
@@ -327,12 +342,15 @@ function paintSales(data){
 }
 async function resolveSkins(missing){
   try{
-    const {skinName}=await import('./guide.js?v=1126');
-    for(const {id,skin,title} of missing){
-      if(!hub.open||$('salePane').hidden||!title.isConnected)return;
-      const name=await skinName(id,skin,sharedRoster.catalog?.patch).catch(()=>'');
-      if(name)title.textContent=name;
-    }
+    const {skinName}=await import('./guide.js?v=1133');
+    const queue=missing.values();
+    await Promise.all(Array.from({length:Math.min(3,missing.length)},async()=>{
+      for(const {id,skin,title} of queue){
+        if(!hub.open||$('salePane').hidden||!title.isConnected)return;
+        const name=await skinName(id,skin,sharedRoster.catalog?.patch).catch(()=>'');
+        if(name&&title.isConnected)title.textContent=name;
+      }
+    }));
   }catch{}
 }
 let retrySales=0,refreshSales=0;
@@ -356,7 +374,8 @@ function sales(manual=false){
   if(!saleJob&&(manual||Date.now()>=(retrySales||refreshSales))){
     retrySales=0;
     saleJob=api(null,AbortSignal.timeout(15000)).then(data=>{
-      if(!Array.isArray(data.items)||!Number.isFinite(data.checked))throw Error();
+      if(!records(data?.items)||!Number.isFinite(data.checked)||data.items.some(x=>
+        typeof x.name!=='string'||![x.rate,x.from,x.until].every(Number.isFinite)))throw Error();
       saleCache=data;
       // Clock skew can make a valid server cache entry look expired on arrival.
       const now=Date.now();

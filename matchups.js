@@ -2,6 +2,27 @@
 const matchups=(()=>{
   const lanes=['','top','jungle','mid','adc','support'];
   const inFlight=new Map(),recent=new Map();
+  const rate=n=>Number.isFinite(n)&&n>=0&&n<=100;
+  const measured=x=>rate(x?.percent)&&Number.isSafeInteger(x.games)&&x.games>0;
+  // Keep the usable sections of a partial response. Never shorten an ordered build.
+  function buildRows(source){
+    const b={...source};
+    const list=x=>Array.isArray(x)?x:[];
+    const name=x=>typeof x==='string'&&x.trim().length>0;
+    const names=x=>list(x).length&&x.every(name);
+    const item=x=>Number.isSafeInteger(x?.id)&&x.id>0&&name(x.name);
+    for(const field of ['start','boots','core','late']){
+      if(!Array.isArray(b[field])||!b[field].every(item))delete b[field];
+    }
+    b.options=list(b.options).filter(x=>[4,5,6].includes(x?.slot))
+      .map(row=>({slot:row.slot,choices:list(row.choices).filter(x=>item(x)&&measured(x))}))
+      .filter(row=>row.choices.length);
+    if(!Array.isArray(b.runes)||!b.runes.every(row=>names(row)&&row.length>1))delete b.runes;
+    for(const field of ['first','skills','spells'])if(!names(b[field]))delete b[field];
+    b.orders=list(b.orders).filter(x=>measured(x)&&names(x.order));
+    b.combos=list(b.combos).filter(name);
+    return b;
+  }
   function load(id,role){
     const key=id+':'+role+':'+(sharedRoster.catalog?.patch||'base');
     const cached=recent.get(key);
@@ -72,11 +93,11 @@ const matchups=(()=>{
       started=true;
       kit.className='kit';
       kit.textContent='Загружаем умения Riot…';
-      import('./guide.js?v=11211').then(module=>{
+      import('./guide.js?v=1133').then(module=>{
         if(!box.isConnected)return;
-        module.matchup(versus,c,role);
+        if(!versus.childElementCount)module.matchup(versus,c,role);
         return module.showKit(kit,c.id,role,sharedRoster.catalog?.patch);
-      }).catch(()=>{kit.textContent='Riot · описание умений временно недоступно.'});
+      }).catch(()=>{started=false;kit.textContent='Riot · описание умений временно недоступно.'});
     }
     content.className='guideBody';
     content.append(versus,body,kit);
@@ -130,16 +151,16 @@ const matchups=(()=>{
       unavailable();
     }
     function render(data){
-      const b=data.build||{};
+      const b=buildRows(data.build);
       const count=x=>x.toLocaleString('ru-RU'),pct=x=>x.toLocaleString('ru-RU')+'%';
-      const valid=Number.isFinite(b.percent)&&b.percent>=0&&b.percent<=100&&Number.isSafeInteger(b.games)&&b.games>=200;
+      const valid=measured(b)&&b.games>=200;
       status.textContent=valid?'Винрейт '+pct(b.percent):'OP.GG';
       const meta=element('div','');
       meta.className='guideMeta';
       meta.append(element('span','OP.GG'),element('span','Изумруд+ · Патч '+data.patch));
       if(valid)meta.append(element('span',count(b.games)+' игр'));
       for(const [caption,value] of [['Выбор',b.pickPercent],['Бан',b.banPercent]]){
-        if(Number.isFinite(value)&&value>=0&&value<=100)meta.append(element('b',caption+' '+pct(value)));
+        if(rate(value))meta.append(element('b',caption+' '+pct(value)));
       }
       const sample=x=>'Победы '+pct(x.percent)+' · '+count(x.games)+' игр'+(x.games<200?' · малая выборка':'');
       const day=Date.parse(data.date);
@@ -156,7 +177,6 @@ const matchups=(()=>{
       function items(parent,list,ordered){
         const row=element('div','');row.className='gear';
         for(const item of list){
-          if(!Number.isSafeInteger(item.id)||typeof item.name!=='string')continue;
           if(row.childElementCount&&ordered)row.append(element('span','→'));
           const icon=element('img','');
           icon.alt=icon.title=item.name;
@@ -178,7 +198,7 @@ const matchups=(()=>{
         col.append(element('b',title));
         items(col,list,list===b.core);
         col.append(element('small',list.map(i=>i.name).join(list===b.core?' → ':' · ')));
-        if(list===b.core&&Number.isFinite(b.corePercent)&&Number.isSafeInteger(b.coreGames))
+        if(list===b.core&&rate(b.corePercent)&&Number.isSafeInteger(b.coreGames)&&b.coreGames>0)
           col.append(element('small',sample({percent:b.corePercent,games:b.coreGames})));
         opening.append(col);
       }
@@ -204,9 +224,9 @@ const matchups=(()=>{
           const line=element('small','');
           line.append(element('b',tree+' · '),names.join(' / '));runes.append(line);
         }
-        if(b.runeStats){
+        if(measured(b.runeStats)){
           const r=b.runeStats;
-          runes.append(element('small',sample(r)+(Number.isFinite(r.pick)?' · выбор '+pct(r.pick):'')));
+          runes.append(element('small',sample(r)+(rate(r.pick)?' · выбор '+pct(r.pick):'')));
         }
       }
 

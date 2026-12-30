@@ -144,9 +144,10 @@ $('lanes').insertAdjacentHTML('beforeend',choices.join(''));
 
 function showEntries(){
   const q=normalizeName($('find').value);
-  const items=champions.filter(c=>[c.id,c.name,aliases[c.id]].some(s=>s&&normalizeName(s).includes(q)));
-  $('entries').innerHTML=items.map(c=>`<button class="row" data-id="${c.id}">${art(c)}
+  const items=findChampions(q);
+  $('entries').innerHTML=items.map(c=>`<button class="row" data-id="${c.id}">${listArt(c)}
     <span>${c.name}<small>${c.roles.map(i=>labels[i]).join(' · ')} · ${descriptions[c.range]||'—'} · ${c.damage||'—'}</small></span>${icon('edit')}</button>`).join('')||'<p>Никого не нашли</p>';
+  observePortraits($('entries'));
 }
 function cleanup(){
   if(tempUrl)URL.revokeObjectURL(tempUrl);
@@ -175,7 +176,11 @@ $('config').onclick=async()=>{
 $('find').oninput=()=>{showEntries();$('entries').scrollTop=0};
 $('exitEdit').onclick=()=>{if(!busy)$('editor').close()};
 $('editor').oncancel=e=>{if(busy||!$('form').hidden){e.preventDefault();if(!busy)browse()}};
-$('editor').onclose=()=>{endPreview();pendingAudio=null;cleanup()};
+$('editor').onclose=()=>{
+  endPreview();pendingAudio=null;cleanup();
+  pendingImages.get($('entries'))?.disconnect();
+  $('entries').replaceChildren();$('portrait').replaceChildren();
+};
 $('entries').onclick=e=>{
   const id=e.target.closest('button')?.dataset.id;
   if(id)openForm(lookup.get(id));
