@@ -128,7 +128,9 @@ for(let n=1;n<=5;n++)run('shared panel '+n,async()=>{
   assert(before.picks.every(p=>Object.keys(p).length===2&&!/^\d+$/.test(p.id)));
   const lines=result.data.components[0].components[2].content.split('\n');
   assert.equal(lines.length,n);
+  const roles=['','🛡️ **Топ**','🌲 **Лес**','🔮 **Мид**','🏹 **Бот**','💠 **Поддержка**'];
   before.picks.forEach(({id:champ,role},j)=>{
+    assert(lines[j].startsWith('**<@'+id(j+1)+'>** — '+roles[role]+' · **['),lines[j]);
     assert.equal(lines[j].match(/\]\(([^)]+)\)/)?.[1],
       site+'?catalog=1&champion='+encodeURIComponent(champ)+'&role='+role);
   });

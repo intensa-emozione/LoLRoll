@@ -165,7 +165,7 @@ function botLine(pick){
   const {champ,role,id}=pick;
   const name=champ.name.replace(/[\\`*_~|<>[\]()@#\r\n]/g,' ');
   const url=rollSite+'?catalog=1&champion='+encodeURIComponent(champ.id)+'&role='+role;
-  return roleMarks[role]+' **'+roleNames[role]+'** · **<@'+id+'>** — **['+name+']('+url+')**'+(goldPick(pick)?' ✦':'');
+  return '**<@'+id+'>** — '+roleMarks[role]+' **'+roleNames[role]+'** · **['+name+']('+url+')**'+(goldPick(pick)?' ✦':'');
 }
 function botPanel(r){
   const panel=(parts,gold=false)=>({flags:32768,allowed_mentions:noMentions,components:[botBox(parts,gold)]});
