@@ -17,6 +17,8 @@ function fixture(t){
     calls.push(name);
     if(mode==='error')throw Error('offline');
     const summoner={game_name:mode==='wrong'?'Other':'Tester',tagline:'123',level:50,puuid:'never-return'};
+    if(mode==='wrongRegion')summoner.region='EUW';
+    if(mode==='sameRegion')summoner.region='ru';
     let text;
     if(name==='lol_list_discounted_skins'){
       assert(!('region' in args));assert.equal(args.lang,'ru_RU');
@@ -60,6 +62,16 @@ run('player identity, concurrent requests, no private IDs and bound match detail
   for(const other of [{region:'EUW'},{id:'Another#123'}])assert.equal((await post('detail',{at,...other})).status,503);
   advance(430000);set('duplicate');assert.equal((await post('detail',{at})).status,503);
   set('wrong');assert.equal((await post('profile')).status,503);
+});
+run('history and detail reject an explicit region mismatch for the same Riot ID',async t=>{
+  const f=fixture(t);
+  f.set('wrongRegion');
+  assert.equal((await f.post('matches')).status,503);
+  assert.equal((await f.post('detail',{at})).status,503);
+  assert(!f.calls.includes('lol_get_summoner_game_detail'));
+  f.set('sameRegion');
+  assert.equal((await f.post('matches')).status,200);
+  assert.equal((await f.post('detail',{at})).status,200);
 });
 run('sales are active only, RP only, shared cache does not extend an expired deal',async t=>{
   const f=fixture(t);

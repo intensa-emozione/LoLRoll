@@ -17,7 +17,7 @@ const ok={'access-control-allow-origin':'*'};
     p.setDefaultTimeout(7500);
     const errors=[],calls=[],guides=[];
     p.on('pageerror',e=>errors.push(e.message));
-    let payload,waitRoster;
+    let payload,waitRoster,catalog;
     await p.route('**/*',async r=>{
       const req=r.request(),url=req.url();
       if(url.startsWith(site)){
@@ -28,7 +28,7 @@ const ok={'access-control-allow-origin':'*'};
       if(req.headers().referer?.includes(key))errors.push('Cross-origin referrer');
       if(url===api+'/roster'){
         if(waitRoster)await waitRoster;
-        return r.fulfill({headers:ok,json:{changes:[custom],version:randomUUID()}});
+        return r.fulfill({headers:ok,json:{changes:[custom],version:randomUUID(),catalog}});
       }
       if(url===api+'/discord/result?id='+key){
         calls.push(req.method());
@@ -77,11 +77,21 @@ const ok={'access-control-allow-origin':'*'};
     await p.getByText(custom.name,{exact:true}).waitFor();
     assert.equal(await p.locator('#snapGuide .buildGuide').count(),0);
     assert.equal(guides.length,oldCount);
+    waitRoster=new Promise(resolve=>release=resolve);
+    catalog={patch:'17.1.1',at:Date.now(),cards:[{id:'NextHero',name:'Новый герой',roles:[4],riotPortrait:true}]};
+    payload=snapshot([{id:'NextHero',role:4}]);
+    await open();await p.waitForSelector('.snapCards button');
+    assert.equal(guides.length,oldCount);
+    release();waitRoster=null;
+    await p.waitForSelector('#snapGuide [data-champ="NextHero"] .buildGrid');
+    assert.deepEqual(guides.at(-1),payload.picks[0]);
+    catalog=undefined;
+    await p.evaluate(()=>localStorage.removeItem('lolroll-shared-v1'));
     for(const bad of [404,410,403,{...snapshot(players),expires:Date.now()-1}]){
       payload=bad;await open();await p.getByText(/Ссылка устарела/).waitFor();
       assert.equal(await p.locator('.snapCards button').count(),0);
     }
-    for(const bad of [snapshot([]),snapshot([players[0],players[0]]),snapshot([{id:'Garen',role:6}]),503]){
+    for(const bad of [snapshot([]),snapshot([{id:'Bad/Id',role:4}]),snapshot([players[0],players[0]]),snapshot([{id:'Garen',role:6}]),503]){
       payload=bad;await open();await p.waitForSelector('.snapState button');
     }
     payload=snapshot(players);

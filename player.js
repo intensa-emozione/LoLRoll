@@ -308,7 +308,7 @@ async function resolveSkins(missing){
     }
   }catch{}
 }
-let retrySales=0;
+let retrySales=0,refreshSales=0;
 function renderSales(){
   clearTimeout(expiry);
   if(!hub.open||$('salePane').hidden)return;
@@ -319,18 +319,21 @@ function renderSales(){
     const retry=el('button','Обновить');retry.onclick=()=>sales(true);
     root.prepend(el('small','OP.GG временно недоступен. Повтор через минуту. '),retry);
   }else if(!saleCache)root.textContent='Загружаем предложения…';
-  const refresh=retrySales||((saleCache?.checked||0)+1800000);
+  const refresh=retrySales||refreshSales;
   const boundaries=(saleCache?.items||[]).flatMap(x=>[x.from,x.until]).filter(t=>t>now);
   const next=Math.min(saleJob?Infinity:Math.max(now+1000,refresh),...boundaries);
   if(Number.isFinite(next))expiry=setTimeout(()=>sales(),next-now+1);
 }
 function sales(manual=false){
   if(!hub.open||$('salePane').hidden)return;
-  if(!saleJob&&(manual||Date.now()>=retrySales)&&(!saleCache||Date.now()-saleCache.checked>=1800000)){
+  if(!saleJob&&(manual||Date.now()>=(retrySales||refreshSales))){
     retrySales=0;
     saleJob=api(null,AbortSignal.timeout(15000)).then(data=>{
       if(!Array.isArray(data.items)||!Number.isFinite(data.checked))throw Error();
       saleCache=data;
+      // Clock skew can make a valid server cache entry look expired on arrival.
+      const now=Date.now();
+      refreshSales=Math.max(now+60000,Math.min(data.checked,now)+1800000);
     }).catch(()=>{retrySales=Date.now()+60000}).finally(()=>{saleJob=null;renderSales()});
   }
   renderSales();

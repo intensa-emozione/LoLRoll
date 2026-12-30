@@ -175,7 +175,11 @@ async function offlineBuild(){
   for(const name of ['index.html','LolRoll.html']){
     const p=await browser.newPage({reducedMotion:'reduce'});
     p.on('pageerror',e=>errors.push(e));
+    await p.route('https://**/*',r=>r.abort());
     await p.goto(require('node:url').pathToFileURL(path.resolve(name)).href);
+    await p.evaluate(()=>{window.open=(...args)=>{window.link=args}});
+    await p.click('#duo');
+    assert.deepEqual(await p.evaluate(()=>window.link),[site+'?duo=1','_blank','noopener']);
     await p.click('#solo');
     await p.click('#spin');await p.waitForSelector('.won');
     assert.equal(await p.evaluate(()=>pool.length),173);
@@ -229,7 +233,8 @@ async function party(){
   assert.equal(await host.locator('.rune[aria-pressed=true]').count(),0);
   const code=await host.innerText('#roomCode');
   await host.click('#invite');
-  assert((await host.evaluate(()=>navigator.clipboard.readText())).includes(site+'?room='+code));
+  const invite=await host.evaluate(()=>navigator.clipboard.readText());
+  assert(invite.includes(site+'?room='+code));
   const pages=[host];
   const guest=await open('?room='+code,320,640);
   await guest.fill('#alias','Лидер');await guest.click('#connect');
@@ -296,7 +301,11 @@ async function party(){
   for(let n=3;n<=5;n++){
     const p=await open('',n===4?768:1152,820);
     await p.click('#rooms');await p.fill('#alias','Игрок'+n);
-    await p.fill('#code',n===3?site+'?room='+code:code.toLowerCase());await p.click('#connect');
+    if(n===4){
+      await p.fill('#code',invite.replace('?room='+code,'?room='+code.slice(1)+'1'));
+      await p.click('#connect');await p.getByText('Проверьте код комнаты.').waitFor();
+    }
+    await p.fill('#code',n===3?site+'?room='+code:n===4?invite:code.toLowerCase());await p.click('#connect');
     await p.waitForSelector('#team');pages.push(p);
     if(n===5){
       const extra=await open('?room='+code);await extra.fill('#alias','Шестой');await extra.click('#connect');
@@ -806,6 +815,7 @@ async function duoCounts(){
   });
   await p.click('#duo');
   await p.getByText('Метовых пар: …',{exact:true}).waitFor();
+  assert.match(await p.innerText('#duoPanel>small'),/От 50 совместных игр и 51% побед/);
   release();
   await p.getByText('Метовых пар: —',{exact:true}).waitFor();
   await p.click('#duoSpin');
@@ -821,11 +831,41 @@ async function duoCounts(){
   }}));
   await small.click('#duo');
   await small.getByText('Метовых пар: 1 · неполные данные',{exact:true}).waitFor();
+  assert.match(await small.innerText('#duoPanel>small'),/От 50 совместных игр и 51% побед/);
   await small.click('#duoSpin');
   await small.waitForSelector('#duoScene.revealed');
   assert.match(await small.innerText('#duoSummary'),/52.00%.*малая выборка.*неполные данные/);
   await small.close();
   console.log('PASS Duo count loading, failure, retry, empty selection and partial small sample');
+}
+async function lateDuo(){
+  const p=await open('index.html',1366,768,'reduce');
+  const headers={'access-control-allow-origin':'*'};
+  let release,calls=0,version=0;
+  const gate=new Promise(resolve=>release=resolve),at=Date.now();
+  await p.route(api+'/duo',r=>{
+    calls++;
+    return r.fulfill({headers,json:{patch:'16.24',rows:[{adc:'NextHero',support:'Braum',games:100,wins:51}]}});
+  });
+  await p.route(api+'/roster*',async r=>{
+    await gate;
+    if(version)assert.equal(new URL(r.request().url()).searchParams.get('at'),String(at));
+    return r.fulfill({headers,json:{...snapshot,catalog:{at:at+version,patch:version?'17.1.1':'16.24.1',
+      cards:[{id:'NextHero',name:'Новый герой',roles:[4],riotPortrait:true}]}}});
+  });
+  try{
+    await p.goto(site+'?duo=1');
+    await p.getByText('Метовых пар: 0',{exact:true}).waitFor();
+    release();
+    await p.getByText('Метовых пар: 1',{exact:true}).waitFor();
+    version=1;
+    await p.evaluate(()=>window.dispatchEvent(new Event('online')));
+    await p.getByText('Метовых пар: 1 · архив 16.24',{exact:true}).waitFor();
+    await p.click('#duoSpin');await p.waitForSelector('#duoScene.revealed');
+    assert.match(await p.innerText('#duoSummary'),/Новый герой.*51.00%.*архив 16.24/);
+    assert.equal(calls,1);
+  }finally{release();await p.close()}
+  console.log('PASS direct Duo, late roster, compact sync and patch rollover');
 }
 async function duoReel(){
   const p=await open('',1920,1080);
@@ -1112,6 +1152,14 @@ async function playerFlow(){
   await p.clock.fastForward(21000);assert.deepEqual(await names(),sorted.filter(name=>name!=='Выгодно'));
   await p.clock.fastForward(41000);await p.getByText('Действующих предложений OP.GG не найдено.').waitFor();
   assert.equal(saleCalls,3);
+  // Simulate a cached HTTP 200 with an expired server timestamp.
+  const skewed=p.waitForResponse(api+'/sales');
+  await p.clock.fastForward(1801000);await (await skewed).finished();
+  await p.clock.runFor(5000);
+  assert.equal(saleCalls,4);
+  const nextSale=p.waitForResponse(api+'/sales');
+  await p.clock.fastForward(56000);await nextSale;
+  assert.equal(saleCalls,5);
   assert(!p.url().includes('Tester'));
   await p.click('#hubClose');const before=calls.length;await p.reload();assert.equal(calls.length,before);
   await p.click('#hub');await p.waitForSelector('.formOverview');assert.equal(await p.inputValue('#publicId'),'Tester#123');
@@ -1288,14 +1336,14 @@ async function main(){
     if(process.env.UX_ONLY){await landing();await matchupFlow();await tipRecovery();assert.deepEqual(errors,[]);return}
     if(process.env.MENU_ONLY){await landing();assert.deepEqual(errors,[]);return}
     if(process.env.NAV_ONLY){await ruRealm();await navigation();assert.deepEqual(errors,[]);return}
-    if(process.env.DUO_ONLY){await duoCounts();await duoReel();assert.deepEqual(errors,[]);return}
+    if(process.env.DUO_ONLY){await duoCounts();await lateDuo();await duoReel();assert.deepEqual(errors,[]);return}
     if(process.env.RECOVERY_ONLY){await catalogRecovery();await tipRecovery();await playerFlow();assert.deepEqual(errors,[]);return}
     if(process.env.PLAYER_ONLY){await playerFlow();await sectionLinks();assert.deepEqual(errors,[]);return}
     if(process.env.PAIRS_ONLY){await matchupFlow();await guideRace();await directory();assert.deepEqual(errors,[]);return}
     if(process.env.GUIDES_ONLY){await guideRace();await catalogLinks();await directory();await fullHD();await offlineBuild();assert.deepEqual(errors,[]);return}
     if(process.env.LINKS_ONLY){await catalogLinks();await sectionLinks();await directory();assert.deepEqual(errors,[]);return}
     if(process.env.OLD_CLIENT){await mixedClients();assert.deepEqual(errors,[]);return}
-    if(!process.env.EDITOR_ONLY&&!process.env.EXTENDED_ONLY){await landing();await duoCounts();await ruRealm();await navigation();await catalogLinks();await matchupFlow();await tipRecovery();await playerFlow();await sectionLinks()}
+    if(!process.env.EDITOR_ONLY&&!process.env.EXTENDED_ONLY){await landing();await duoCounts();await lateDuo();await ruRealm();await navigation();await catalogLinks();await matchupFlow();await tipRecovery();await playerFlow();await sectionLinks()}
     if(!process.env.EDITOR_ONLY&&!process.env.EXTENDED_ONLY){await catalogSync();await catalogRecovery();await guideRace();await directory();await ornaments();await fullHD();await solo();await offlineBuild()}
     if(worker){
       if(!process.env.EDITOR_ONLY&&!process.env.EXTENDED_ONLY)await party();

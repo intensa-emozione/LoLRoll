@@ -31,8 +31,15 @@ function setMode(active){
     $('roomCode').textContent=session.code;
   }
 }
+const invitePrefix='Собираем команду в LolRoll! Код ';
+const inviteURL=code=>site+'?room='+code;
 function normalize(){
   const raw=$('code').value.trim();
+  if(raw.startsWith(invitePrefix)){
+    // A single-line input strips the newline from a pasted invitation.
+    const rest=raw.slice(invitePrefix.length),code=rest.slice(0,8);
+    return validCode(code)&&rest.slice(8).trim()===inviteURL(code)?code:'?';
+  }
   try{
     const url=new URL(raw);
     if(url.origin===new URL(site).origin&&url.pathname===new URL(site).pathname)
@@ -160,7 +167,7 @@ async function copy(value,message){
   catch{prompt('Скопируйте текст',value)}
 }
 $('copyCode').onclick=()=>copy(session.code,'Код скопирован');
-$('invite').onclick=()=>copy('Собираем команду в LolRoll! Код '+session.code+'\n'+site+'?room='+session.code,'Приглашение скопировано');
+$('invite').onclick=()=>copy(invitePrefix+session.code+'\n'+inviteURL(session.code),'Приглашение скопировано');
 $('shareResults').onclick=()=>{
   const text=room.players.map(p=>{
     const pick=room.round.picks.find(x=>x.id===p.id);

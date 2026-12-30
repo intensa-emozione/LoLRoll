@@ -95,7 +95,7 @@
       const {picks,expires}=await response.json();
       if(!Number.isSafeInteger(expires)||!Array.isArray(picks)||!picks.length||picks.length>5||
         picks.some(p=>!Number.isInteger(p?.role)||p.role<1||p.role>5||
-          typeof p.id!=='string'||(!defaults.has(p.id)&&!/^user-[a-f0-9-]{36}$/.test(p.id)))||
+          typeof p.id!=='string'||!/^(?:[A-Z][A-Za-z0-9]{1,28}|user-[a-f0-9-]{36})$/.test(p.id))||
         new Set(picks.map(p=>p.id)).size!==picks.length||new Set(picks.map(p=>p.role)).size!==picks.length)throw Error();
       if(expires<=Date.now())return message(expired);
       deadline=expires;

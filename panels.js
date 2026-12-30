@@ -2,7 +2,7 @@
 async function openPlayerHub(profile){
   if(spinning||$('hub').disabled)return;
   try{
-    const module=await import('./player.js?v=1130');
+    const module=await import('./player.js?v=1131');
     if(!spinning&&!document.querySelector('dialog[open]'))return module.openHub(profile);
   }catch{sharedRoster.notify('Не удалось открыть раздел. Проверьте соединение.')}
 }
@@ -430,6 +430,10 @@ $('close').onclick=()=>$('panel').close();
 })();
 
 (()=>{
+  if(location.protocol==='file:'){
+    $('duo').onclick=()=>window.open('https://intensa-emozione.github.io/LoLRoll/?duo=1','_blank','noopener');
+    return;
+  }
   const dialog=$('duoPanel'),summary=$('duoSummary'),cards=$('duoCards'),spin=$('duoSpin');
   let pool,pending,last,timer,checks,run=0;
   const advice={
@@ -453,6 +457,11 @@ $('close').onclick=()=>$('panel').close();
     return pending;
   }
   const count=$('duoCount');
+  // The catalog may advance while a previously complete pool is still cached.
+  function withArchiveStatus(data){
+    const patch=sharedRoster.catalog?.patch.split('.').slice(0,2).join('.');
+    return patch&&patch.localeCompare(data.patch,'en',{numeric:true})>0&&!data.archive?{...data,archive:true}:data;
+  }
   function available(data){
     const unique=new Map();
     for(const r of data.rows){
@@ -476,14 +485,14 @@ $('close').onclick=()=>$('panel').close();
   async function options(token){
     if(!(pool?.at>Date.now()-300000))count.textContent='Метовых пар: …';
     try{
-      const data=await load();
+      const data=withArchiveStatus(await load());
       if(token===run&&dialog.open)return {data,valid:available(data)};
     }catch{
       if(token===run&&dialog.open)count.textContent='Метовых пар: —';
     }
   }
   document.addEventListener('lolroll:roster',()=>{
-    if(dialog.open&&pool&&!pending&&pool.at>Date.now()-300000)available(pool.data);
+    if(dialog.open&&pool&&!pending&&pool.at>Date.now()-300000)available(withArchiveStatus(pool.data));
   });
   const scene=$('duoScene');
   const lanes=['adc','support'];

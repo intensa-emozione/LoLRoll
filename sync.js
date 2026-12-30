@@ -85,7 +85,8 @@ const sharedRoster=(()=>{
   }
   function flush(){
     if(!pending||spinning||$('teamCards').classList.contains('rolling')||
-      document.querySelector('dialog[open]:not(#panel):not(#directory)')||($('panel').open&&$('catalog').hidden))return;
+      $('duoScene').classList.contains('rolling')||
+      document.querySelector('dialog[open]:not(#panel):not(#directory):not(#duoPanel):not(#playerHub)')||($('panel').open&&$('catalog').hidden))return;
     const data=pending;
     pending=null;
     try{
@@ -122,7 +123,7 @@ const sharedRoster=(()=>{
   async function init(){
     if(location.protocol==='file:')return;
     const observer=new MutationObserver(flush);
-    for(const node of [$('stage'),$('teamCards')])observer.observe(node,{attributes:true,attributeFilter:['class']});
+    for(const node of [$('stage'),$('teamCards'),$('duoScene')])observer.observe(node,{attributes:true,attributeFilter:['class']});
     document.addEventListener('close',flush,true);
     if(key){
       try{
