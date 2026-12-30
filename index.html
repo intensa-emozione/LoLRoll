@@ -18,14 +18,14 @@
 <link rel="preload" as="font" type="font/woff2" href="assets/cormorant-sc.woff2" crossorigin>
 <link rel="preconnect" href="https://lolstatic-a.akamaihd.net" crossorigin>
 <link rel="preconnect" href="https://lolroll-roster-intensa.flutedaria128.chatgpt.site" crossorigin>
-<link rel="stylesheet" href="style.css?v=1133">
+<link rel="stylesheet" href="style.css?v=1140">
 <script defer src="roster.js?v=1110"></script>
-<script defer src="sync.js?v=1133"></script>
+<script defer src="sync.js?v=1140"></script>
 <script defer src="effects.js?v=1110"></script>
-<script defer src="matchups.js?v=1133"></script>
+<script defer src="matchups.js?v=1140"></script>
 <script defer src="app.js?v=1133"></script>
 <script defer src="viewport.js?v=1132"></script>
-<script defer src="panels.js?v=1133"></script>
+<script defer src="panels.js?v=1140"></script>
 <script defer src="team.js?v=1133"></script>
 <script defer src="rooms.js?v=1133"></script>
 <script defer src="snapshot.js?v=1133"></script>
@@ -37,7 +37,7 @@
     const query=new URLSearchParams(location.search);
     if(query.has('result')||query.has('room')||query.get('catalog')==='1')return;
     if(location.protocol!=='file:'&&!location.hash){
-      const section=['profile','duo'].find(key=>query.get(key)==='1');
+      const section=['profile','duo','draft'].find(key=>query.get(key)==='1');
       if(section){
         document.body.dataset.entryPanel=section;
         return;
@@ -55,6 +55,7 @@
       <button id="solo" data-icon="nova"><span>Рулетка чемпионов</span></button>
       <button id="duo" data-icon="dice" aria-haspopup="dialog" title="Дуо на бот 🫛" aria-label="Дуо на бот 🫛"><span>Дуо на бот 🫛</span></button>
       <button id="stats" data-icon="cards" aria-haspopup="dialog" title="Чемпионы / Контрпики" aria-label="Чемпионы / Контрпики"><span>Чемпионы / Контрпики</span></button>
+      <button id="draft" data-icon="blade" aria-haspopup="dialog" title="Помощник по драфту" aria-label="Помощник по драфту"><span>Помощник по драфту</span></button>
       <button id="discounts" data-icon="sale" aria-haspopup="dialog" title="Скидки" aria-label="Скидки"><span>Скидки</span></button>
       <button id="hub" data-icon="player" aria-haspopup="dialog" title="Профиль" aria-label="Профиль"><span>Профиль</span></button>
       <button id="rooms" data-icon="party" aria-haspopup="dialog" title="Комната друзей" aria-label="Комната друзей"><span>Комната друзей</span></button>
@@ -144,7 +145,7 @@
   <div id="lineup" hidden></div>
   <div id="roomHint" role="status"></div>
 </section>
-<footer><span>LoLRoll &nbsp; v1.13.4 <span id="ruPatch">Патч LoL RU: —</span></span><button id="amount" type="button" title="Настроить пул рулетки" aria-haspopup="dialog" aria-live="polite"></button></footer>
+<footer><span>LoLRoll &nbsp; v1.14.0 <span id="ruPatch">Патч LoL RU: —</span></span><button id="amount" type="button" title="Настроить пул рулетки" aria-haspopup="dialog" aria-live="polite"></button></footer>
 <dialog id="rules" aria-labelledby="rulesHeading">
   <div class="bar"><h2 id="rulesHeading">Правила комнаты</h2><button id="closeRules" data-icon="close" aria-label="Закрыть"></button></div>
   <div class="bar"><strong>Доступные роли</strong><span id="roleCount"></span></div>

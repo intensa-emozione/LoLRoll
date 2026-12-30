@@ -21,3 +21,40 @@ test('kill participation does not require deaths and trends need ten measured ga
  assert.deepEqual(f.metrics.kda,{value:3,n:9,recent:null});
  assert.deepEqual(f.metrics.kp,{value:60,n:10,recent:60});
 });
+
+test('profile insights use known queues, independent trend windows and sample thresholds',async()=>{
+ const {byQueue,personalInsights}=await import('../form.js');
+ const rows=Array.from({length:16},(_,i)=>({
+   at:new Date(Date.UTC(2026,10,20-i)).toISOString(),
+   queue:i<12?'SOLORANKED':i===12?'ARAM':null,
+   result:i<5||i===12?'WIN':i<10?'LOSE':'REMAKE',
+   champion:i<4?'Ари':i>=5&&i<9?'Люкс':i===9?null:'Энни',
+   role:i<4?'Мид':i>=5&&i<9?'Поддержка':null
+ }));
+ const queues=byQueue(rows.toReversed());
+ assert.deepEqual([...queues.keys()],['SOLORANKED','ARAM']);
+ const solo=queues.get('SOLORANKED');
+ assert.equal(solo.length,10);
+ const f=personalInsights(solo);
+ assert.deepEqual([f.champions.known,f.roles.known],[9,8]);
+ assert.deepEqual([f.champions.best.name,f.roles.best.name],['Ари','Мид']);
+ assert.deepEqual([f.champions.weak.name,f.roles.weak.name],['Люкс','Поддержка']);
+ assert.equal(f.champions.weak.losses[0],rows[5]);
+ assert.deepEqual(f.trend,{size:5,recent:{wins:5,from:rows[4].at,to:rows[0].at},
+   previous:{wins:0,from:rows[9].at,to:rows[5].at}});
+ assert.equal(personalInsights(solo.slice(0,9)).trend,null);
+ assert.equal(personalInsights(solo.slice(0,3)).champions.best,undefined);
+ assert.equal(personalInsights(solo.slice(5,8)).champions.weak,undefined);
+ assert.equal(personalInsights(queues.get('ARAM')).roles.best,undefined);
+});
+
+test('profile performance cutoffs apply to exact rates before display rounding',async()=>{
+ const {personalInsights}=await import('../form.js');
+ const rows=(wins,n)=>Array.from({length:n},(_,i)=>({
+   champion:'Ари',result:i<wins?'WIN':'LOSE',at:new Date(Date.UTC(2026,10,20-i)).toISOString()
+ }));
+ assert.equal(personalInsights(rows(3,5)).champions.best.name,'Ари');
+ assert.equal(personalInsights(rows(4,7)).champions.best,undefined);
+ assert.equal(personalInsights(rows(2,5)).champions.weak.losses.length,3);
+ assert.equal(personalInsights(rows(2,4)).champions.weak,undefined);
+});

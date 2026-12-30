@@ -884,6 +884,12 @@ body:has(#directory[open]){overflow:hidden}
 #favorites,#duo,#duoSpin{border:1px solid #ac8b52;border-radius:5px;padding:5px 10px;width:auto;white-space:nowrap;color:#f5dc9e}
 #duoPanel{width:min(1080px,96vw);text-align:center;overflow:auto;overscroll-behavior:contain}
 #duoPanel>*{flex:none}
+#duoPanel .duoFilters{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;width:min(100%,570px);margin-inline:auto;text-align:left}
+#duoPanel .duoFilters label{display:grid;gap:4px;min-width:0;color:#f5d399;font:600 14px/1.3 system-ui}
+#duoPanel .duoFilters select{appearance:none;min-width:0;width:100%;min-height:44px;padding:0 28px 0 10px;border:1px solid #ac8b52;border-radius:5px;background:linear-gradient(45deg,transparent 50%,#f5d399 50%) right 15px center/5px 5px no-repeat,linear-gradient(135deg,#f5d399 50%,transparent 50%) right 10px center/5px 5px no-repeat,#0a2332;color:#fff4db;font:16px system-ui}
+#duoPanel :is(.duoFilters select,#duoRetry):focus-visible{outline:2px solid #76e4d7;outline-offset:2px}
+#duoPanel .duoFilters select:disabled{opacity:.65}
+#duoPanel #duoRetry{align-self:center;min-height:44px;padding:0 14px;border:1px solid #ac8b52;border-radius:5px;color:#f5dc9e;background:#0a2332}
 #duoCount{font:600 16px/1.3 Spiegel,system-ui;color:#f5d399;font-variant-numeric:tabular-nums}
 #duoPanel small,#duoSummary p{font:14px/1.45 system-ui;color:#b1cfd9;margin:6px 0}
 #duoSummary{font:600 17px/1.4 system-ui;color:#88efe2}
@@ -1124,43 +1130,44 @@ html:not(.still) .rolling .duoSeal{animation:duoSeal 3s both}
  .launch{margin-top:8px}
 }
 
-/* Five equal slots, with a fixed icon column and inset gold ornament. */
-:where(body:not(.landing)) header nav :is(#duo,#rooms,#stats,#hub,#discounts){
+/* Six equal slots, with a fixed icon column and inset gold ornament. */
+:where(body:not(.landing)) header nav #portal>button[aria-haspopup]{
  --icon:clamp(17px,1.18vw,23px);
  --inset:clamp(7px,.6vw,14px);
- flex:0 0 calc((100% - 2 * var(--h) - 8 * var(--gap)) / 5 - .2px);
+ flex:0 0 calc((100% - 2 * var(--h) - 9 * var(--gap)) / 6 - .2px);
  min-width:0;max-width:350px;height:var(--h);
  padding:0 var(--inset);gap:clamp(5px,.5vw,10px);
- display:grid;grid-template-columns:var(--icon) minmax(0,1fr);align-items:center;
+ display:grid;grid-template-columns:var(--icon) minmax(0,1fr);grid-template-rows:minmax(0,1fr);align-items:center;
  border:1px solid #dfb871;border-radius:3px;color:#fff0c8;
  font:700 clamp(13px,.93vw,19px)/1.04 var(--display);letter-spacing:.005em;
  background:linear-gradient(112deg,#22b5bf33,transparent 37%),linear-gradient(#0b4a58,#062a3e 55%,#072034);
  box-shadow:inset 0 0 0 2px #031622,inset 0 0 0 3px #2ca6a488,inset 0 0 16px #00e9da33,0 2px 9px #0007;
  text-shadow:0 1px 3px #02121d;transition:box-shadow .18s,border-color .18s,filter .18s;
 }
-:where(body:not(.landing)) header nav :is(#duo,#rooms,#stats,#hub,#discounts) svg{
+:where(body:not(.landing)) header nav #portal>button[aria-haspopup] svg{
  width:var(--icon);height:var(--icon);color:#ffdc89;filter:drop-shadow(0 0 4px #f6b85644)
 }
-:where(body:not(.landing)) header nav :is(#duo,#rooms,#stats,#hub,#discounts) span{white-space:normal;text-wrap:balance}
-:where(body:not(.landing)) header nav :is(#duo,#rooms,#stats,#hub,#discounts)::after{
+:where(body:not(.landing)) header nav #portal>button[aria-haspopup] span{white-space:normal;text-wrap:balance}
+:where(body:not(.landing)) header nav #portal>button[aria-haspopup]::after{
  content:"";position:absolute;inset:0;pointer-events:none;
  background:linear-gradient(135deg,#ffe4a3 45%,transparent 50%) top left,
  linear-gradient(315deg,#ffe4a3 45%,transparent 50%) bottom right,
  linear-gradient(90deg,transparent,#ffe9a8,transparent) top center;
  background-repeat:no-repeat;background-size:7px 7px,7px 7px,46% 1px
 }
-:where(body:not(.landing)) header nav :is(#duo,#rooms,#stats,#hub,#discounts):is(:hover,:focus-visible):enabled{
+:where(body:not(.landing)) header nav #portal>button[aria-haspopup]:is(:hover,:focus-visible):enabled{
  border-color:#ffe7ab;filter:brightness(1.16);
  box-shadow:inset 0 0 0 2px #062235,inset 0 0 0 3px #43ded3,inset 0 0 20px #10cac459,0 0 14px #09c5bb47;
 }
-:where(body:not(.landing)) header nav :is(#duo,#rooms,#stats,#hub,#discounts):active:enabled{filter:brightness(.93);box-shadow:inset 0 0 12px #020e1a}
+:where(body:not(.landing)) header nav #portal>button[aria-haspopup]:active:enabled{filter:brightness(.93);box-shadow:inset 0 0 12px #020e1a}
 #ruPatch{white-space:nowrap;margin-left:10px;padding-left:12px;border-left:1px solid #826f50;color:#e3c88d;font-variant-numeric:tabular-nums}
 @media(min-width:821px) and (max-width:1450px){
  header nav{--h:clamp(40px,4.7vh,46px)}
- :where(body:not(.landing)) header nav :is(#duo,#rooms,#stats,#hub,#discounts){--inset:7px;letter-spacing:0;gap:4px}
+ :where(body:not(.landing)) header nav #portal>button[aria-haspopup]{--inset:7px;letter-spacing:0;gap:4px}
 }
-@media(max-width:820px){
- :where(body:not(.landing)) header nav :is(#duo,#rooms,#stats,#hub,#discounts){--icon:18px;display:flex;justify-content:center;padding:0;max-width:72px}
+@media(max-width:960px){
+ :where(body:not(.landing)) header nav #portal>button[aria-haspopup] span{display:none}
+ :where(body:not(.landing)) header nav #portal>button[aria-haspopup]{--icon:18px;display:flex;justify-content:center;padding:0;max-width:72px}
 }
 @media(max-width:540px){
  footer{font-size:11px;padding-inline:8px;gap:4px}
@@ -1178,17 +1185,28 @@ html:not(.still) .rolling .duoSeal{animation:duoSeal 3s both}
 .formMetrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin:10px 0}
 .formMetrics>div{display:grid;align-content:space-between;gap:4px;background:#031321a6;padding:8px 10px;border:1px solid #a9864a54;border-radius:5px}
 .formMetrics strong{color:#ffdfa8;font:600 18px/1.35 Spiegel,"Segoe UI",sans-serif;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
-.formGroups{display:flex;align-items:center;gap:5px 12px;flex-wrap:wrap;margin:7px 0;font-size:14px}
-.formGroups b{width:90px;color:#dcbd87}
-.formGroups span{background:#062333;padding:4px 8px;border-radius:4px}
-.formOverview .better{color:#85ebcf}
-.formOverview .lower{color:#ffc19b}
 #playerHub .formOverview p{font-size:14px}
+#playerHub .playerInsights{margin:16px 0;padding:12px 14px;border:1px solid #a9864a75;border-radius:6px;background:#081827}
+#playerHub .playerInsights h3{margin:0 0 4px}
+#playerHub .insightQueue{margin:12px 0 4px;color:#f3daa4}
+#playerHub .insightQueue label{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px}
+#playerHub .insightQueue select{max-width:100%;min-height:44px;background:#081827;color:#f3daa4}
+#playerHub .insightCards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:10px 0}
+#playerHub .insightCards>div{padding:10px 12px;border:1px solid #34757c88;border-radius:5px;background:#0d2634;overflow-wrap:anywhere}
+#playerHub .insightCards h4{margin:0 0 8px;color:#f3daa4;font:700 16px/1.3 var(--display)}
+#playerHub .insightCards p{margin:6px 0 2px;font-size:14px}
+#playerHub .insightCards strong{font-variant-numeric:tabular-nums}
+#playerHub .insightCards .better{color:#85ebcf}
+#playerHub .insightCards .lower{color:#ffc19b}
+#playerHub .insightCards button{min-height:44px;max-width:100%;margin-top:5px;white-space:normal}
+#playerHub .playerInsights :is(select,button):focus-visible{outline:2px solid #8ce4da;outline-offset:2px}
 @media(min-width:641px){
  .recentGames summary{grid-template-columns:36px 1.15fr .85fr 1.65fr 1fr 14px}
 }
 @media(max-width:640px){
- .formOverview{padding-inline:7px}
+ .formOverview,#playerHub .playerInsights{padding-inline:9px}
+ #playerHub .insightCards{grid-template-columns:minmax(0,1fr)}
+ #playerHub .playerInsights small{font-size:13px}
  .formMetrics{grid-template-columns:repeat(2,minmax(0,1fr))}
  .formMetrics>div{padding:5px}
  .formMetrics strong{font-size:14px}
@@ -1241,7 +1259,7 @@ header .brand:has(#home:enabled:is(:hover,:focus-visible)) img{filter:drop-shado
 .landing #portal{
  --orb:clamp(54px,7.3svh,84px);
  grid-area:2/1/3/-1;align-self:stretch;justify-self:center;width:min(100%,1300px);
- display:grid;grid-template-columns:repeat(5,1fr);grid-template-rows:auto 1fr auto auto;
+ display:grid;grid-template-columns:repeat(6,minmax(0,1fr));grid-template-rows:auto 1fr auto auto;
  padding:clamp(6px,1.8svh,28px) 0 clamp(16px,7svh,86px);
  align-items:start;justify-items:center
 }
@@ -1280,13 +1298,13 @@ header .brand:has(#home:enabled:is(:hover,:focus-visible)) img{filter:drop-shado
 .landing #solo svg{width:1.15em;height:1.15em;color:#ffdf92;fill:#fff6be;filter:drop-shadow(0 0 6px #7afdf3)}
 .landing #solo:is(:hover,:focus-visible){filter:brightness(1.25) drop-shadow(0 0 22px #19e4ddaa);transform:translateY(-3px)}
 .landing #portal > button[aria-haspopup]{
- grid-row:4;white-space:normal;text-wrap:balance;display:flex;flex-direction:column;justify-content:start;padding:0;gap:16px;
+ grid-row:4;align-self:stretch;white-space:normal;text-wrap:balance;display:flex;flex-direction:column;justify-content:start;padding:0;gap:16px;
  width:100%;height:auto;max-width:none;min-height:calc(var(--orb) + 2.95em);
  font:700 clamp(16px,1.32vw,25px)/1.12 var(--display);text-shadow:0 2px 4px #000,0 0 10px #001321;
  background:none;border:none;box-shadow:none;letter-spacing:.012em
 }
 .landing #portal button span{display:block;text-align:center}
-@media(min-width:1280px){.landing #portal > button[aria-haspopup]{font-size:clamp(16px,1.18vw,22px);white-space:nowrap;text-wrap:nowrap}}
+@media(min-width:1280px){.landing #portal > button[aria-haspopup]{font-size:clamp(15px,1.13vw,18px);white-space:nowrap;text-wrap:nowrap}}
 .landing #portal button[aria-haspopup]:after{
  content:"";position:absolute;pointer-events:none;inset:calc(var(--orb)/2) 0 auto;height:1px;
  background:linear-gradient(90deg,#c59b54,transparent 39% 61%,#c59b54)
@@ -1312,7 +1330,7 @@ header .brand:has(#home:enabled:is(:hover,:focus-visible)) img{filter:drop-shado
  .landing #portal{grid-template-columns:repeat(6,1fr);--orb:48px;row-gap:12px;padding:6px 0 10px}
  .landing #solo{font-size:clamp(18px,5vw,23px);height:56px;margin-bottom:16px}
  .landing #portal button[aria-haspopup]{grid-area:4/span 2;gap:10px;font-size:15px}
- .landing #portal #hub{grid-area:5/2/6/4}.landing #portal #rooms{grid-area:5/4/6/6}
+ .landing #portal :is(#discounts,#hub,#rooms){grid-area:5/span 2}
  .landing #portal button[aria-haspopup]:after{display:none}
  .landing #portal:has(#hub[hidden]) #rooms{grid-area:4/3}
  .landing #portal:has(#hub[hidden]) button[aria-haspopup]{grid-column:span 1}
@@ -1411,11 +1429,71 @@ html.still .skillFold,html.still .skillToggle:after{transition:none}
  #directory[open]{display:flex;overflow:auto;overscroll-behavior-y:contain}
  #directory[open]>*{flex:none}
  #bookGrid,#bookGuide{overflow:visible}
- #directory,#playerHub section,#rules,#editor,#lobby,#panel,#duoPanel{scroll-padding-block:8px}
- html.keyboardViewport :is(#directory,#playerHub,#rules,#editor,#lobby,#panel,#duoPanel)[open]{
+ #directory,#playerHub section,#rules,#editor,#lobby,#panel,#duoPanel,#draftPanel{scroll-padding-block:8px}
+ html.keyboardViewport :is(#directory,#playerHub,#rules,#editor,#lobby,#panel,#duoPanel,#draftPanel)[open]{
   position:fixed;inset-block:calc(var(--dialog-visible-top) + 6px) auto;
   margin-block:0;max-height:calc(var(--dialog-visible-height) - 12px);
   overscroll-behavior-y:contain;
  }
  html.keyboardViewport :is(#entries,#banList,#list){max-height:max(70px,calc(var(--dialog-visible-height) * .44))}
+}
+
+/* Draft uses the existing modal and visual viewport handling. */
+#draftPanel{width:min(1020px,96vw);max-width:96vw;max-height:94svh;overflow:auto;overscroll-behavior:contain;
+ background:radial-gradient(ellipse at 8% 0%,#12424f88,transparent 58%),linear-gradient(145deg,#0d2133,#040e1a)}
+#draftPanel>*{flex:none}
+#draftPanel h2{font-size:clamp(21px,3vw,30px)}
+#draftPanel h3{margin:0;color:#f2d89e;font:700 19px/1.3 var(--display)}
+#draftPanel button:not([data-icon]),#draftPanel input{min-width:0;min-height:44px;background:#061522aa;border:1px solid #8eacbf42;border-radius:4px;padding:6px;gap:6px}
+#draftPanel button:not([data-icon]):is(:hover,:focus-visible):enabled{background-color:#0f3544;border-color:#deb776}
+#draftPanel img{width:36px;height:40px;object-fit:cover;object-position:50% 20%;border:1px solid var(--line);border-radius:3px}
+#draftBoard{display:grid;grid-template-columns:1.15fr 1fr;gap:24px}
+#draftBoard>*{min-width:0}
+#draftRoles{display:grid;grid-template-columns:repeat(4,1fr) 1.6fr;gap:4px;margin:10px 0 18px}
+#draftRoles button{font:600 14px system-ui;flex-direction:column}
+#draftPanel #draftRoles [aria-pressed=true],#draftPanel #draftRun{background:linear-gradient(#126171,#073544);border-color:#e7bf74;color:#fff4da;box-shadow:inset 0 0 0 2px #072632,inset 0 0 12px #42e3e647}
+#draftTeams{display:grid;grid-template-columns:minmax(0,1fr) 28px minmax(0,1fr);align-items:stretch;text-align:center;gap:7px}
+#draftTeams h3:first-child,#draftTeams strong,#draftResults .synergy{color:#7fe3de}
+#draftTeams h3:nth-child(3),#draftResults .counter{color:#ffb6a7}
+#draftTeams>span,#draftTeams strong{align-self:center;color:#e3c181}
+#draftTeams>span svg{width:22px;height:22px}
+#draftTeams strong{background:#1b96981a;padding:14px 0;border:1px dashed #52b7bb69;border-radius:4px}
+#draftTeams>div{display:flex;gap:2px;min-height:52px}
+#draftTeams button:first-child{flex:1}
+#draftTeams button+button{flex:none;min-width:32px;font-size:21px}
+#draftTeams button span,#draftOptions span,#draftResults div{overflow-wrap:anywhere;min-width:0}
+#draftPanel .draftActions{display:flex;align-items:center;gap:10px;margin-top:16px}
+#draftPanel #draftReset{padding-inline:16px}
+#draftRun{flex:1;font:700 18px var(--display)}
+#draftRun:disabled{opacity:.6}
+#draftReport{border-left:1px solid var(--line);padding-left:22px;font:14px/1.48 system-ui;color:#b9cddd;outline:none}
+#draftReport h3{margin-bottom:10px}
+#draftResults{list-style:none;padding:0}
+#draftResults li{display:flex;align-items:center;gap:10px;border-top:1px solid #af997443;padding:9px 0}
+#draftResults li>span{font:700 20px var(--display);color:var(--gold)}
+#draftResults b{font:700 18px var(--display);color:#fff3d4}
+#draftResults small{display:block;font-size:13px}
+#draftReport summary{color:#edd297;cursor:pointer;padding:9px 0}
+#draftPicker .draftActions{margin:0}
+#draftPanel #draftQuery{width:100%;margin:12px 0;padding-inline:12px;font-size:16px}
+#draftOptions{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(158px,100%),1fr));gap:6px;padding:3px}
+#draftOptions button{justify-content:start;text-align:left}
+#draftOptions p{grid-column:1/-1}
+@media(max-width:850px){
+ #draftBoard{grid-template-columns:1fr;gap:18px}
+ #draftReport{padding:14px 0 0;border:0;border-top:1px solid var(--line)}
+}
+@media(max-width:540px){
+ #draftPanel{padding:12px;gap:10px}
+ #draftPanel .bar{margin:0;gap:4px}
+ #draftPanel h3{font-size:17px}
+ #draftTeams{gap:4px;grid-template-columns:minmax(0,1fr) 20px minmax(0,1fr)}
+ #draftPanel #draftTeams button{font-size:14px;padding:3px}
+ #draftPanel #draftTeams button+button{font-size:20px}
+ #draftTeams>div{min-height:46px}
+ #draftTeams img{display:none}
+ #draftRoles button{font-size:12px}
+ #draftPanel #draftRoles button{padding:4px 1px}
+ #draftOptions{grid-template-columns:repeat(2,minmax(0,1fr))}
+ #draftOptions button{font-size:14px}
 }

@@ -1,14 +1,14 @@
 'use strict';
 let playerHubRequest=0;
 // A later navigation also supersedes an import that is still in flight.
-for(const id of ['solo','home','rooms','stats','duo','amount','past','spin']){
+for(const id of ['solo','home','rooms','stats','duo','draft','amount','past','spin']){
   $(id).addEventListener('click',()=>{playerHubRequest++});
 }
 async function openPlayerHub(profile){
   if(spinning||$('hub').disabled)return;
   const request=++playerHubRequest;
   try{
-    const module=await import('./player.js?v=1133');
+    const module=await import('./player.js?v=1140');
     if(request===playerHubRequest&&!spinning&&!document.querySelector('dialog[open]'))return module.openHub(profile);
   }catch{
     if(request===playerHubRequest)sharedRoster.notify('Не удалось открыть раздел. Проверьте соединение.');
@@ -18,6 +18,30 @@ for(const id of ['hub','discounts']){
   if(location.protocol==='file:')$(id).hidden=true;
   else $(id).onclick=()=>openPlayerHub(id==='hub');
 }
+// Open immediately, including on a slow direct entry. Keep the module off the startup path.
+if(location.protocol==='file:')$('draft').hidden=true;
+else $('draft').onclick=async()=>{
+  if(spinning||!$('team').hidden||document.querySelector('dialog[open]'))return;
+  let dialog=$('draftPanel');
+  if(!dialog){
+    dialog=document.createElement('dialog');
+    dialog.id='draftPanel';
+    dialog.setAttribute('aria-labelledby','draftTitle');
+    dialog.innerHTML='<div class="bar"><h2 id="draftTitle">Помощник по драфту</h2>'+
+      '<button aria-label="Закрыть помощник" data-icon="close">'+icon('close')+'</button></div>'+
+      '<div id="draftBody" role="status">Загрузка…</div>';
+    dialog.querySelector('button').onclick=()=>dialog.close();
+    document.body.append(dialog);
+  }
+  dialog.showModal();
+  const token=playerHubRequest;
+  try{
+    const module=await import('./draft.js?v=1140');
+    if(dialog.open&&token===playerHubRequest)module.openDraft(dialog);
+  }catch{
+    if(dialog.open&&token===playerHubRequest)$('draftBody').textContent='Раздел недоступен. Проверьте соединение и откройте его снова.';
+  }
+};
 document.addEventListener('DOMContentLoaded',async()=>{
   const section=document.body.dataset.entryPanel;
   if(!section)return;
@@ -25,13 +49,14 @@ document.addEventListener('DOMContentLoaded',async()=>{
     const url=new URL(location.href);
     url.searchParams.delete('profile');
     url.searchParams.delete('duo');
+    url.searchParams.delete('draft');
     history.replaceState(history.state,'',url);
   }
   function backToMenu(){clearEntry();showMenu(true)}
-  if(section==='duo')$('duo').click();
+  if(section==='duo'||section==='draft')$(section).click();
   const pending=section==='profile'&&openPlayerHub(true);
   const token=playerHubRequest;
-  const dialog=pending?await pending:$('duoPanel');
+  const dialog=pending?await pending:$(section+'Panel');
   if(token!==playerHubRequest)return clearEntry();
   if(dialog?.open)dialog.addEventListener('close',backToMenu,{once:true});
   else if(!document.querySelector('dialog[open]'))backToMenu();
@@ -481,7 +506,21 @@ $('close').onclick=()=>$('panel').close();
     return;
   }
   const dialog=$('duoPanel'),summary=$('duoSummary'),cards=$('duoCards'),spin=$('duoSpin');
-  let pool,pending,last,timer,checks,shownPool,run=0;
+  const lanes=['adc','support'];
+  const count=$('duoCount'),scene=$('duoScene');
+  const filters=document.createElement('div'),retry=document.createElement('button');
+  filters.className='duoFilters';
+  filters.innerHTML='<label>Стрелок<select id="duoAdc"><option value="">Любой</option></select></label>'+
+    '<label>Поддержка<select id="duoSupport"><option value="">Любой</option></select></label>';
+  count.before(filters);
+  const selects=Array.from(filters.querySelectorAll('select'));
+  retry.type='button';
+  retry.id='duoRetry';
+  retry.textContent='Повторить загрузку';
+  retry.hidden=true;
+  spin.after(retry);
+  let pool,pending,last,timer,checks,shownPool,data,run=0;
+  let rows=[],valid=[],busy=false,loading=false,failed=false;
   const advice={
     Yunara:'Включайте Q, когда поддержка удерживает соперников рядом. Атаки заденут обоих.',
     Jhin:'Пусть поддержка первой нанесёт урон. Подхватите атаку дальним W, пока цель открыта.',
@@ -502,7 +541,6 @@ $('close').onclick=()=>$('panel').close();
       }).finally(()=>{pending=null});
     return pending;
   }
-  const count=$('duoCount');
   // The catalog may advance while a previously complete pool is still cached.
   function withArchiveStatus(data){
     const patch=sharedRoster.catalog?.patch.split('.').slice(0,2).join('.');
@@ -513,42 +551,87 @@ $('close').onclick=()=>$('panel').close();
     const data=withArchiveStatus(shownPool);
     shownPool.label.data=(data.archive?'архив ':'патч ')+data.patch;
   }
-  function available(data){
+  function updateControls(){
+    spin.disabled=busy||loading||!valid.length;
+    for(const select of selects)select.disabled=busy;
+    retry.hidden=!failed;
+    retry.disabled=busy||loading;
+  }
+  function availabilityMessage(){
+    if(loading)return 'Загружаем пары…';
+    if(failed)return 'Достоверной статистики пар сейчас нет. Попробуйте позже.';
+    if(valid.length)return 'Два чемпиона · один общий винрейт';
+    if(selects.some(select=>select.value)){
+      return 'Для выбранных чемпионов нет доступных пар.'+
+        (data?.partial?' Сбор пар ещё не завершён.':'');
+    }
+    if(data?.partial)return 'Сбор пар ещё не завершён.';
+    return data?.archive?'В архиве нет доступных пар.':'Нет доступных пар.';
+  }
+  function showAvailability(){
+    valid=rows.filter(row=>lanes.every((lane,i)=>!selects[i].value||row[lane]===selects[i].value));
+    const total=loading?'…':failed?'—':valid.length;
+    count.textContent='Метовых пар: '+total+(data?.archive?' · архив '+data.patch:'')+
+      (data?.partial?' · неполные данные':'');
+    if(!busy){
+      if(shownPool&&!loading&&!failed&&!valid.length)reset();
+      if(!shownPool)summary.textContent=availabilityMessage();
+    }
+    updateControls();
+  }
+  function available(snapshot){
+    data=withArchiveStatus(snapshot);
     const unique=new Map();
     for(const r of data.rows){
       if(r&&r.adc!==r.support&&lookup.has(r.adc)&&lookup.has(r.support)
         &&Number.isSafeInteger(r.games)&&r.games>=50&&Number.isSafeInteger(r.wins)&&r.wins/r.games>=.51&&r.wins<=r.games)
         unique.set(JSON.stringify([r.adc,r.support]),r);
     }
-    count.textContent='Метовых пар: '+unique.size+(data.archive?' · архив '+data.patch:'')+
-      (data.partial?' · неполные данные':'');
+    rows=[...unique.values()];
+    for(const [i,lane] of lanes.entries()){
+      const select=selects[i],selected=select.value;
+      const champions=new Map(rows.map(row=>[row[lane],lookup.get(row[lane]).name]));
+      if(selected&&!champions.has(selected))
+        champions.set(selected,lookup.get(selected)?.name||select.selectedOptions[0].textContent);
+      const options=[...champions].sort((a,b)=>a[1].localeCompare(b[1],'ru'));
+      if(options.length===select.length-1&&options.every(([id,name],index)=>
+        select.options[index+1].value===id&&select.options[index+1].textContent===name))continue;
+      select.replaceChildren(new Option('Любой',''),...options.map(([id,name])=>new Option(name,id)));
+      select.value=selected;
+    }
     clearTimeout(timer);
     if((data.partial||data.archive)&&checks>0){
       timer=setTimeout(()=>{
         if(!dialog.open)return;
         checks--;
         pool=null;
-        options(run);
+        refresh(run);
       },12000);
     }
-    return [...unique.values()];
   }
-  async function options(token){
-    if(!(pool?.at>Date.now()-300000))count.textContent='Метовых пар: …';
+  async function refresh(token){
+    clearTimeout(timer);
+    loading=true;failed=false;
+    showAvailability();
     try{
-      const data=withArchiveStatus(await load());
-      if(token===run&&dialog.open)return {data,valid:available(data)};
+      const snapshot=await load();
+      if(token!==run||!dialog.open)return;
+      available(snapshot);
     }catch{
-      if(token===run&&dialog.open)count.textContent='Метовых пар: —';
+      if(token!==run||!dialog.open)return;
+      failed=true;data=null;rows=[];
     }
+    loading=false;
+    showAvailability();
   }
   document.addEventListener('lolroll:roster',()=>{
     if(!dialog.open)return;
     markResult();
-    if(pool&&!pending)available(withArchiveStatus(pool.data));
+    if(pool&&!loading){
+      available(pool.data);
+      showAvailability();
+    }
   });
-  const scene=$('duoScene');
-  const lanes=['adc','support'];
   const duration=3000;
   let audioBuffer,audioSource,reelAnimation;
   function prepareSound(){
@@ -582,10 +665,7 @@ $('close').onclick=()=>$('panel').close();
     scene.innerHTML='<div class="duoRoles"><b>'+icon(4)+'Стрелок</b><b>'+icon(5)+'Поддержка</b></div>'+
       '<div class="duoWindow"><div class="duoTrack"><div class="duoPair">'+back+
       '</div></div><i class="duoSeal"></i></div>';
-    summary.textContent='Два чемпиона · один общий винрейт';
     spin.textContent='Крутить';
-    spin.disabled=false;
-    dialog.scrollTop=0;
   }
   async function roll(choices,pair,token){
     const track=scene.querySelector('.duoTrack');
@@ -632,17 +712,17 @@ $('close').onclick=()=>$('panel').close();
   }
   async function draw(){
     if(spin.disabled||!dialog.open)return;
-    const token=++run;
+    const token=run;
+    busy=true;
+    updateControls();
     initAudio(false);
     if(motionEnabled())prepareSound();
-    reset();spin.disabled=true;
+    reset();
     summary.textContent='Подбираем пару…';
     try{
-      const result=await options(token);
-      if(token!==run||!dialog.open)return;
-      if(!result)throw Error();
-      const {data,valid}=result;
-      if(!valid.length){summary.textContent=data.partial?'Сбор пар ещё не завершён.':data.archive?'В архиве нет доступных пар.':'Нет доступных пар.';return}
+      if(!(pool?.at>Date.now()-300000))await refresh(token);
+      if(token!==run||!dialog.open||!valid.length)return;
+      const resultData=data;
       const choices=valid.filter(r=>r.adc!==last?.adc||r.support!==last?.support);
       const pair=pick(choices.length?choices:valid);
       spin.textContent='Крутим…';
@@ -654,8 +734,8 @@ $('close').onclick=()=>$('panel').close();
       });
       cards.append(...nodes);
       last=pair;
-      summary.textContent=lookup.get(pair.adc).name+' + '+lookup.get(pair.support).name+' · '+(100*pair.wins/pair.games).toFixed(2)+'% побед вместе · '+pair.games.toLocaleString('ru')+' игр'+(pair.games<500?' · малая выборка':'')+(data.partial?' · неполные данные':'')+' · ';
-      shownPool={patch:data.patch,archive:data.archive,label:document.createTextNode('')};
+      summary.textContent=lookup.get(pair.adc).name+' + '+lookup.get(pair.support).name+' · '+(100*pair.wins/pair.games).toFixed(2)+'% побед вместе · '+pair.games.toLocaleString('ru')+' игр'+(pair.games<500?' · малая выборка':'')+(resultData.partial?' · неполные данные':'')+' · ';
+      shownPool={patch:resultData.patch,archive:resultData.archive,label:document.createTextNode('')};
       summary.append(shownPool.label);markResult();
       const tip=document.createElement('p');
       tip.textContent=advice[pair.adc]||({Braum:'После замедления Q Браума атакуйте отмеченную цель.',Thresh:'Дождитесь попадания Q Треша, прежде чем сближаться.',Blitzcrank:'Освободите линию от миньонов для Q Блицкранка.'}[pair.support]||'');
@@ -665,13 +745,34 @@ $('close').onclick=()=>$('panel').close();
       matchups.guide(nodes[1],lookup.get(pair.support),5,true);
       spin.textContent='Ещё пара';
     }catch{
-      if(token===run){stopSound();reset();summary.textContent='Достоверной статистики пар сейчас нет. Попробуйте позже.'}
-    }finally{if(token===run)spin.disabled=false}
+      if(token===run){stopSound();reset();summary.textContent='Не удалось показать пару. Попробуйте ещё раз.'}
+    }finally{
+      if(token===run){
+        busy=false;
+        if(!valid.length)showAvailability();
+        else updateControls();
+      }
+    }
   }
-  $('duo').onclick=()=>{if(!spinning){checks=6;reset();dialog.showModal();spin.focus({preventScroll:true});options(++run)}};
+  for(const select of selects)select.onchange=()=>{
+    reset();
+    showAvailability();
+  };
+  retry.onclick=()=>{
+    selects[0].focus();
+    refresh(run);
+  };
+  $('duo').onclick=()=>{
+    if(spinning||dialog.open)return;
+    checks=6;reset();
+    dialog.showModal();
+    dialog.scrollTop=0;
+    selects[0].focus({preventScroll:true});
+    refresh(++run);
+  };
   $('duoClose').onclick=()=>dialog.close();
   dialog.onclose=()=>{
-    clearTimeout(timer);run++;reelAnimation?.cancel();reelAnimation=null;stopSound();
+    clearTimeout(timer);run++;busy=false;reelAnimation?.cancel();reelAnimation=null;stopSound();
     scene.classList.remove('rolling');scene.replaceChildren();cards.replaceChildren();
   };
   spin.onclick=draw;

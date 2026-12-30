@@ -47,3 +47,55 @@ export function form(games){
     averages:['kills','deaths','assists'].map(key=>mean(scores.map(g=>g[key]))),
     metrics,champions:counts('champion'),roles:counts('position'),queues:counts('queue')};
 }
+
+const minimumGroup=4;
+const trendWindow=5;
+
+export function byQueue(games){
+  const groups=new Map();
+  const ordered=[...games].sort((a,b)=>Date.parse(b.at)-Date.parse(a.at));
+  for(const game of ordered){
+    if(!game.queue||!['WIN','LOSE'].includes(game.result))continue;
+    if(!groups.has(game.queue))groups.set(game.queue,[]);
+    groups.get(game.queue).push(game);
+  }
+  return new Map([...groups].sort((a,b)=>b[1].length-a[1].length));
+}
+
+function groupPerformance(games,key){
+  const groups=new Map();
+  let known=0;
+  for(const game of games){
+    const name=game[key];
+    if(!name)continue;
+    known++;
+    if(!groups.has(name))groups.set(name,{name,games:0,wins:0,losses:[]});
+    const group=groups.get(name);
+    group.games++;
+    if(game.result==='WIN')group.wins++;
+    else group.losses.push(game);
+  }
+  const eligible=[...groups.values()].filter(group=>group.games>=minimumGroup);
+  const winRate=group=>group.wins/group.games;
+  const best=eligible.filter(group=>winRate(group)>=.6)
+    .sort((a,b)=>winRate(b)-winRate(a)||b.games-a.games)[0];
+  const weak=eligible.filter(group=>group.losses.length>=3&&winRate(group)<=.4)
+    .sort((a,b)=>winRate(a)-winRate(b)||b.games-a.games)[0];
+  return {known,best,weak};
+}
+
+export function personalInsights(games){
+  const champions=groupPerformance(games,'champion');
+  const roles=groupPerformance(games,'role');
+  const summarize=rows=>({
+    wins:rows.filter(game=>game.result==='WIN').length,
+    from:rows.at(-1).at,
+    to:rows[0].at
+  });
+  const trend=games.length>=2*trendWindow?{
+    size:trendWindow,
+    recent:summarize(games.slice(0,trendWindow)),
+    previous:summarize(games.slice(trendWindow,2*trendWindow))
+  }:null;
+  return {champions,roles,trend,minimumGroup,trendWindow};
+}

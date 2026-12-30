@@ -331,5 +331,5 @@ const matchups=(()=>{
     const missing=labels.slice(1).filter(name=>!lanes.includes(name));
     return {ad,ap,melee,ranged,lanes,missing};
   }
-  return {guide,collapse,reserve,shortlist,allies,describeLineup};
+  return {load,guide,collapse,reserve,shortlist,allies,describeLineup};
 })();

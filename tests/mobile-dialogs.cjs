@@ -235,6 +235,8 @@ async function editor(page){
 async function duoGuide(page){
   await page.goto(root+'?duo=1');
   await page.locator('#duoPanel[open]').waitFor();
+  await page.getByRole('combobox',{name:'Поддержка',exact:true}).selectOption('Braum');
+  await page.locator('#duoSpin:enabled').waitFor();
   await activate(page.locator('#duoSpin'));
   const input=page.locator('#duoCards article:first-child .versus input');
   await input.fill('a');

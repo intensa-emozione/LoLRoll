@@ -92,7 +92,7 @@ const sharedRoster=(()=>{
   function flush(){
     if(!pending||spinning||$('teamCards').classList.contains('rolling')||
       $('duoScene').classList.contains('rolling')||
-      document.querySelector('dialog[open]:not(#panel):not(#directory):not(#duoPanel):not(#playerHub)')||($('panel').open&&$('catalog').hidden))return;
+      document.querySelector('dialog[open]:not(#panel):not(#directory):not(#duoPanel):not(#draftPanel):not(#playerHub)')||($('panel').open&&$('catalog').hidden))return;
     const data=pending;
     pending=null;
     try{

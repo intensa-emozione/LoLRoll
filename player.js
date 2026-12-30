@@ -1,4 +1,4 @@
-import {form,measures} from './form.js?v=1133';
+import {byQueue,form,measures,personalInsights} from './form.js?v=1140';
 const hub=document.createElement('dialog');
 hub.id='playerHub';
 hub.setAttribute('aria-labelledby','hubTitle');
@@ -129,37 +129,118 @@ function analysis(games,checked){
   metric('Винрейт',winRate(f.wins,f.n)+' · '+f.wins+' В / '+f.losses+' П');
   metric('Среднее У / С / П',f.averages.map(decimal).join(' / '),f.metrics.kda.n);
   const labels={kda:'Средний KDA',cs:'CS/мин',kp:'Участие в убийствах',damage:'Урон чемпионам / мин'};
-  const changes=[];
   for(const [key,m] of Object.entries(f.metrics)){
     if(!m.n)continue;
     const suffix=key==='kp'?'%':'';
     metric(labels[key],decimal(m.value)+suffix,m.n);
-    if(m.recent!==null&&m.value>0&&decimal(m.recent)!==decimal(m.value))
-      changes.push({diff:m.recent/m.value-1,text:labels[key]+' '+decimal(m.recent)+suffix+' против '+decimal(m.value)+suffix+' за '+m.n+' игр'});
   }
   box.append(metrics);
   if(f.n>=2)box.append(el('p',[
     f.streak>=2&&'Сейчас подряд · '+f.streak+(f.winning?' В':' П'),
     'Максимальные серии · '+f.best.WIN+' В / '+f.best.LOSE+' П'
   ].filter(Boolean).join('   ·   ')));
-  for(const [title,groups,dict] of [['Чемпионы',f.champions],['Роли',f.roles,positions],['Режимы',f.queues,queues]]){
-    const line=el('div','','formGroups');
-    for(const row of groups.slice(0,dict?5:3)){
-      const name=dict?dict[row.name]:row.name;
-      if(name)line.append(el('span',name+' · '+row.wins+'/'+row.games));
-    }
-    if(line.childElementCount){line.prepend(el('b',title));box.append(line)}
+  box.append(el('small','KDA — среднее (убийства + помощь) / максимум из 1 и числа смертей.'));
+  return box;
+}
+
+const roleQueues=new Set(['SOLORANKED','FLEXRANKED','NORMAL','QUICKPLAY','SWIFTPLAY']);
+const queueAliases={RANKED_SOLO_5x5:'SOLORANKED',RANKED_FLEX_SR:'FLEXRANKED'};
+const day=new Intl.DateTimeFormat('ru-RU',{day:'numeric',month:'short',year:'numeric'});
+function period(from,to){
+  const first=day.format(new Date(from)),last=day.format(new Date(to));
+  return first===last?first:first+' — '+last;
+}
+function countGames(n){
+  const end=n%10,teens=n%100>=11&&n%100<=14;
+  return n+' '+(!teens&&end===1?'игра':!teens&&end>=2&&end<=4?'игры':'игр');
+}
+function sampleResult(row){
+  return winRate(row.wins,row.games)+' · '+row.wins+' В / '+(row.games-row.wins)+' П';
+}
+function insights(games,rows,cached){
+  const box=el('div','','playerInsights');
+  const heading=el('h3','Персональная аналитика');
+  const times=games.map(game=>Date.parse(game.at));
+  const range=[Math.min(...times),Math.max(...times)];
+  box.append(heading,el('small',period(...range)+' · '+countGames(games.length)+' в истории OP.GG'+
+    (cached?' · сохранённая история':'')));
+  const queuesByGames=byQueue(games.map(game=>{
+    const queue=Object.hasOwn(queueAliases,game.queue)?queueAliases[game.queue]:game.queue;
+    return {
+      queue:Object.hasOwn(queues,queue)?queue:null,
+      champion:game.champion==='Чемпион'?null:game.champion,
+      role:roleQueues.has(queue)&&Object.hasOwn(positions,game.position)?positions[game.position]:null,
+      result:game.result,at:game.at,deaths:game.deaths,row:rows.get(game)
+    };
+  }));
+  const total=[...queuesByGames.values()].reduce((sum,group)=>sum+group.length,0);
+  if(!total){
+    box.append(el('p','Для выводов нужны игры с известной очередью и исходом.'));
+    return box;
   }
-  box.append(el('small','В группах указаны победы / игры. KDA — среднее (убийства + помощь) / максимум из 1 и числа смертей.'));
-  if(changes.length){
-    box.append(el('h3','Последние 5 игр · сравнение со своим средним'));
-    changes.sort((a,b)=>Math.abs(b.diff)-Math.abs(a.diff));
-    for(const sign of [1,-1]){
-      const row=changes.find(x=>sign*x.diff>0);
-      if(row)box.append(el('p',(sign>0?'Выше · ':'Ниже · ')+row.text,sign>0?'better':'lower'));
+  const control=el('div','','insightQueue');
+  const content=el('div','','insightContent');
+  const scope=el('small');
+  scope.setAttribute('role','status');
+  box.append(control,scope,content);
+  const [firstQueue]=queuesByGames.keys();
+  if(queuesByGames.size>1){
+    const label=el('label','Очередь');
+    const select=el('select');
+    for(const [queue,group] of queuesByGames)select.add(new Option(queues[queue]+' · '+countGames(group.length),queue));
+    label.append(select);
+    control.append(label);
+    select.onchange=()=>renderQueue(select.value);
+  }else control.append(el('strong',queues[firstQueue]));
+
+  function renderQueue(queue){
+    const sample=queuesByGames.get(queue);
+    const {champions,roles,trend,minimumGroup,trendWindow}=personalInsights(sample);
+    scope.textContent=countGames(sample.length)+' с исходом В/П · '+period(sample.at(-1).at,sample[0].at);
+    const cards=el('div','','insightCards');
+    const strengths=el('div');
+    strengths.append(el('h4','Сильные стороны'));
+    for(const [group,label] of [[champions.best,'Чемпион'],[roles.best,'Роль']]){
+      if(group)strengths.append(el('p',label+' · '+group.name),el('small',sampleResult(group)));
     }
-    box.append(el('small','В выборке могут отличаться роли, чемпионы и режимы.'));
+    if(!champions.best&&!roles.best)strengths.append(el('p','Пока нет группы с нужной выборкой и 60% побед.'));
+    const review=el('div');
+    review.append(el('h4','Что разобрать'));
+    const issues=[champions.weak,roles.weak].filter(Boolean);
+    for(const group of issues)review.append(el('p',group.name),el('small',sampleResult(group)));
+    const focus=issues[0]?.losses[0];
+    if(focus){
+      const label='К матчу · '+date(focus.at);
+      const link=el('button',label);
+      link.type='button';
+      link.onclick=()=>focus.row.querySelector('summary').focus();
+      const tip=focus.deaths>0?'Проверьте позицию перед первой смертью.':'Проверьте позицию в командных боях.';
+      review.append(el('p','Начните с последнего поражения в группе «'+issues[0].name+'». '+tip),link);
+    }else if(champions.best){
+      review.append(el('p','Повторите выбор чемпиона в следующих пяти играх этой очереди и проверьте, держится ли результат.'));
+    }else review.append(el('p','Пока нет группы с тремя поражениями и долей побед до 40%.'));
+
+    const trajectory=el('div');
+    trajectory.append(el('h4','Динамика'));
+    if(trend){
+      const delta=(trend.recent.wins-trend.previous.wins)*100/trend.size;
+      trajectory.append(el('strong',delta?(delta>0?'+':'−')+Math.abs(delta)+' п. п.':'Без изменения',delta>0?'better':delta<0?'lower':''),
+        el('p','Последние '+trend.size+' · '+trend.recent.wins+' В / '+(trend.size-trend.recent.wins)+' П'),
+        el('small',period(trend.recent.from,trend.recent.to)),
+        el('p','Предыдущие '+trend.size+' · '+trend.previous.wins+' В / '+(trend.size-trend.previous.wins)+' П'),
+        el('small',period(trend.previous.from,trend.previous.to)));
+    }else trajectory.append(el('p','Для сравнения нужно '+2*trendWindow+' игр в этой очереди.'));
+    cards.append(strengths,review,trajectory);
+    const quality=[
+      'От '+minimumGroup+' игр на чемпиона или роль',
+      'Чемпион известен в '+champions.known+' из '+sample.length,
+      roleQueues.has(queue)?'Роль известна в '+roles.known+' из '+sample.length:null,
+      total<games.length?'В '+(games.length-total)+' играх нет известной очереди или исхода В/П':null,
+      'В истории нет данных об оппонентах'
+    ].filter(Boolean);
+    content.replaceChildren(cards,el('small',quality.join(' · ')));
   }
+  renderQueue(firstQueue);
   return box;
 }
 
@@ -288,8 +369,9 @@ async function renderPlayer(summary,user,key,refresh,signal){
     if(signal.aborted)return;
     for(const g of games)g.champion=localName(g.champion,g.riot);
     if(!cached)lastHistory={key,games,checked,until:Date.now()+600000};
-    if(games.length)history.before(analysis(games,checked),el('h3','История · убийства / смерти / помощь'));
-    history.replaceChildren(...games.map(g=>gameRow(g,user,signal)));
+    const rows=new Map(games.map(game=>[game,gameRow(game,user,signal)]));
+    if(games.length)history.before(analysis(games,checked),insights(games,rows,cached),el('h3','История · убийства / смерти / помощь'));
+    history.replaceChildren(...rows.values());
     if(cached)history.prepend(el('small','История временно недоступна. Показаны сохранённые матчи.'));
     if(!games.length)history.textContent='У OP.GG нет недавних игр.';
   }catch(error){if(!signal.aborted)history.textContent=errorMsg(error,'История игр временно недоступна.')}
