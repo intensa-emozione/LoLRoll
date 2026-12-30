@@ -5,7 +5,11 @@ hub.setAttribute('aria-labelledby','hubTitle');
 hub.innerHTML=`<div class="bar"><h2 id="hubTitle"></h2><button id="hubClose" aria-label="Закрыть">${icon('close')}</button></div>
   <section id="playerPane" hidden>
     <form id="playerSearch" autocomplete="off">
-      <label>Riot ID<input id="publicId" placeholder="Имя#Тег" maxlength="44" required spellcheck="false"></label>
+      <div class="riotIdFields" role="group" aria-label="Riot ID">
+        <label>Имя игрока<input id="publicId" placeholder="Имя" maxlength="44" required spellcheck="false" autocapitalize="off"></label>
+        <span aria-hidden="true">#</span>
+        <label>Тег<input id="publicTag" placeholder="Тег" maxlength="6" required spellcheck="false" autocapitalize="off"></label>
+      </div>
       <label>Регион<select id="serverRegion"></select></label>
       <button id="findPlayer">Обновить</button>
     </form>
@@ -65,9 +69,31 @@ function readPlayer(){
   }catch{}
 }
 function validId(id){return /^[\p{L}\p{M}\p{N} ]{3,16}#[\p{L}\p{N}]{3,5}$/u.test(id)&&id===id.trim()&&!id.includes(' #')}
+function setRiotId(id){
+  const [name,tag='']=id.split('#');
+  $('publicId').value=name;
+  $('publicTag').value=tag;
+}
+function riotId(){
+  return ($('publicId').value.trim()+'#'+$('publicTag').value.trim()).normalize('NFC');
+}
+function fillFullId(value){
+  const id=value.trim().normalize('NFC');
+  if(!validId(id))return false;
+  setRiotId(id);
+  return true;
+}
+function pasteFullId(event){
+  if(fillFullId(event.clipboardData?.getData('text/plain')||''))event.preventDefault();
+}
+$('publicId').onpaste=$('publicTag').onpaste=pasteFullId;
+$('publicId').oninput=()=>fillFullId($('publicId').value);
+$('publicTag').oninput=()=>{
+  if($('publicTag').value.startsWith('#'))$('publicTag').value=$('publicTag').value.slice(1);
+};
 function restore(){
   const p=readPlayer();
-  $('publicId').value=p?.id||'';
+  setRiotId(p?.id||'');
   $('serverRegion').value=p?.region||regions[0];
   if(p)search(false);
 }
@@ -198,16 +224,16 @@ function gameRow(g,user,signal){
 $('playerSearch').onsubmit=e=>{
   e.preventDefault();
   const saved=readPlayer();
-  search(saved?.id===$('publicId').value.trim().normalize('NFC')&&saved.region===$('serverRegion').value);
+  search(saved?.id===riotId()&&saved.region===$('serverRegion').value);
 };
 async function search(refresh){
-  const id=$('publicId').value.trim().normalize('NFC'),region=$('serverRegion').value;
+  const id=riotId(),region=$('serverRegion').value;
   const status=$('playerStatus'),user={id,region},key=JSON.stringify([region,id]);
   if(searchJob?.key===key)return;
   searchJob?.controller.abort();
   searchJob=null;
   if(!validId(id)){
-    status.textContent='Введите Riot ID в формате Имя#Тег. Имя от 3 до 16 символов, тег от 3 до 5.';
+    status.textContent='Проверьте имя игрока и тег. Имя от 3 до 16 символов, тег от 3 до 5.';
     return;
   }
   const controller=new AbortController();
@@ -239,7 +265,8 @@ async function renderPlayer(p,user,key,refresh,signal){
   let cached=false;
   try{
     const {games,checked}=await request({...user,refresh,mode:'matches'},signal).catch(error=>{
-      if(error.status!==503||lastHistory?.key!==key||lastHistory.until<=Date.now())throw error;
+      const temporary=error.status>=500||error.name==='TimeoutError'||error instanceof TypeError;
+      if(signal.aborted||!temporary||lastHistory?.key!==key||lastHistory.until<=Date.now())throw error;
       cached=true;
       return lastHistory;
     });
@@ -343,7 +370,7 @@ hub.onclose=()=>{
   searchJob?.controller.abort();searchJob=null;
   resultController?.abort();
   clearTimeout(expiry);
-  $('publicId').value='';
+  setRiotId('');
   $('playerResult').replaceChildren();
   $('playerStatus').textContent='';
   $('offers').replaceChildren();

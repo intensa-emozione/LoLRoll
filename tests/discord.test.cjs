@@ -22,9 +22,9 @@ function fixture(clock=Date,voice){
       headers:{'x-signature-ed25519':signature,'x-signature-timestamp':stamp}}),{},asyncEdit?{waitUntil:task=>tasks.push(task)}:undefined);
     return res.ok?res.json():res.status;
   }
-  function restart(){
+  function restart(user=1,options){
     nonce=id(++seq);message.interaction_metadata.id=nonce;message.id=id(++seq);
-    return send(1);
+    return send(user,0,null,options);
   }
   const share=async()=>(await files.get('discord/'+id(4)+'/'+id(3)).json()).share;
   const read=share=>worker.fetch(new Request('https://example.org/discord/result?id='+share));
@@ -278,4 +278,20 @@ run('short slash command and signed rename preserve the command ID and sessions'
   assert(await rename(old.id));assert(await rename(old.id));
   old.name='other';assert.equal(await rename(old.id),false);
   assert.deepEqual(methods,['GET','PATCH','GET','GET']);
+});
+
+
+run('reset replaces a settled panel and retires its result link',async()=>{
+  const {send,share,read,restart}=fixture();
+  assert.equal((await send(1)).type,4);
+  assert.equal((await send(1,0,'roll')).type,7);
+  const previous=await share();
+  const options={options:[{name:'mode',value:'reset'}]};
+  assert.equal((await restart(2,options)).data.flags,64);
+  assert.equal((await read(previous)).status,200);
+  const reset=await restart(1,options);
+  assert.equal(reset.type,4);
+  assert.match(JSON.stringify(reset),/Состав.*Соло/);
+  assert.equal((await read(previous)).status,404);
+  assert.equal((await send(1,0,'roll')).type,7);
 });

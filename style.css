@@ -994,6 +994,8 @@ header nav :is(#motion,#sound){margin:0;width:var(--h);padding:0;border-radius:5
 #playerHub p{margin:2px 0 8px;line-height:1.45}
 #playerHub .bar h2{margin:0;font-size:clamp(21px,2.6vw,28px)}
 #playerSearch{display:grid;grid-template-columns:minmax(0,1fr) minmax(5.5rem,7rem) auto;gap:10px;align-items:end;margin-bottom:8px}
+#playerSearch .riotIdFields{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(4.5rem,.48fr);gap:6px;align-items:end}
+.riotIdFields>span{display:grid;align-items:center;height:44px;color:#e8cb94}
 #playerSearch label{display:grid;min-width:0;gap:4px;color:#e8cb94;font-size:13px;font-weight:600}
 #playerSearch :is(input,select,button),#offers button{box-sizing:border-box;min-height:44px;border:1px solid #a68c56;border-radius:5px}
 #playerSearch :is(input,select){width:100%;min-width:0;padding:0 10px;color:#f4ead7;background:#051521;font:16px Spiegel,"Segoe UI",sans-serif}
@@ -1044,9 +1046,9 @@ header nav :is(#motion,#sound){margin:0;width:var(--h);padding:0;border-radius:5
  .saleGrid{grid-template-columns:repeat(2,minmax(0,1fr))}
  .saleGrid article{padding:6px;min-height:208px;font-size:13px}
 }
-@media(max-width:410px){
+@media(max-width:540px){
  #playerSearch{grid-template-columns:minmax(0,1fr) minmax(0,1.35fr);gap:8px}
- #playerSearch label:first-child{grid-column:1/-1}
+ #playerSearch .riotIdFields{grid-column:1/-1}
 }
 
 
@@ -1395,3 +1397,19 @@ html.still .skillFold,html.still .skillToggle:after{transition:none}
 
 .equipment .gearOptions{grid-template-columns:repeat(auto-fit,minmax(min(100%,238px),1fr))}
 @media(max-width:540px){#bookSearch #metaStatus{min-height:2.7em}}
+
+/* The soft keyboard can cover part of the layout viewport without resizing it. */
+@media(pointer:coarse){
+ dialog :is(input:not([type=checkbox],[type=radio],[type=file],[type=range]),textarea),
+ #bookSearch #bookQuery,.versus input{font-size:16px}
+ #directory[open]{display:flex;overflow:auto;overscroll-behavior-y:contain}
+ #directory[open]>*{flex:none}
+ #bookGrid,#bookGuide{overflow:visible}
+ #directory,#playerHub section,#rules,#editor,#lobby,#panel,#duoPanel{scroll-padding-block:8px}
+ html.keyboardViewport :is(#directory,#playerHub,#rules,#editor,#lobby,#panel,#duoPanel)[open]{
+  position:fixed;inset-block:calc(var(--dialog-visible-top) + 6px) auto;
+  margin-block:0;max-height:calc(var(--dialog-visible-height) - 12px);
+  overscroll-behavior-y:contain;
+ }
+ html.keyboardViewport :is(#entries,#banList,#list){max-height:max(70px,calc(var(--dialog-visible-height) * .44))}
+}

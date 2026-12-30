@@ -1162,19 +1162,19 @@ async function playerFlow(){
   assert.equal(saleCalls,5);
   assert(!p.url().includes('Tester'));
   await p.click('#hubClose');const before=calls.length;await p.reload();assert.equal(calls.length,before);
-  await p.click('#hub');await p.waitForSelector('.formOverview');assert.equal(await p.inputValue('#publicId'),'Tester#123');
+  await p.click('#hub');await p.waitForSelector('.formOverview');assert.equal(await p.inputValue('#publicId'),'Tester');assert.equal(await p.inputValue('#publicTag'),'123');
   await p.fill('#publicId','Wrong#404');await p.click('#findPlayer');await p.getByText(/Профиль не получен/).waitFor();
   assert.match(await p.innerText('.playerSummary'),/Tester#123/);
   const saved=()=>p.evaluate(()=>JSON.parse(localStorage.getItem('lolroll:last-player:1')));
   assert.deepEqual(await saved(),{id:'Tester#123',region:'RU'});
   await p.reload();await p.setViewportSize({width:320,height:680});await p.click('#hub');await p.waitForSelector('.formOverview');
-  assert.equal(await p.inputValue('#publicId'),'Tester#123');
+  assert.equal(await p.inputValue('#publicId'),'Tester');assert.equal(await p.inputValue('#publicTag'),'123');
   assert.deepEqual(await geometry(),{heights:[44],fits:true});
   await p.fill('#publicId','NewPlayer#321');await p.selectOption('#serverRegion','EUW');
   await p.click('#findPlayer');await p.getByText('NewPlayer#321 · EUW').waitFor();
   assert.deepEqual(await saved(),{id:'NewPlayer#321',region:'EUW'});
   await p.reload();await p.click('#hub');await p.getByText('NewPlayer#321 · EUW').waitFor();
-  assert.equal(await p.inputValue('#publicId'),'NewPlayer#321');
+  assert.equal(await p.inputValue('#publicId'),'NewPlayer');assert.equal(await p.inputValue('#publicTag'),'321');
   await p.close();
   console.log('PASS profile input, stale response, match details, sales, privacy');
 }

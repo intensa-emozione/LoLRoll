@@ -16,6 +16,7 @@ function connection(lost){
 const errors={capacity:'Для нового игрока нужна ещё одна разрешённая роль.',rules:'Проверьте роли и список запретов.',alternative:'Для этой роли нет свободного чемпиона. Снимите запрет или начните новый раунд.',name:'Используйте буквы, цифры, пробелы, точку, дефис или подчёркивание.',code:'Проверьте код комнаты.',missing:'Комната закрыта или её время истекло.',removed:'Вы больше не в этой комнате.',full:'В комнате уже пять человек.',duplicate:'Этот ник уже занят.',playing:'Раунд уже начался. Дождитесь его завершения.',host:'Запустить раунд может только ведущий.',changed:'Состав изменился. Попробуйте ещё раз.',alone:'Пригласите хотя бы одного друга.',lanes:'В списке не хватает чемпионов для всех ролей.'};
 let session,room,pollTimer,animId,actionPending=false,offset=0,latency=Infinity,lockedClock,doneRound;
 const main=document.querySelector('main');
+let joinRetry;
 function read(key){try{return sessionStorage.getItem('lolroll-'+key)}catch{return null}}
 function remember(key,val){try{if(val)sessionStorage.setItem('lolroll-'+key,val);else sessionStorage.removeItem('lolroll-'+key)}catch{}}
 function now(){return performance.now()+(lockedClock??offset)}
@@ -56,7 +57,7 @@ function showLobby(code=''){
 $('rooms').onclick=()=>showLobby();
 $('closeLobby').onclick=()=>$('lobby').close();
 $('lobby').onclose=()=>{
-  clearTimeout(retryTimer);restoring=null;
+  clearTimeout(retryTimer);restoring=null;joinRetry=null;
   $('restoreStatus').hidden=true;
   $('alias').disabled=$('code').disabled=$('connect').disabled=false;
   if(!session)cleanURL();
@@ -84,7 +85,7 @@ async function request(action,s,extra={}){
     signal:AbortSignal.timeout(9000)
   });
   const result=await response.json();
-  if(!response.ok)throw Object.assign(Error(errors[result.error]||'Попробуйте ещё раз.'),{reason:result.error});
+  if(!response.ok)throw Object.assign(Error(errors[result.error]||'Попробуйте ещё раз.'),{reason:result.error,status:response.status});
   if(action==='state'&&s!==session&&s!==restoring)return result;
   const after=performance.now();
   // Subtract server processing time before estimating the clock offset.
@@ -128,13 +129,20 @@ $('roomForm').onsubmit=async e=>{
   const name=$('alias').value.trim(),code=normalize();
   if(!name)return failure('Введите ник.');
   if(code&&!validCode(code))return failure(errors.code);
-  const s={code,token:crypto.randomUUID()};
+  // The server may have saved the membership before the response was lost.
+  const token=code&&joinRetry?.code===code&&joinRetry.name===name
+    ?joinRetry.token:crypto.randomUUID();
+  const s={code,token};
+  joinRetry=code?{...s,name}:null;
   actionPending=true;$('connect').disabled=true;$('closeLobby').disabled=true;
   $('connect').textContent='Подключение…';failure('');
   try{
     const data=await request(code?'join':'create',s,{name});
     remember('name',name);enter(s,data);selectSound();
-  }catch(err){failure(err.reason?err.message:'Не удалось подключиться. Проверьте сеть.')}
+  }catch(err){
+    if(err.status>=400&&err.status<500)joinRetry=null;
+    failure(err.reason?err.message:'Не удалось подключиться. Проверьте сеть.');
+  }
   finally{actionPending=false;$('connect').disabled=$('closeLobby').disabled=false;$('code').oninput()}
 };
 $('lobby').oncancel=e=>{if(actionPending)e.preventDefault()};

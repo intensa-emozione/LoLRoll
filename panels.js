@@ -1,10 +1,14 @@
 'use strict';
+let playerHubRequest=0;
 async function openPlayerHub(profile){
   if(spinning||$('hub').disabled)return;
+  const request=++playerHubRequest;
   try{
-    const module=await import('./player.js?v=1131');
-    if(!spinning&&!document.querySelector('dialog[open]'))return module.openHub(profile);
-  }catch{sharedRoster.notify('Не удалось открыть раздел. Проверьте соединение.')}
+    const module=await import('./player.js?v=1132');
+    if(request===playerHubRequest&&!spinning&&!document.querySelector('dialog[open]'))return module.openHub(profile);
+  }catch{
+    if(request===playerHubRequest)sharedRoster.notify('Не удалось открыть раздел. Проверьте соединение.');
+  }
 }
 for(const id of ['hub','discounts']){
   if(location.protocol==='file:')$(id).hidden=true;
@@ -42,6 +46,10 @@ function listArt(c){
   return basePortrait(c)?'<div class="art portrait" data-portrait="'+c.id+'"></div>':art(c);
 }
 const pendingImages=new WeakMap();
+function scrollPane(content){
+  return getComputedStyle(content).overflowY==='visible'
+    ?content.closest('dialog')||content:content;
+}
 function observePortraits(root){
   pendingImages.get(root)?.disconnect();
   function show(node){
@@ -60,7 +68,7 @@ function observePortraits(root){
       observer.unobserve(entry.target);
       if(root.contains(entry.target))show(entry.target);
     }
-  },{root,rootMargin:'150px 0px'});
+  },{root:scrollPane(root),rootMargin:'150px 0px'});
   pendingImages.set(root,observer);
   images.forEach(node=>observer.observe(node));
 }
@@ -212,6 +220,7 @@ $('close').onclick=()=>$('panel').close();
 
 (()=>{
   const dialog=$('directory'),grid=$('bookGrid'),query=$('bookQuery'),roles=$('bookRoles'),view=$('bookGuide');
+  const pane=()=>scrollPane(grid);
   const params=new URLSearchParams(location.search);
   let routed=params.get('catalog')==='1'&&!params.has('room')&&!params.has('result');
   let pendingId=routed?params.get('champion'):null;
@@ -227,18 +236,34 @@ $('close').onclick=()=>$('panel').close();
   }
   let selected,top=0;
   const favorites=$('favorites'),storage='lolroll-favorites-1';
-  let stars=new Set(),only=false;
-  try{
-    const saved=JSON.parse(localStorage.getItem(storage));
-    if(Array.isArray(saved))stars=new Set(saved.filter(id=>typeof id==='string'));
-  }catch{}
+  function storedStars(){
+    try{
+      const saved=JSON.parse(localStorage.getItem(storage))||[];
+      if(Array.isArray(saved))return new Set(saved.filter(id=>typeof id==='string'));
+    }catch{}
+  }
+  let stars=storedStars()||new Set(),only=false,localStars=false;
+  function syncStars(){
+    if(!localStars)stars=storedStars()||stars;
+    for(const [c,tile] of tiles)tile.querySelector('.star').setAttribute('aria-pressed',String(stars.has(c.id)));
+  }
+  window.addEventListener('storage',e=>{
+    if(e.key!==storage&&e.key!==null)return;
+    syncStars();
+    if(!dialog.open||grid.hidden||!only)return;
+    const active=document.activeElement,scroll=pane().scrollTop;
+    cards();pane().scrollTop=scroll;
+    if(active.closest('.bookCard')){
+      (grid.contains(active)?active:favorites).focus({preventScroll:true});
+    }
+  });
   favorites.onclick=()=>{
     only=!only;
     favorites.setAttribute('aria-pressed',String(only));
-    cards();grid.scrollTop=0;
+    cards();pane().scrollTop=0;
   };
   const lane=$('laneFilter'),win=$('winFilter');
-  lane.onchange=win.onchange=()=>{cards();grid.scrollTop=0};
+  lane.onchange=win.onchange=()=>{cards();pane().scrollTop=0};
   const number=new Intl.NumberFormat('ru');
   const tiles=new Map();
   let lastLane;
@@ -301,7 +326,7 @@ $('close').onclick=()=>$('panel').close();
       }
       card.append(name);
       card.onclick=()=>{
-        top=grid.scrollTop;
+        top=pane().scrollTop;
         selected=c.id;
         showChampion(c);
       };
@@ -310,20 +335,27 @@ $('close').onclick=()=>$('panel').close();
       star.className='star';
       star.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.4l2.96 6.14 6.74.92-4.9 4.74 1.2 6.68-6-3.19-6 3.19 1.2-6.68-4.9-4.74 6.74-.92Z"/></svg>';
       star.setAttribute('aria-label','Избранное · '+c.name);
-      function paint(){
-        const active=stars.has(c.id);
-        star.setAttribute('aria-pressed',String(active));
-      }
-      paint();
+      star.setAttribute('aria-pressed',String(stars.has(c.id)));
       star.onclick=()=>{
-        if(stars.has(c.id))stars.delete(c.id);else stars.add(c.id);
-        try{localStorage.setItem(storage,JSON.stringify([...stars]))}catch{}
-        paint();
-        if(only){
-          const index=[...grid.children].indexOf(wrap);
-          cards();
-          (grid.querySelectorAll('.star')[Math.min(index,grid.childElementCount-1)]||favorites).focus();
-        }
+        const change=()=>{
+          if(!localStars)stars=storedStars()||stars;
+          if(stars.has(c.id))stars.delete(c.id);else stars.add(c.id);
+          try{localStorage.setItem(storage,JSON.stringify([...stars]));localStars=false}
+          catch{localStars=true}
+          syncStars();
+          if(only&&dialog.open&&!grid.hidden&&grid.contains(wrap)){
+            const index=[...grid.children].indexOf(wrap);
+            cards();
+            const remaining=grid.querySelectorAll('.star');
+            (remaining[Math.min(index,remaining.length-1)]||favorites).focus();
+          }
+        };
+        if(!navigator.locks)return change();
+        let started=false;
+        navigator.locks.request(storage,()=>{
+          started=true;
+          change();
+        }).catch(()=>{if(!started)change()});
       };
       wrap.append(card,star);
       tiles.set(c,wrap);nodes.append(wrap);
@@ -352,7 +384,7 @@ $('close').onclick=()=>$('panel').close();
     function choose(role){
       address(c.id,role);
       for(const btn of roles.children)btn.setAttribute('aria-pressed',String(Number(btn.value)===role));
-      view.replaceChildren();view.scrollTop=0;
+      view.replaceChildren();scrollPane(view).scrollTop=0;
       matchups.guide(view,c,role,true);
     }
     const available=new Set([...c.roles,...defaults.get(c.id).roles]);
@@ -369,16 +401,16 @@ $('close').onclick=()=>$('panel').close();
   }
   $('stats').onclick=()=>{
     if(spinning)return;
-    query.value='';selected=null;top=0;showGrid();cards();
-    dialog.showModal();grid.scrollTop=0;query.focus();
+    query.value='';selected=null;top=0;showGrid();syncStars();cards();
+    dialog.showModal();pane().scrollTop=0;query.focus({preventScroll:true});
   };
   $('bookBack').onclick=()=>{
     address();
-    showGrid();grid.scrollTop=top;
+    showGrid();pane().scrollTop=top;
     const card=[...grid.querySelectorAll("[data-champ]")].find(el=>el.dataset.champ===selected);
     (routed?query:card||query).focus({preventScroll:true});selected=null;
   };
-  query.oninput=()=>{cards();grid.scrollTop=0};
+  query.oninput=()=>{cards();pane().scrollTop=0};
   query.onkeydown=e=>{
     if(!e.isComposing&&(e.key==='Enter'||e.key==='ArrowDown')){
       e.preventDefault();
@@ -413,14 +445,14 @@ $('close').onclick=()=>$('panel').close();
     tiles.clear();
     const active=document.activeElement;
     const focused=active.closest('.bookCard')?.querySelector('[data-champ]')?.dataset.champ;
-    const scroll=grid.scrollTop;
+    const scroll=pane().scrollTop;
     cards();
     if(pendingId)return followLink();
     if(selected&&!lookup.has(selected))$('bookBack').click();
     else if(selected&&!roles.hidden&&!roles.childElementCount&&lookup.get(selected).roles.length){
       showChampion(lookup.get(selected));
     }else if(!selected){
-      grid.scrollTop=scroll;
+      pane().scrollTop=scroll;
       if(focused){
         const wrap=tiles.get(lookup.get(focused));
         (wrap?.querySelector(active.classList.contains('star')?'.star':'[data-champ]')||query).focus({preventScroll:true});
