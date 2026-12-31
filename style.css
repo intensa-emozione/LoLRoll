@@ -1270,13 +1270,6 @@ header nav{grid-area:sections;display:block;min-width:0}
  text-shadow:0 2px 4px #000,0 0 10px #001321
 }
 .landing #portal>button::before,.landing #portal>button::after{opacity:1}
-.landing #portal>#solo{--button-orb:calc(var(--orb) + 12px)}
-.landing #solo svg{
- color:#fff0b0;
- background:radial-gradient(ellipse at 50% 85%,#147f82,#092f43 62%,#061725);
- box-shadow:0 0 0 3px #06202b,0 0 0 4px #f4d396,0 0 24px #31e0d888,inset 0 0 0 4px #09303b,inset 0 0 0 5px #57c8bfaa
-}
-.landing #solo:is(:hover,:focus-visible) svg{box-shadow:0 0 0 3px #07303b,0 0 0 4px #ffedb3,0 0 32px #31e0d8c9,inset 0 0 16px #2cd5c47a}
 .landing #portal>*{animation:arrive .55s ease-out backwards}
 @keyframes arrive{from{opacity:0;translate:0 10px}}
 
@@ -1291,16 +1284,6 @@ header nav{grid-area:sections;display:block;min-width:0}
  #portal{--orb:42px}
  .landing #portal{--orb:52px}
  .landing #portal>button{font-size:clamp(15px,2.3vw,16px)}
-}
-@media(min-width:631px){
- #portal:has(#hub:not([hidden])){
-  --middle:calc(100% / 6);
-  --side:calc((100% - var(--middle) - 2 * var(--menu-gap)) / 2);
-  display:grid;
-  grid-template-columns:repeat(3,minmax(0,calc((var(--side) - 2 * var(--menu-gap)) / 3)))
-   var(--middle) repeat(2,minmax(0,calc((var(--side) - var(--menu-gap)) / 2)))
- }
- #portal>.wordmark{grid-column:1/-1}
 }
 @media(max-width:630px){
  header{padding-block:6px 2px}
@@ -1487,6 +1470,8 @@ html.still .skillFold,html.still .skillToggle:after{transition:none}
 button{font-family:Spiegel,"Segoe UI",sans-serif}
 button:focus-visible{outline:2px solid var(--button-focus);outline-offset:2px}
 button:disabled{opacity:.58;cursor:default;filter:none}
+#portal>button:disabled{opacity:1}
+#portal>button:disabled :is(svg,span){opacity:.58}
 .landing #portal>button,.action,#spin,#duoSpin{font-family:var(--display)}
 #portal>button,.mediaControls button{color:var(--button-gold)}
 #portal>button:is(:hover,:focus-visible,[aria-current=page]){color:#fff2ce}

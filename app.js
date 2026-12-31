@@ -432,8 +432,7 @@ function sweep(from,to,len,volume){
 }
 function setMenuView(open){
   document.body.classList.toggle('landing',open);
-  if(open)$('solo').removeAttribute('aria-current');
-  else $('solo').setAttribute('aria-current','page');
+  $('solo').hidden=!open;
 }
 setMenuView(document.body.classList.contains('landing'));
 

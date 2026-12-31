@@ -57,6 +57,23 @@ async function open(suffix='',width=1366,height=768,reducedMotion='no-preference
   if(!suffix)await p.click('#solo');
   return p;
 }
+async function spinLines(){
+  const p=await open();
+  const lines=()=>p.locator('#portal > button:visible').evaluateAll(nodes=>nodes.map(b=>
+    [getComputedStyle(b).opacity,...['::before','::after'].map(side=>{
+      const s=getComputedStyle(b,side);
+      return [s.backgroundImage,s.opacity,s.display,s.width];
+    })]));
+  const before=await lines();
+  assert.equal(before.length,5);
+  await p.click('#spin');
+  await p.waitForSelector('#hub:disabled',{state:'attached'});
+  assert.deepEqual(await lines(),before);
+  await p.waitForSelector('#stage.won');
+  assert.deepEqual(await lines(),before);
+  await p.close();
+  console.log('PASS stable menu connectors during spin');
+}
 async function solo(){
   const p=await open();
   await p.waitForFunction(()=>lookup.has('user-b75eaf3c-77a7-4408-8e56-b92422fe14d5'));
@@ -1256,8 +1273,7 @@ async function landing(){
   }));
   assert.deepEqual(buttons.map(b=>b.id),['hub','patchOpen','stats','solo','duo','discounts']);
   assert(buttons.every(b=>Math.abs(b.y-buttons[3].y)<1));
-  assert(Math.abs(buttons[3].x-960)<1);
-  assert(buttons[3].diameter>buttons[2].diameter&&buttons[3].diameter<=buttons[2].diameter+16);
+  assert(buttons.every((b,i)=>b.diameter===buttons[0].diameter&&Math.abs(b.x-buttons[0].x-i*(buttons[1].x-buttons[0].x))<1));
   for(const [width,height] of [[1920,940],[1366,768],[390,844],[320,640]]){
     await p.setViewportSize({width,height});
     assert(await p.locator('.wordmark').evaluate(mark=>{
@@ -1281,7 +1297,7 @@ async function landing(){
     assert(await p.isVisible('#solo'));
   }
   await p.press('#solo','Enter');
-  assert.equal(await p.getAttribute('#solo','aria-current'),'page');
+  assert(await p.isHidden('#solo'));
   await p.click('#roles button:nth-child(2)');
   await p.press('#home','Enter');assert(await p.evaluate(()=>document.activeElement.id==='solo'));
   assert.equal(await p.getAttribute('#solo','aria-current'),null);
@@ -1383,14 +1399,13 @@ async function navigation(){
       const issues=await p.evaluate(()=>{
         const header=document.querySelector('header').getBoundingClientRect();
         const nav=document.querySelector('header nav').getBoundingClientRect();
-        const buttons=[...document.querySelectorAll('#portal > button')];
+        const buttons=[...document.querySelectorAll('#portal > button:not([hidden])')];
         const problems=[];
-        if(buttons.map(b=>b.id).join()!=='hub,patchOpen,stats,solo,duo,discounts')problems.push('order');
+        if(buttons.map(b=>b.id).join()!=='hub,patchOpen,stats,duo,discounts')problems.push('order');
         const icons=buttons.map(b=>b.querySelector('svg').getBoundingClientRect());
         if(new Set(icons.map(icon=>icon.width)).size!==1)problems.push('different icon sizes');
         if(Math.abs(nav.x+nav.width/2-innerWidth/2)>1)problems.push('navigation center');
-        if(innerWidth>630&&Math.abs(icons[3].x+icons[3].width/2-innerWidth/2)>1)problems.push('roulette center');
-        if(document.querySelector('[aria-current=page]')?.id!=='solo')problems.push('current section');
+        if(innerWidth>630&&icons.some((icon,i)=>Math.abs(icon.x-icons[0].x-i*(icons[1].x-icons[0].x))>1))problems.push('spacing');
         for(const [index,element] of buttons.entries()){
           const box=element.getBoundingClientRect(),icon=icons[index],label=element.querySelector('span');
           for(const [side,neighbor] of [['before',buttons[index-1]],['after',buttons[index+1]]]){
@@ -1449,7 +1464,7 @@ async function main(){
     if(process.env.ART_ONLY){await automaticArt();assert.deepEqual(errors,[]);return}
     if(process.env.UX_ONLY){await landing();await matchupFlow();await tipRecovery();assert.deepEqual(errors,[]);return}
     if(process.env.RELEASE_1155){await landing();await navigation();await duoCounts();await lateDuo();await duoReel();await catalogLinks();await sectionLinks();await offlineBuild();if(worker){await editor();await audioEditor()}assert.deepEqual(errors,[]);return}
-    if(process.env.MENU_ONLY){await landing();assert.deepEqual(errors,[]);return}
+    if(process.env.MENU_ONLY){await landing();await spinLines();assert.deepEqual(errors,[]);return}
     if(process.env.ROULETTE_BUTTONS_ONLY){await rouletteButtons();await offlineBuild();assert.deepEqual(errors,[]);return}
     if(process.env.NAV_ONLY){await ruRealm();await navigation();assert.deepEqual(errors,[]);return}
     if(process.env.DUO_ONLY){await duoCounts();await lateDuo();await duoReel();assert.deepEqual(errors,[]);return}
@@ -1459,7 +1474,7 @@ async function main(){
     if(process.env.GUIDES_ONLY){await guideRace();await catalogLinks();await directory();await fullHD();await offlineBuild();assert.deepEqual(errors,[]);return}
     if(process.env.LINKS_ONLY){await catalogLinks();await sectionLinks();await directory();assert.deepEqual(errors,[]);return}
     if(!process.env.EDITOR_ONLY&&!process.env.EXTENDED_ONLY){await landing();await duoCounts();await lateDuo();await ruRealm();await navigation();await catalogLinks();await matchupFlow();await tipRecovery();await playerFlow();await sectionLinks()}
-    if(!process.env.EDITOR_ONLY&&!process.env.EXTENDED_ONLY){await catalogSync();await sharedPreferences();await catalogRecovery();await guideRace();await directory();await ornaments();await fullHD();await solo();await offlineBuild()}
+    if(!process.env.EDITOR_ONLY&&!process.env.EXTENDED_ONLY){await catalogSync();await sharedPreferences();await catalogRecovery();await guideRace();await directory();await ornaments();await spinLines();await fullHD();await solo();await offlineBuild()}
     if(worker){
       await editor();await audioEditor();
     }
