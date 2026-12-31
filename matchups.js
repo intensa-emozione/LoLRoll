@@ -93,7 +93,7 @@ const matchups=(()=>{
       started=true;
       kit.className='kit';
       kit.textContent='Загружаем умения Riot…';
-      import('./guide.js?v=1133').then(module=>{
+      import('./guide.js?v=1154').then(module=>{
         if(!box.isConnected)return;
         if(!versus.childElementCount)module.matchup(versus,c,role);
         return module.showKit(kit,c.id,role,sharedRoster.catalog?.patch);
@@ -125,9 +125,10 @@ const matchups=(()=>{
     target.append(box);
     if(expanded)showKit();
     const offline=location.protocol==='file:';
-    function unavailable(){
+    function unavailable(limited=false){
       status.textContent='OP.GG';
-      const note=element('div',offline?'Статистика доступна в онлайн-версии.':'OP.GG не ответил для этой роли.');
+      const note=element('div',offline?'Статистика доступна в онлайн-версии.':
+        limited?'Лимит запросов OP.GG. Повторите позже.':'OP.GG не ответил для этой роли.');
       note.className='guideMeta';
       body.replaceChildren(note);
     }
@@ -138,6 +139,7 @@ const matchups=(()=>{
         try{data=await load(c.id,role)}
         catch(error){
           if(!box.isConnected)return;
+          if(error.status===429)return unavailable(true);
           if(attempt||error.status<500||!navigator.onLine)break;
           await new Promise(resolve=>setTimeout(resolve,900+Math.random()*450));
           if(!box.isConnected)return;

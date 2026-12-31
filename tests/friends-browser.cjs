@@ -70,6 +70,8 @@ async function exercise(browser,mobile){
         visualViewport.dispatchEvent(new Event('resize'));
       });
       await page.locator('html.keyboardViewport').waitFor({state:'attached'});
+      // Measure the settled dialog, after the opening slide clears its 12 px offset.
+      await $('friendsStats').evaluate(el=>Promise.all(el.getAnimations().map(a=>a.finished)));
       assert(await $('friendsStats').evaluate(el=>{
         const {top,bottom}=el.getBoundingClientRect();
         return top>=0&&bottom<=320&&el.scrollWidth===el.clientWidth;
@@ -91,6 +93,18 @@ async function exercise(browser,mobile){
     await add('Alpha#123','RU');
     await add('alpha#123','RU');
     await waitText('friendsInputError','уже добавлен');
+    // Consent for a rejected duplicate must not transfer to another player.
+    await $('friendsId').fill('Игрок#АБВ');
+    await $('friendsAddButton').press('Enter');
+    assert.equal(await $('friendsList').locator('li').count(),1);
+    await $('friendsConsent').check();
+    await $('friendsRegion').selectOption('EUW');
+    assert.equal(await $('friendsConsent').isChecked(),false);
+    await $('friendsConsent').check();
+    await page.keyboard.press('Escape');
+    await page.waitForFunction(()=>document.activeElement?.id==='lobbyFriendsStats');
+    await $('lobbyFriendsStats').press('Enter');
+    assert.equal(await $('friendsConsent').isChecked(),false);
     await add('Игрок#АБВ','EUW');
     assert.equal(payloads.length,0);
     assert.equal(await $('friendsList').locator('li').count(),2);

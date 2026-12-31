@@ -8,7 +8,7 @@ async function openPlayerHub(profile){
   if(spinning||$('hub').disabled)return;
   const request=++playerHubRequest;
   try{
-    const module=await import('./player.js?v=1152');
+    const module=await import('./player.js?v=1154');
     if(request===playerHubRequest&&!spinning&&!document.querySelector('dialog[open]'))return module.openHub(profile);
   }catch{
     if(request===playerHubRequest)sharedRoster.notify('Не удалось открыть раздел. Проверьте соединение.');
@@ -429,12 +429,16 @@ $('close').onclick=()=>$('panel').close();
   }
   $('stats').onclick=()=>{
     if(spinning)return;
-    query.value='';selected=null;top=0;showGrid();syncStars();cards();
+    query.value='';selected=null;top=0;showGrid();syncStars();
+    // Direct champion links can skip the entire grid until Back is pressed.
+    if(!pendingId||!lookup.has(pendingId))cards();
     dialog.showModal();pane().scrollTop=0;query.focus({preventScroll:true});
   };
   $('bookBack').onclick=()=>{
     address();
-    showGrid();pane().scrollTop=top;
+    showGrid();
+    if(!tiles.size)cards();
+    pane().scrollTop=top;
     const card=[...grid.querySelectorAll("[data-champ]")].find(el=>el.dataset.champ===selected);
     (routed?query:card||query).focus({preventScroll:true});selected=null;
   };
@@ -474,7 +478,7 @@ $('close').onclick=()=>$('panel').close();
     const active=document.activeElement;
     const focused=active.closest('.bookCard')?.querySelector('[data-champ]')?.dataset.champ;
     const scroll=pane().scrollTop;
-    cards();
+    if(!grid.hidden)cards();
     if(pendingId)return followLink();
     if(selected&&!lookup.has(selected))$('bookBack').click();
     else if(selected&&!roles.hidden&&!roles.childElementCount&&lookup.get(selected).roles.length){

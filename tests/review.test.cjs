@@ -16,7 +16,7 @@ function api(net=()=>{throw Error('offline')}){
   }}};
   const src=fs.readFileSync(path.join(process.env.LOLROLL_WORKER,'worker.mjs'),'utf8').replace(/^import .*$/m,'').replace('export default {','const worker={');
   return Function('store','env','fetch','BASE','voiceEnabled','voiceKey','snowflake',src+
-    '\nreturn {reviewArticle,reviewIndex,reviewPublic,reviewNotify,reviewSample,reviewRequest,reviewRefresh,env,store}')(
+    '\nreturn {reviewArticle,reviewIndex,reviewPublic,reviewNotify,reviewSample,reviewRequest,reviewRefresh,reviewNotes,env,store}')(
     store,env,net,[{id:'Ahri',name:'Ари',roles:[3]}],()=>true,async()=>'mock',v=>/^[0-9]{18}$/.test(v));
 }
 test('Riot • режимы, направление, проверка версии, EN',()=>{
@@ -42,6 +42,17 @@ test('Riot • названия навыков, формулы, смешанны
     {ability:'Навык [E]',label:'Прочность щита',labelRu:'Навык [E] · Прочность щита',before:'75/100 + 50%',after:'75/90 + 60%',direction:0},
     {ability:'Навык [E]',label:'Урон',labelRu:'Навык [E] · Урон',before:'30/50 (+10%)',after:'30/50 (+12%)',direction:1}
   ]);
+});
+test('Riot • десятичные дроби без ведущего нуля, разные разделители и ранги',()=>{
+  const en={...entry,lang:'en-us'};
+  const html=article.split('<h2')[0]+'<h2 id="patch-champions">Champions</h2>'+
+    '<h3 class="change-title">Neeko</h3><li>Attack Speed Ratio: .67 ⇒ .7</li>'+
+    '<li>Minimum Root Duration: .7 / .9 / 1.1s ⇒ .9 / 1.1 / 1.3s</li>'+
+    '<li>Damage: 0.67 ⇒ .7</li><li>Damage: .7 ⇒ 0.67</li>'+
+    '<li>Damage: 1,75/2,25 ⇒ 1,7/2,2</li><li>Damage: 0.70 ⇒ .7</li></html>';
+  const [hero]=api().reviewArticle(html,en).champions;
+  assert.deepEqual(hero.changes.map(c=>c.direction),[1,1,1,-1,-1]);
+  assert.match(hero.detail,/↑ attack speed ratio/);
 });
 test('Riot • опубликованная русская статья 26.24',{skip:!process.env.LOLROLL_RIOT_2624},()=>{
   const html=fs.readFileSync(process.env.LOLROLL_RIOT_2624,'utf8');
@@ -140,4 +151,14 @@ test('Discord • неопределённый исход не порождае�
   Object.assign(a.env,{PATCH_ENABLED:'1',PATCH_CHANNEL_ID:channel,PATCH_GUILD_ID:guild});
   await a.reviewNotify(n);await a.reviewNotify(n);
   assert.equal(posts,1);assert.equal((await a.store.get('review/notice/26.24').json()).pending,true);
+});
+
+test('Riot • прежняя версия не теряет подтверждённые числа при неполном обновлении HTML',async()=>{
+  const a=api(async url=>{
+    if(url===entry.url)return new Response(article.replace('43 ⇒ 38','текст без чисел'));
+    return new Response('href="/ru-ru/news/game-updates/league-of-legends-patch-26-24-notes/"');
+  });
+  const old=a.reviewArticle(article,entry);
+  assert.equal((await a.reviewNotes()).champions.length,old.champions.length);
+  await assert.rejects(a.reviewNotes(old),/notes/);
 });

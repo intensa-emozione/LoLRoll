@@ -13,7 +13,9 @@ async function check(browser,width,height,file,matched=true){
     if(url.hostname==='local.test')return route.fulfill({path:path.resolve('.'+url.pathname)});
     if(url.pathname.endsWith('/item.json')){
       itemLookups++;
+      if(!matched)return route.abort();
       return route.fulfill({headers:{'Access-Control-Allow-Origin':'*'},json:{data:{
+        3024:{name:url.pathname.includes('/en_US/')?'Test Armor':'Тестовая броня',maps:{11:true}},
         1001:{name:'Сапоги',maps:{11:true}}, 3991:{name:'Сапоги',maps:{11:false}}
       }}});
     }
@@ -24,6 +26,17 @@ async function check(browser,width,height,file,matched=true){
     if(url.pathname==='/patch'){
       calls++;
       const now=Date.now();
+      if(calls===2)return route.fulfill({headers:{'Access-Control-Allow-Origin':'*'},json:{
+        notes:{patch:'26.24',assetVersion:'16.24.1',at:now,published:now,url:'https://www.leagueoflegends.com/en-us/',lang:'en-us',
+          champions:[{name:'Vayne',sign:0,detail:'↑ bonus damage',changes:[
+            {ability:'Q - Tumble',label:'Bonus Damage',before:'75 / 85 / 95 / 105 / 115% AD (+50% AP)',after:'85 / 95 / 105 / 115 / 125% AD (+50% AP)'}
+          ]},{name:'Neeko',detail:'↑ attack speed ratio',changes:[
+            {ability:'Base Stats',label:'Attack Speed Ratio',before:'.67',after:'.7'},
+            {label:'Damage',before:'30 on hit',after:'50 on hit'},
+            {label:'Unverified',before:'111',after:'222'}
+          ]},{name:'Unknown Hero',detail:'Untranslated description'}],
+          items:[{name:'Test Armor',detail:'Buy now'},{name:'Iceborn Gauntlet',changes:[{label:'Ability Haste',before:15,after:20}]}]}
+      }});
       return route.fulfill({headers:{'Access-Control-Allow-Origin':'*'},json:{
         notes:{patch:'27.1',at:now,published:now,url:'https://www.leagueoflegends.com/ru-ru/',lang:'ru-ru',
           champions:[{name:'Леона',sign:-1,detail:'↓ броня'},
@@ -66,6 +79,16 @@ async function check(browser,width,height,file,matched=true){
   await page.waitForFunction(()=>document.activeElement.id==='patchOpen');
   await page.goto(url+'?patch=1&from=test');
   await review.getByRole('link',{name:/Заметки Riot/}).waitFor();
+  await review.getByText(matched?'Тестовая броня':'Предмет',{exact:true}).waitFor();
+  const fallback=await review.locator('.patchGroups').innerText();
+  assert.match(fallback,/Вейн/);
+  assert.match(fallback,/Q · Дополнительный урон · 75\/85\/95\/105\/115% от силы атаки \(\+50% от силы умений\) → 85\/95\/105\/115\/125% от силы атаки/);
+  assert.match(fallback,/Коэффициент скорости атаки · 0,67 → 0,7/);
+  assert.match(fallback,/Хладорожденная рукавица/);
+  assert.match(fallback,/Ускорение умений · 15 → 20/);
+  assert.doesNotMatch(fallback.replaceAll('Riot',''),/[a-z]{2,}|111|222|30 → 50/i);
+  assert.equal(await review.locator('.patchChange').count(),3);
+  assert(await review.evaluate(el=>el.scrollWidth<=el.clientWidth));
   assert.equal(calls,2);
   await page.keyboard.press('Escape');
   await page.waitForFunction(()=>document.activeElement.id==='patchOpen'&&!location.search.includes('patch=')&&location.search.includes('from=test'));

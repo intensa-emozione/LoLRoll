@@ -1,6 +1,7 @@
 'use strict';
 (()=>{
 const dialog=$('friendsStats'),form=$('friendsAdd'),field=$('friendsId'),region=$('friendsRegion');
+const consent=$('friendsConsent');
 const list=$('friendsList'),queue=$('friendsQueue'),days=$('friendsDays'),compare=$('friendsCompare');
 const status=$('friendsStatus'),inputError=$('friendsInputError'),results=$('friendsResults');
 const storage='lolroll:friends:1';
@@ -69,8 +70,14 @@ function renderList(){
   form.hidden=players.length>=5;
   compare.disabled=players.length<2||!!job;
 }
+function resetConsent(){
+  consent.checked=false;
+  inputError.textContent='';
+}
+field.oninput=region.onchange=resetConsent;
 function open(event){
   opener=event.currentTarget;
+  resetConsent();
   renderList();
   dialog.showModal();
   (form.hidden?compare:field).focus();
@@ -85,7 +92,7 @@ dialog.onclose=()=>{
 form.onsubmit=event=>{
   event.preventDefault();
   inputError.textContent='';
-  if(players.length>=5||!$('friendsConsent').checked)return;
+  if(players.length>=5||!consent.checked)return;
   const entry={id:field.value.trim().normalize('NFC'),region:region.value};
   if(!valid(entry)){
     inputError.textContent='Введите Riot ID в формате Имя#Тег. Имя — 3–16 знаков, тег — 3–5 букв или цифр.';

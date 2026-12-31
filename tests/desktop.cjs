@@ -43,6 +43,8 @@ async function run(browser,entry,mode){
   },api);
   const c=await ctx.newCDPSession(p);
   await c.send('Network.enable');
+  // Optional reproducible comparison without external font CDN latency.
+  if(process.env.PERF_LOCAL_ONLY)await c.send('Network.setBlockedURLs',{urls:['https://*']});
   await c.send('Performance.enable');
   const metrics=async()=>Object.fromEntries((await c.send('Performance.getMetrics')).metrics.map(m=>[m.name,m.value]));
   await c.send('Network.emulateNetworkConditions',{offline:false,latency:30,downloadThroughput:2500000,uploadThroughput:1250000});

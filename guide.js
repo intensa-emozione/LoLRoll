@@ -30,6 +30,8 @@ async function kit(id,patch){
   }
   return cache.get(key);
 }
+// Preserve game abbreviations and keys, but never show partial English translations.
+const untranslated=s=>/[a-z]{3}/i.test(s.replace(/\b(?:QSS|ADC|DPS|CC|[QWER]{2,4})\b/g,''));
 function clean(s){
   if(typeof s!=='string')return '';
   const text=s.replace(/<[^>]*>/g,' ').replace(/&nbsp;/gi,' ').replace(/&amp;/gi,'&').replace(/&quot;/gi,'"').replace(/\s+/g,' ').trim();
@@ -84,7 +86,7 @@ export function riotTips(c,field){
   const seen=new Set(),out=[];
   for(const raw of tips){
     const text=clean(raw).replace(/''([^']+)''/g,'«$1»'),key=norm(text);
-    if(text.length<25||text.length>420||!/[а-я]{3}/i.test(text)||seen.has(key)||/https?:|www[.]/i.test(text))continue;
+    if(text.length<25||text.length>420||untranslated(text)||!/[а-я]{3}/i.test(text)||seen.has(key)||/https?:|www[.]/i.test(text))continue;
     // Legacy Kingslayer advice still mentions a target-health bonus.
     if(c.id==='Sylas'&&key.includes('убийцы королей')&&key.includes('вашего врага'))continue;
     seen.add(key);
@@ -232,7 +234,7 @@ async function localTip(box,data,active,retry){
   if(!original||typeof original!=='string'||original.length>2400||/[<>{}@]|https?:|www\./i.test(original))return;
   const opts={sourceLanguage:'en',targetLanguage:'ru'};
   const key=s=>(s.match(/\b(?:QSS|[QWER])\b/g)||[]).sort().join('');
-  const valid=s=>typeof s==='string'&&s.length<=6000&&/[а-яё]{3}/i.test(s)&&!/[a-z]{3}|[<>{}@]|https?:|www\.|[\u0000-\u001f\u202a-\u202e]/.test(s)&&!warning(s)&&key(original)===key(s);
+  const valid=s=>typeof s==='string'&&s.length<=6000&&/[а-яё]{3}/i.test(s)&&!untranslated(s)&&!/[<>{}@]|https?:|www\.|[\u0000-\u001f\u202a-\u202e]/.test(s)&&!warning(s)&&key(original)===key(s);
   function show({text,provider}){
     if(!active()||!box.isConnected||!valid(text))return;
     box.className='laneTip';
@@ -294,7 +296,7 @@ async function localTip(box,data,active,retry){
 }
 function pairTip(box,data,champ,other,role,patch,active,attempt=0){
   const tip=data.laneTip;
-  if(tip?.lang==='ru'&&typeof tip.text==='string'&&!warning(tip.text)&&!/[a-z]{3}/.test(tip.text)&&/[а-яё]{3}/i.test(tip.text)&&tip.text.length<=6000){
+  if(tip?.lang==='ru'&&typeof tip.text==='string'&&!warning(tip.text)&&!untranslated(tip.text)&&/[а-яё]{3}/i.test(tip.text)&&tip.text.length<=6000){
     const line=el('p',tip.text);
     line.lang=tip.lang;box.className='laneTip';
     const source=tip.machine?' · машинный перевод MyMemory':tip.translated?' · перевод':'';

@@ -35,8 +35,9 @@ class Win: version,created_at
 LolGetChampionAnalysis("${args.champion}","ADC",Data(Synergies([${rows}]),Trends(Win("${f.patch}","${new Date(now).toISOString()}"))))`;
     return Response.json({jsonrpc:'2.0',id:1,result:{content:[{type:'text',text:f.modify?f.modify(text):text}]}});
   };
-  f.get=new Function('env','Date','fetch','catalog',src+
-    ';return async ctx=>{memoryCatalog={until:Date.now()+1000,data:catalog};return duoResponse(ctx)}')(env,Clock,net,catalog);
+  f.restart=()=>{f.get=new Function('env','Date','fetch','catalog',src+
+    ';return async ctx=>{memoryCatalog={until:Date.now()+1000,data:catalog};return duoResponse(ctx)}')(env,Clock,net,catalog)};
+  f.restart();
   f.read=async()=> (await f.get()).json();
   return f;
 }
@@ -107,4 +108,24 @@ check('Duo: migration never presents legacy top as complete or keeps weak pairs'
   await Promise.all(jobs);
   const fresh=await f.read();
   assert(!fresh.archive&&!fresh.partial);assert.equal(fresh.rows.length,7);
+});
+
+check('Duo: restart keeps completed rows and resumes only missing ADCs after the persisted delay',async()=>{
+  const f=fixture(13);
+  await f.read();
+  f.restart();
+  const first=await f.read();
+  assert.equal(f.calls.length,13);
+  assert.equal(first.rows.length,91);
+  f.advance(21600001);f.fail='B';
+  const stale=await f.read();
+  assert(stale.archive);assert.deepEqual(stale.rows,first.rows);
+  f.restart();f.fail=null;
+  const waiting=await f.read();
+  assert(waiting.archive);assert.equal(f.calls.length,17);
+  f.advance(120001);
+  const next=await f.read();
+  assert(!next.archive&&!next.partial);
+  assert.equal(next.rows.length,91);assert.equal(f.calls.length,27);
+  assert.equal(f.calls.at(-1),'B');
 });

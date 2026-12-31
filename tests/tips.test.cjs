@@ -10,4 +10,7 @@ test('Riot mechanics, Russian declension, duplicates and placeholders',async()=>
   assert.deepEqual(riotTips(c,'allytips'),[mechanic]);
   assert.deepEqual(riotTips(c,'enemytips'),[counter]);
   assert.deepEqual(riotTips({...c,allytips:null},'allytips'),[]);
+  assert.deepEqual(riotTips({...c,allytips:['После рывка SAVE FLASH AND USE Q до конца боя.']},'allytips'),[]);
+  const translated='После рывка используйте QSS, если попали под контроль.';
+  assert.deepEqual(riotTips({...c,allytips:[translated]},'allytips'),[translated]);
 });
