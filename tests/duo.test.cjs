@@ -18,21 +18,24 @@ function fixture(size=13){
   const f={calls:[],peak:0,patch:'16.24',advance:ms=>now+=ms,catalog,files};
   const net=async(url,opt)=>{
     const args=JSON.parse(opt.body).params.arguments;
-    assert.deepEqual([args.game_mode,args.tier,args.position],['ranked','emerald_plus','adc']);
+    assert.deepEqual([args.game_mode,args.tier],['ranked','emerald_plus']);
+    const reverse=args.position==='support';
+    assert(['adc','support'].includes(args.position));
     f.calls.push(args.champion);f.peak=Math.max(f.peak,++active);
     await Promise.resolve();active--;
     if(f.fail===args.champion)throw Error('offline');
     const pairs=f.empty?[[100,50]]:[[50,26],[100,51],[49,49],[501,255],[500,260],[400,220],[300,160],[200,110],[2000,1100]];
-    const rows=pairs.map(([n,w],i)=>'Support('+(14+i)+',"'+cards[13+i].name+'",'+[n,w,(w/n).toFixed(2)]+')');
+    const rows=reverse?['Adc(1,"A",400,208,0.52)','Adc(2,"B",627,333,0.53)']:pairs.map(([n,w],i)=>'Support('+(14+i)+',"'+cards[13+i].name+'",'+[n,w,(w/n).toFixed(2)]+')');
     rows.push(rows[0]);
+    if(reverse)assert(args.desired_output_fields.some(s=>s.startsWith('data.synergies.adc')));
     const text=`class LolGetChampionAnalysis: champion,position,data
 class Data: synergies,trends
-class Synergies: support
-class Support: synergy_champion_id,synergy_champion_name,play,win,win_rate
+class Synergies: ${reverse?'adc':'support'}
+class ${reverse?'Adc':'Support'}: synergy_champion_id,synergy_champion_name,play,win,win_rate
 class Trends: win
 class Win: version,created_at
 
-LolGetChampionAnalysis("${args.champion}","ADC",Data(Synergies([${rows}]),Trends(Win("${f.patch}","${new Date(now).toISOString()}"))))`;
+LolGetChampionAnalysis("${args.champion}","${args.position.toUpperCase()}",Data(Synergies([${rows}]),Trends(Win("${f.patch}","${new Date(now).toISOString()}"))))`;
     return Response.json({jsonrpc:'2.0',id:1,result:{content:[{type:'text',text:f.modify?f.modify(text):text}]}});
   };
   f.restart=()=>{f.get=new Function('env','Date','fetch','catalog',src+
@@ -128,4 +131,22 @@ check('Duo: restart keeps completed rows and resumes only missing ADCs after the
   assert(!next.archive&&!next.partial);
   assert.equal(next.rows.length,91);assert.equal(f.calls.length,27);
   assert.equal(f.calls.at(-1),'B');
+});
+
+check('Duo: supplementary support rows, v2 archive and no double counting',async()=>{
+  const f=fixture(1);
+  f.catalog.stats.N={5:[1000,2000]};
+  f.files.set('duo/ranked-emerald-v2',{json:async()=>({patch:f.patch,at:Date.now(),
+    rows:[{adc:'A',support:'N',games:50,wins:26}]})});
+  const jobs=[];
+  const pending=await (await f.get({waitUntil:p=>jobs.push(p)})).json();
+  assert(pending.archive&&pending.partial);
+  await Promise.all(jobs);
+  const fresh=await f.read();
+  assert.deepEqual(f.calls,['A','N']);
+  assert(!fresh.archive&&!fresh.partial);
+  assert.equal(fresh.rows.length,8);
+  assert.equal(fresh.rows.find(r=>r.adc==='A'&&r.support==='N').games,50);
+  assert.deepEqual(fresh.rows.find(r=>r.adc==='B'&&r.support==='N'),
+    {adc:'B',support:'N',games:627,wins:333,lowSample:false});
 });

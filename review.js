@@ -4,7 +4,7 @@
   if(location.protocol==='file:')return;
   const query=new URLSearchParams(location.search);
   let direct=query.get('patch')==='1'&&!location.hash&&
-    !query.has('room')&&!query.has('result')&&
+    !query.has('result')&&
     !['catalog','duo','profile'].some(key=>query.get(key)==='1');
   const dialog=document.createElement('dialog');
   dialog.id='patchReview';
@@ -227,7 +227,7 @@
     open.focus({preventScroll:true});
   };
   open.onclick=()=>{
-    if(spinning||!$('team').hidden||document.querySelector('dialog[open]'))return;
+    if(spinning||document.querySelector('dialog[open]'))return;
     body.replaceChildren();add(body,'p','Загружаем обзор…');
     dialog.querySelector('h2').textContent='Обзор патча';
     dialog.showModal();load();

@@ -17,8 +17,6 @@ const games=Array.from({length:20},(_,i)=>({
   champion:'Ари',result:'WIN',duration:1500,kills:4,deaths:1,assists:9,
   at:new Date(Date.UTC(2026,11,25-i)).toISOString()
 }));
-const room={code:'ABCD2345',me:'host',seq:1,round:null,rulesVersion:1,
-  rules:{roles:[1,2,3,4,5],bans:[]},players:[{id:'host',name:'Ведущий'},{id:'guest',name:'Гость'}]};
 function installViewport(){
   const vv=visualViewport;
   window.setKeyboardViewport=(height,offsetTop=0)=>{
@@ -46,7 +44,6 @@ async function routePage(page){
         patch:'16.24',tier:'emerald_plus',build:{percent:51,games:1000,skills:['Q','W','E'],combos:['E → Q → W']}});
       if(u.pathname==='/player')return response(r.request().postDataJSON().mode==='matches'?{games}:{ranks:[],pool:[],level:50});
       if(u.pathname==='/duo')return response({patch:'16.24',rows:[{adc:'Ashe',support:'Braum',games:100,wins:55}]});
-      if(u.pathname==='/rooms')return response({...room,received:Date.now(),now:Date.now()});
     }
     return r.abort();
   });
@@ -205,22 +202,6 @@ async function desktop(page){
   });
   assert(new Set(fields).size===1,JSON.stringify(fields));
 }
-async function roomForms(page){
-  await page.goto(root+'?room=ABCD2345');
-  await page.locator('#alias').fill('Ведущий');
-  await shrink(page,'#lobby','#alias',255,45);
-  await page.evaluate(()=>setKeyboardViewport(null));
-  await activate(page.locator('#connect'));
-  // The room draws before the join request finishes unlocking the controls.
-  const rules=page.locator('#ruleButton:enabled');
-  await rules.waitFor();
-  await activate(rules);
-  await page.locator('#banSearch').fill('a');
-  await shrink(page,'#rules','#banSearch',280,33);
-  await swipe(page,'#rules');
-  await page.evaluate(()=>setKeyboardViewport(null));
-  await activate(page.locator('#closeRules'));
-}
 async function editor(page){
   await page.goto(root+'intensa-emozione/#'+ownerKey);
   await activate(page.locator('#config'));
@@ -260,7 +241,7 @@ async function run(){
   try{
     const device=engine==='desktop'?{viewport:{width:1920,height:1080}}:devices[engine==='webkit'?'iPhone 13':'Pixel 7'];
     const ctx=await browser.newContext({...device,reducedMotion:'reduce'});
-    const checks=engine==='desktop'?[desktop,profileId]:[catalogue,profile,profileId,roomForms,editor,duoGuide,shortViewport];
+    const checks=engine==='desktop'?[desktop,profileId]:[catalogue,profile,profileId,editor,duoGuide,shortViewport];
     for(const check of checks.filter(check=>!process.env.MOBILE_CASE||process.env.MOBILE_CASE.split(',').includes(check.name))){
       const p=await ctx.newPage();
       p.setDefaultTimeout(8500);

@@ -302,7 +302,7 @@ for(const button of runes){
   button.onkeydown=e=>{if(e.repeat)e.preventDefault()};
   button.onblur=()=>{firstTap=null};
   button.onclick=()=>{
-    if(spinning||!$('team').hidden||document.querySelector('dialog[open]'))return;
+    if(spinning||document.querySelector('dialog[open]'))return;
     const now=performance.now();
     if(firstTap!==button||now-tappedAt>700){
       firstTap=button;tappedAt=now;return;
@@ -326,12 +326,11 @@ function clearReveal(){
   $('stage').querySelectorAll('i').forEach(el=>el.remove());
 }
 async function spin(){
-  if(spinning||!$('team').hidden||document.querySelector('dialog[open]'))return;
+  if(spinning||document.querySelector('dialog[open]'))return;
   const secret=armed&&runePicks[armed.dataset.icon];
   armRune(null);
   if(secret&&!lookup.has(secret[0]))return missingCard();
   spinning=true;$('home').disabled=true;
-  $('rooms').disabled=true;
   if($('config'))$('config').disabled=true;
   initAudio(motionEnabled());
   const r=secret?.[1]||prefs.role||pick([1,2,3,4,5].filter(n=>eligible[n].length));
@@ -397,7 +396,6 @@ async function spin(){
     document.removeEventListener('lolroll:audio',onAudio);
     if(effect)$('stage').dataset.legend=effect.profile;
     spinning=false;$('home').disabled=false;
-    $('rooms').disabled=false;
     if($('config'))$('config').disabled=false;
     $('stage').classList.remove('rolling');
     $('stage').classList.add('won');
@@ -447,7 +445,7 @@ function showMenu(open){
 $('solo').onclick=()=>showMenu(false);
 $('home').onclick=()=>showMenu(true);
 document.addEventListener('keydown',e=>{
-  if(!$('team').hidden||document.body.classList.contains('landing'))return;
+  if(document.body.classList.contains('landing'))return;
   if(e.target.closest('.rune'))return;
   if(e.target.closest('button')&&e.target!==$('spin')&&e.target.matches(':focus-visible'))return;
   if(e.code==='Space'&&!e.target.closest?.('.buildGuide')&&!document.querySelector('dialog[open]')&&!e.altKey&&!e.ctrlKey&&!e.metaKey){

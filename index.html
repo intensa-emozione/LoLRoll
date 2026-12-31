@@ -18,26 +18,23 @@
 <link rel="preload" as="font" type="font/woff2" href="assets/cormorant-sc.woff2" crossorigin>
 <link rel="preconnect" href="https://lolstatic-a.akamaihd.net" crossorigin>
 <link rel="preconnect" href="https://lolroll-roster-intensa.flutedaria128.chatgpt.site" crossorigin>
-<link rel="stylesheet" href="style.css?v=1154">
+<link rel="stylesheet" href="style.css?v=1155">
 <script defer src="roster.js?v=1110"></script>
-<script defer src="sync.js?v=1151"></script>
+<script defer src="sync.js?v=1155"></script>
 <script defer src="effects.js?v=1110"></script>
 <script defer src="matchups.js?v=1154"></script>
-<script defer src="app.js?v=1151"></script>
+<script defer src="app.js?v=1155"></script>
 <script defer src="viewport.js?v=1132"></script>
-<script defer src="panels.js?v=1154"></script>
-<script defer src="team.js?v=1133"></script>
-<script defer src="rooms.js?v=1150"></script>
-<script defer src="friends.js?v=1154"></script>
+<script defer src="panels.js?v=1155"></script>
 <script defer src="snapshot.js?v=1133"></script>
-<script defer src="review.js?v=1154"></script>
+<script defer src="review.js?v=1155"></script>
 </head>
 <body>
 <script>
   // Select the first screen before the deferred scripts or a network response.
   (() => {
     const query=new URLSearchParams(location.search);
-    if(query.has('result')||query.has('room')||query.get('catalog')==='1')return;
+    if(query.has('result')||query.get('catalog')==='1')return;
     if(location.protocol!=='file:'&&!location.hash){
       const section=['profile','duo'].find(key=>query.get(key)==='1');
       if(section){
@@ -60,7 +57,6 @@
       <button id="stats" data-icon="cards" aria-haspopup="dialog" title="Чемпионы" aria-label="Чемпионы"><span>Чемпионы</span></button>
       <button id="solo" data-icon="nova"><span>РУЛЕТКА</span></button>
       <button id="duo" data-icon="dice" aria-haspopup="dialog" title="Дуо на бот 🫛" aria-label="Дуо на бот 🫛"><span>Дуо на бот 🫛</span></button>
-      <button id="rooms" data-icon="party" aria-haspopup="dialog" title="Комната друзей" aria-label="Комната друзей"><span>Комната друзей</span></button>
       <button id="discounts" data-icon="sale" aria-haspopup="dialog" title="Скидки" aria-label="Скидки"><span>Скидки</span></button>
     </div>
   </nav>
@@ -128,77 +124,7 @@
   <div id="soloGuide"></div>
   <div class="sr" id="announcement" role="status"></div>
 </main>
-<section id="team" hidden>
-  <div class="roomTools">
-    <div class="roomStatus">
-      <span id="connection" role="status">В сети</span>
-      <button id="resumeAudio" hidden>Вернуть звук</button>
-    </div>
-    <button id="copyCode" title="Скопировать код"><span>Комната</span> <b id="roomCode"></b></button>
-    <button id="invite" data-icon="link">Пригласить</button>
-    <button id="ruleButton" hidden>Правила</button>
-    <button id="teamHistory">История</button>
-    <button id="roomFriendsStats" type="button" aria-haspopup="dialog">Статистика друзей</button>
-    <button id="quit">Выйти</button>
-  </div>
-  <div class="intro"><div class="kicker" id="members"></div><h2 id="roomTitle" aria-live="polite">Сбор команды</h2></div>
-  <div id="teamCards"></div>
-  <div class="teamActions">
-    <button id="teamSpin" class="action" data-icon="dice">Начать раунд</button>
-    <button id="shareResults" hidden>Скопировать результаты</button>
-  </div>
-  <div id="teamGuides"></div>
-  <div id="lineup" hidden></div>
-  <div id="roomHint" role="status"></div>
-</section>
-<footer><span>LoLRoll &nbsp; v1.15.4 <span id="ruPatch">Данные RU: —</span></span><button id="amount" type="button" title="Настроить пул рулетки" aria-haspopup="dialog" aria-live="polite"></button></footer>
-<dialog id="rules" aria-labelledby="rulesHeading">
-  <div class="bar"><h2 id="rulesHeading">Правила комнаты</h2><button id="closeRules" data-icon="close" aria-label="Закрыть"></button></div>
-  <div class="bar"><strong>Доступные роли</strong><span id="roleCount"></span></div>
-  <div id="roleChoices"></div>
-  <div class="bar"><strong>Запреты чемпионов</strong><button id="onlyBanned" aria-pressed="false"></button></div>
-  <input type="search" id="banSearch" placeholder="Найти чемпиона…" aria-label="Найти чемпиона для запрета">
-  <div class="bar" id="banTools"><button id="banAll">Запретить найденных</button><button id="allowAll">Снять запреты</button></div>
-  <div id="banList"></div>
-  <div id="ruleNote" role="status"></div>
-  <div class="bar" id="ruleActions"><button id="resetRules">По умолчанию</button><button id="applyRules" class="action">Применить</button></div>
-</dialog>
-<dialog id="lobby" aria-labelledby="lobbyTitle">
-  <div class="bar"><h2 id="lobbyTitle">Комната друзей</h2><button id="closeLobby" aria-label="Закрыть" data-icon="close"></button></div>
-  <p>Соберите от 2 до 5 игроков. Рулетка выберет всем разные роли и чемпионов из общего списка. Для новой комнаты оставьте код пустым.</p>
-  <form id="roomForm">
-    <label>Ваш ник<input id="alias" maxlength="18" required placeholder="Имя в команде" autocomplete="nickname"></label>
-    <label id="codeLabel">Код комнаты · для входа<input id="code" maxlength="128" autocapitalize="characters" spellcheck="false" placeholder="Код из 8 знаков или ссылка" autocomplete="off"></label>
-    <div id="restoreStatus" role="status" hidden></div>
-    <div id="lobbyError" role="alert"></div>
-    <button id="connect" class="action" type="submit">Создать комнату</button>
-  </form>
-  <button id="lobbyFriendsStats" type="button" aria-haspopup="dialog">Статистика друзей</button>
-</dialog>
-<dialog id="friendsStats" aria-labelledby="friendsHeading">
-  <div class="bar"><h2 id="friendsHeading">Статистика друзей</h2><button id="friendsClose" type="button" data-icon="close" aria-label="Закрыть статистику"></button></div>
-  <p>Добавьте от 2 до 5 игроков с их согласия. Список хранится в этом браузере. При сравнении Riot ID и регионы отправляются в OP.GG.</p>
-  <form id="friendsAdd" autocomplete="off">
-    <label>Riot ID<input id="friendsId" maxlength="24" placeholder="Имя#Тег" required spellcheck="false" autocapitalize="off"></label>
-    <label>Регион<select id="friendsRegion" required><option value="">Выберите</option></select></label>
-    <label class="friendsConsent"><input id="friendsConsent" type="checkbox" required> Участник согласился на поиск через OP.GG</label>
-    <button id="friendsAddButton" type="submit">Добавить игрока</button>
-  </form>
-  <p id="friendsInputError" role="alert"></p>
-  <ul id="friendsList" aria-label="Добавленные игроки"></ul>
-  <div class="friendsFilters">
-    <label>Очередь<select id="friendsQueue"></select></label>
-    <label>Период<select id="friendsDays">
-      <option value="7">7 дней</option><option value="30" selected>30 дней</option>
-      <option value="90">90 дней</option><option value="0">Вся доступная история</option>
-    </select></label>
-    <button id="friendsCompare" class="action" type="button">Сравнить</button>
-  </div>
-  <p class="friendsCoverage">OP.GG возвращает до 20 последних матчей на игрока. Очередь и период применяются к этой выборке.</p>
-  <p id="friendsStatus" role="status"></p>
-  <div id="friendsResults"></div>
-  <a class="friendsSource" href="https://github.com/opgginc/opgg-mcp" target="_blank" rel="noopener noreferrer">Источник OP.GG</a>
-</dialog>
+<footer><span>LoLRoll &nbsp; v1.15.5 <span id="ruPatch">Данные RU: —</span></span><button id="amount" type="button" title="Настроить пул рулетки" aria-haspopup="dialog" aria-live="polite"></button></footer>
 <dialog id="panel" aria-labelledby="heading">
   <div class="bar"><h2 id="heading"></h2><button id="close" data-icon="close" aria-label="Закрыть"></button></div>
   <div id="journal" hidden></div>

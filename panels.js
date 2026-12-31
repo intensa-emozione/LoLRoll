@@ -1,7 +1,7 @@
 'use strict';
 let playerHubRequest=0;
 // A later navigation also supersedes an import that is still in flight.
-for(const id of ['solo','home','rooms','stats','duo','patchOpen','amount','past','spin']){
+for(const id of ['solo','home','stats','duo','patchOpen','amount','past','spin']){
   $(id).addEventListener('click',()=>{playerHubRequest++});
 }
 async function openPlayerHub(profile){
@@ -149,7 +149,7 @@ $('list').onchange=e=>{
 };
 $('search').oninput=()=>{renderList();$('list').scrollTop=0};
 function openPool(){
-  if(spinning||!$('team').hidden||document.querySelector('dialog[open]'))return;
+  if(spinning||document.querySelector('dialog[open]'))return;
   $('journal').hidden=true;
   $('heading').textContent='Пул рулетки';
   $('catalog').hidden=false;
@@ -159,36 +159,10 @@ function openPool(){
 }
 $('amount').onclick=openPool;
 const journal=(()=>{
-  const key='lolroll-my-room-draws-1';
-  let sessionLog=[],memoryOnly=false;
-  function load(){
-    if(memoryOnly)return sessionLog;
-    try{
-      const entries=JSON.parse(localStorage.getItem(key)||'[]');
-      if(Array.isArray(entries))return entries.filter(e=>typeof e?.id==='string'&&Number.isInteger(e.r)&&
-        e.r>=1&&e.r<=5&&Number.isFinite(e.time)&&Math.abs(e.time)<8.64e15).slice(0,50);
-    }catch{}
-    return sessionLog;
-  }
-  function store(entries){
-    sessionLog=entries;
-    try{localStorage.setItem(key,JSON.stringify(entries))}
-    catch{memoryOnly=true}
-  }
-  function record({champ,role},time,reroll){
-    const log=load();
-    // A server finish timestamp is enough to suppress duplicate restores.
-    try{
-      if(sessionStorage.getItem('lolroll-last-finish')===String(time))return;
-      sessionStorage.setItem('lolroll-last-finish',String(time));
-    }catch{}
-    if(log.some(e=>e.time===time))return;
-    store([{id:champ.id,r:role,time,reroll,legendary:!!effectFor(champ,role)},...log].slice(0,50));
-  }
-  function open(team=false,collection=false){
+  function open(collection=false){
     $('catalog').hidden=true;$('journal').hidden=false;
     $('heading').textContent='Мои результаты';
-    const log=team?load():prefs.history;
+    const log=prefs.history;
     const counts=new Map();
     for(const entry of log){
       if(!counts.has(entry.id))counts.set(entry.id,[]);
@@ -200,36 +174,32 @@ const journal=(()=>{
       const n=log.filter(x=>x.r===i+1).length;
       return '<span title="'+name+'">'+icon(i+1)+name+' <b>'+n+'</b></span>';
     }).join('');
-    $('journal').innerHTML=`<div class="tabs"><button id="soloLog" aria-pressed="${!team}">Одиночная</button>
-      <button id="roomLog" aria-pressed="${team}">В комнате</button></div>
-      <div class="totals">${stat(log.length,'Броски')}${stat(counts.size,'Чемпионы')}${stat(log.length-counts.size,'Повторы')}${stat(legends,'Легенды')}</div>
+    $('journal').innerHTML=`<div class="totals">${stat(log.length,'Броски')}${stat(counts.size,'Чемпионы')}${stat(log.length-counts.size,'Повторы')}${stat(legends,'Легенды')}</div>
       <div class="roleStats">${byRole}</div>
       <div class="tabs"><button id="recent" aria-pressed="${!collection}">Последние</button>
       <button id="collection" aria-pressed="${collection}">Коллекция</button></div>`;
-    $('soloLog').onclick=()=>open(false,collection);$('roomLog').onclick=()=>open(true,collection);
-    $('recent').onclick=()=>open(team);$('collection').onclick=()=>open(team,true);
+    $('recent').onclick=()=>open();$('collection').onclick=()=>open(true);
     const groups=[...counts.values()].sort((a,b)=>b.length-a.length);
     const items=collection?groups:log.map(e=>[e]);
     $('list').innerHTML=items.map(group=>{
-      const {id,r,time,reroll}=group[0],c=lookup.get(id);
+      const {id,r,time}=group[0],c=lookup.get(id);
       const rare=group.some(x=>x.legendary===true);
-      const detail=collection?[...new Set(group.map(x=>labels[x.r]))].join(' · '):labels[r]+(reroll?' · Замена':'');
+      const detail=collection?[...new Set(group.map(x=>labels[x.r]))].join(' · '):labels[r];
       const right=collection?'× '+group.length:new Date(time).toLocaleString('ru',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
       return `<div class="row ${rare?'rareRow':''}">${c?art(c):''}<span>${rare?'✦ ':''}${c?.name||'Карточка удалена'}<small>${detail}</small></span><small>${right}</small></div>`;
     }).join('')||'<p class="empty">Здесь появятся ваши результаты.</p>';
-    $('bottom').innerHTML='<span>Последние 50 · '+(memoryOnly&&team?'В этой вкладке':'В этом браузере')+'</span>'+
+    $('bottom').innerHTML='<span>Последние 50 · В этом браузере</span>'+
       (log.length?'<button id="clear">Очистить</button>':'');
     if($('clear'))$('clear').onclick=()=>{
       $('clear').textContent='Удалить эту историю?';
-      $('clear').onclick=()=>{if(team)store([]);else persist('history');open(team,collection)};
+      $('clear').onclick=()=>{persist('history');open(collection)};
     };
     if(!$('panel').open)$('panel').showModal();
     $('list').scrollTop=0;
   }
-  return {record,open};
+  return {open};
 })();
 $('past').onclick=()=>journal.open();
-$('teamHistory').onclick=()=>journal.open(true);
 $('panel').onclose=()=>{if(dirty){preview();dirty=false}};
 $('panel').onclick=e=>{
   if(e.target!==$('panel'))return;
@@ -242,7 +212,7 @@ $('close').onclick=()=>$('panel').close();
   const dialog=$('directory'),grid=$('bookGrid'),query=$('bookQuery'),roles=$('bookRoles'),view=$('bookGuide');
   const pane=()=>scrollPane(grid);
   const params=new URLSearchParams(location.search);
-  const reserved=params.has('room')||params.has('result');
+  const reserved=params.has('result');
   const legacyDraft=!location.hash&&params.get('draft')==='1'&&
     !['patch','profile','duo'].some(key=>params.get(key)==='1');
   let routed=(params.get('catalog')==='1'||legacyDraft)&&!reserved;
@@ -555,7 +525,7 @@ $('close').onclick=()=>$('panel').close();
     if(failed)return 'Достоверной статистики пар сейчас нет. Попробуйте позже.';
     if(valid.length)return 'Два чемпиона · один общий винрейт';
     if(selects.some(select=>select.value)){
-      return 'Для выбранных чемпионов нет доступных пар.'+
+      return 'В доступной выборке нет пар для выбранных чемпионов.'+
         (data?.partial?' Сбор пар ещё не завершён.':'');
     }
     if(data?.partial)return 'Сбор пар ещё не завершён.';
@@ -572,6 +542,18 @@ $('close').onclick=()=>$('panel').close();
     }
     updateControls();
   }
+  function updateOptions(){
+    const roster=sharedRoster.catalog?.cards||[...defaults.values()];
+    for(const [i,select] of selects.entries()){
+      const selected=select.value;
+      const options=roster.filter(c=>c.roles.includes(i+4))
+        .sort((a,b)=>a.name.localeCompare(b.name,'ru'));
+      if(options.length===select.length-1&&options.every(({id,name},index)=>
+        select.options[index+1].value===id&&select.options[index+1].textContent===name))continue;
+      select.replaceChildren(new Option('Любой',''),...options.map(({id,name})=>new Option(name,id)));
+      if(options.some(c=>c.id===selected))select.value=selected;
+    }
+  }
   function available(snapshot){
     data=withArchiveStatus(snapshot);
     const unique=new Map();
@@ -581,17 +563,6 @@ $('close').onclick=()=>$('panel').close();
         unique.set(JSON.stringify([r.adc,r.support]),r);
     }
     rows=[...unique.values()];
-    for(const [i,lane] of lanes.entries()){
-      const select=selects[i],selected=select.value;
-      const champions=new Map(rows.map(row=>[row[lane],lookup.get(row[lane]).name]));
-      if(selected&&!champions.has(selected))
-        champions.set(selected,lookup.get(selected)?.name||select.selectedOptions[0].textContent);
-      const options=[...champions].sort((a,b)=>a[1].localeCompare(b[1],'ru'));
-      if(options.length===select.length-1&&options.every(([id,name],index)=>
-        select.options[index+1].value===id&&select.options[index+1].textContent===name))continue;
-      select.replaceChildren(new Option('Любой',''),...options.map(([id,name])=>new Option(name,id)));
-      select.value=selected;
-    }
     clearTimeout(timer);
     if((data.partial||data.archive)&&checks>0){
       timer=setTimeout(()=>{
@@ -619,11 +590,12 @@ $('close').onclick=()=>$('panel').close();
   }
   document.addEventListener('lolroll:roster',()=>{
     if(!dialog.open)return;
+    updateOptions();
     markResult();
     if(pool&&!loading){
       available(pool.data);
-      showAvailability();
     }
+    showAvailability();
   });
   const duration=3000;
   let audioBuffer,audioSource,reelAnimation;
@@ -762,7 +734,8 @@ $('close').onclick=()=>$('panel').close();
   };
   $('duo').onclick=()=>{
     if(spinning||dialog.open)return;
-    checks=6;reset();
+    checks=9;reset();
+    updateOptions();
     dialog.showModal();
     dialog.scrollTop=0;
     selects[0].focus({preventScroll:true});

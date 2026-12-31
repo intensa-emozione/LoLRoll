@@ -1292,6 +1292,16 @@ header nav{grid-area:sections;display:block;min-width:0}
  .landing #portal{--orb:52px}
  .landing #portal>button{font-size:clamp(15px,2.3vw,16px)}
 }
+@media(min-width:631px){
+ #portal:has(#hub:not([hidden])){
+  --middle:calc(100% / 6);
+  --side:calc((100% - var(--middle) - 2 * var(--menu-gap)) / 2);
+  display:grid;
+  grid-template-columns:repeat(3,minmax(0,calc((var(--side) - 2 * var(--menu-gap)) / 3)))
+   var(--middle) repeat(2,minmax(0,calc((var(--side) - var(--menu-gap)) / 2)))
+ }
+ #portal>.wordmark{grid-column:1/-1}
+}
 @media(max-width:630px){
  header{padding-block:6px 2px}
  .landing:before{background:linear-gradient(#010b1ac9,transparent 36%,#02132380 56% 68%,#010b16f5 98%),var(--valley) center/cover}
@@ -1304,9 +1314,9 @@ header nav{grid-area:sections;display:block;min-width:0}
  #portal{--menu-gap:4px;max-width:460px}
  body:not(.landing) #portal{--orb:38px;--icon-row:calc(var(--orb) + 6px);row-gap:3px}
  body:not(.landing) #portal>button{gap:3px;padding-bottom:3px}
- #portal>button{flex:0 0 calc((100% - 3 * var(--menu-gap)) / 4)}
- #portal>button:nth-child(4n of button:not([hidden]))::after,
- #portal>button:nth-child(4n+1 of button:not([hidden]))::before{display:none}
+ #portal>button{flex:0 0 calc((100% - 2 * var(--menu-gap)) / 3)}
+ #portal>button:nth-child(3n of button:not([hidden]))::after,
+ #portal>button:nth-child(3n+1 of button:not([hidden]))::before{display:none}
  .landing #portal{--orb:48px;align-content:center;row-gap:18px;padding:8px 0 18px}
  .landing .wordmark{margin-bottom:clamp(12px,4svh,36px)}
  .landing #portal>button{font-size:clamp(14px,4.1vw,15px)}
@@ -1411,8 +1421,8 @@ html.still .skillFold,html.still .skillToggle:after{transition:none}
  #directory[open]{display:flex;overflow:auto;overscroll-behavior-y:contain}
  #directory[open]>*{flex:none}
  #bookGrid,#bookGuide{overflow:visible}
- #directory,#playerHub section,#rules,#editor,#lobby,#panel,#duoPanel,#friendsStats{scroll-padding-block:8px}
- html.keyboardViewport :is(#directory,#playerHub,#rules,#editor,#lobby,#panel,#duoPanel,#friendsStats)[open]{
+ #directory,#playerHub section,#editor,#panel,#duoPanel{scroll-padding-block:8px}
+ html.keyboardViewport :is(#directory,#playerHub,#editor,#panel,#duoPanel)[open]{
   position:fixed;inset-block:calc(var(--dialog-visible-top) + 6px) auto;
   margin-block:0;max-height:calc(var(--dialog-visible-height) - 12px);
   overscroll-behavior-y:contain;
@@ -1453,44 +1463,6 @@ html.still .skillFold,html.still .skillToggle:after{transition:none}
  #patchReview[open]{padding:10px 12px;gap:10px}
  .patchGroups{grid-template-columns:minmax(0,1fr);gap:9px}
  .patchGroup{padding:8px 10px}
-}
-
-#lobbyFriendsStats{margin-top:14px;padding:8px 12px;border:1px solid var(--line);color:var(--gold)}
-#friendsStats{box-sizing:border-box;width:min(760px,94vw);max-height:92svh;overflow:auto;overscroll-behavior:contain}
-#friendsStats p,#friendsStats small{color:#bbd0d6;line-height:1.45}
-#friendsStats p{margin:8px 0}
-#friendsStats .bar{margin-bottom:8px}
-#friendsStats :is(form,.friendsFilters){display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr) auto;align-items:end;gap:10px}
-#friendsStats form[hidden]{display:none}
-#friendsStats label{display:grid;gap:4px;min-width:0;color:#e1c98d;font-size:.95rem}
-#friendsStats :is(input:not([type=checkbox]),select){
-  box-sizing:border-box;width:100%;min-height:42px;padding:6px 9px;border:1px solid var(--line);border-radius:4px;
-  background:#061723;color:#f8eed6;font-size:1rem
-}
-#friendsStats select:focus-visible{outline:2px solid #6be4e6;outline-offset:2px}
-#friendsStats button:not([data-icon]){min-height:40px;padding:5px 10px}
-#friendsAdd .friendsConsent{grid-column:1/3;display:flex;align-items:center;gap:7px;min-height:40px;line-height:1.3}
-#friendsConsent{inline-size:1rem;block-size:1rem;flex:none;accent-color:#e1c98d}
-#friendsId,#friendsRegion{max-width:none}
-#friendsAddButton{grid-column:3;grid-row:1/3;border:1px solid var(--line);color:var(--gold)}
-#friendsList{display:grid;gap:4px;padding:0;list-style:none;margin:12px 0}
-#friendsList li{display:flex;justify-content:space-between;align-items:center;gap:8px;border-block-end:1px solid #b897604c}
-#friendsList span,#friendsResults strong{overflow-wrap:anywhere}
-#friendsList button{flex:none;color:#f8d69b}
-#friendsStats :is(#friendsStatus,#friendsInputError):empty{display:none}
-#friendsStats #friendsInputError{color:#ffb798}
-#friendsStats .friendsCoverage,.friendsSource{font-size:.875rem}
-#friendsStats h3{margin:10px 0 4px;color:#ffe0a0;font-size:1.05rem}
-#friendsStats .friendsCards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,205px),1fr));gap:8px}
-#friendsStats article{padding:9px 10px;border:1px solid #b8976060;background:#061622}
-#friendsStats article h3{margin-top:0;overflow-wrap:anywhere}
-#friendsStats ol{display:grid;gap:6px;list-style:none;padding:0;margin:6px 0 10px}
-#friendsStats ol li{display:grid;gap:2px;padding:8px;border-inline-start:2px solid #be9862;background:#091c28}
-#friendsStats ol span{color:#bbd0d6;font-size:.9rem}
-.friendsSource{color:#91ded9;display:inline-block;margin-top:8px}
-@media(max-width:520px){
- #friendsStats :is(form,.friendsFilters){grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
- #friendsAddButton,#friendsCompare{grid-column:1/-1;grid-row:auto}
 }
 
 }
@@ -1535,12 +1507,12 @@ button:not(:where(#portal>button,.mediaControls button,#home,.rune,.bookCard but
   box-shadow:var(--button-edge),inset 0 -3px #65cabf
  }
 }
-:is(#spin,#duoSpin,.action,#save,#findPlayer,#friendsAddButton){
+:is(#spin,#duoSpin,.action,#save,#findPlayer){
  --button-face:linear-gradient(180deg,#155564,#062c3c);
  --button-line:#e5be7a;
  --button-edge:inset 0 0 0 1px var(--button-line),inset 0 0 0 3px #082432,inset 0 0 17px #38b4b34a
 }
-:is(#quit,#leave,#friendsList button){
+:is(#quit,#leave){
  --button-face:linear-gradient(180deg,#382431,#211923);
  --button-hover:linear-gradient(180deg,#57323a,#312029);
  --button-line:#bc8b7b;
@@ -1555,7 +1527,7 @@ button:not(:where(#portal>button,.mediaControls button,#home,.rune,.bookCard but
  background-color:var(--panel-ink)
 }
 :where(#roles,#filters>div,.bookField,.buildGroup,.matchCard,.insightCards article,
- .friendsResults article,#duoCards article,.bookCard>button:not(.star),.snapCards button){
+ #duoCards article,.bookCard>button:not(.star),.snapCards button){
  border-color:var(--panel-line);
  border-radius:var(--card-radius)
 }

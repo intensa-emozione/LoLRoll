@@ -107,7 +107,7 @@ const sharedRoster=(()=>{
     if($('panel').open&&!$('catalog').hidden&&!visible.length)renderList();
   }
   function flush(){
-    if(!pending||spinning||$('teamCards').classList.contains('rolling')||
+    if(!pending||spinning||
       $('duoScene').classList.contains('rolling')||
       document.querySelector('dialog[open]:not(#panel):not(#directory):not(#duoPanel):not(#playerHub)')||($('panel').open&&$('catalog').hidden))return;
     const data=pending;
@@ -146,7 +146,7 @@ const sharedRoster=(()=>{
   async function init(){
     if(location.protocol==='file:')return;
     const observer=new MutationObserver(flush);
-    for(const node of [$('stage'),$('teamCards'),$('duoScene')])observer.observe(node,{attributes:true,attributeFilter:['class']});
+    for(const node of [$('stage'),$('duoScene')])observer.observe(node,{attributes:true,attributeFilter:['class']});
     document.addEventListener('close',flush,true);
     if(key){
       try{
@@ -166,8 +166,6 @@ const sharedRoster=(()=>{
     refresh();
     setInterval(refresh,30000);
     $('panel').addEventListener('close',refresh);
-    $('lobby').addEventListener('close',refresh);
-    $('rules').addEventListener('close',refresh);
     document.addEventListener('visibilitychange',refresh);
     window.addEventListener('online',refresh);
   }

@@ -20,34 +20,6 @@ async function withPages(check){
   });
   try{await check(ctx);assert.deepEqual(errors,[])}finally{await ctx.close()}
 }
-async function joinResponseLost(ctx){
-  const {randomUUID}=require('node:crypto');
-  const worker=require('./worker.cjs')(process.env.LOLROLL_WORKER,{version:'0',changes:[]},'fixture');
-  const request=body=>new Request(api+'/rooms',{method:'POST',body:JSON.stringify(body)});
-  const hostToken=randomUUID();
-  const host=await worker.fetch(request({action:'create',token:hostToken,name:'Ведущий'}));
-  assert.equal(host.status,200);
-  const {code}=await host.json(),p=await ctx.newPage(),attempts=[];
-  await p.route(api+'/rooms',async r=>{
-    const body=r.request().postDataJSON();
-    const response=await worker.fetch(request(body));
-    if(body.action==='join'){
-      attempts.push(body.token);
-      if(attempts.length===1){assert.equal(response.status,200);return r.abort()}
-    }
-    return reply(r,await response.json(),response.status);
-  });
-  await p.goto(site+'?room='+code);
-  await p.fill('#alias','Гость');await p.click('#connect');
-  await p.getByText('Не удалось подключиться. Проверьте сеть.').waitFor();
-  await p.click('#connect');
-  await p.waitForFunction(()=>!document.querySelector('#team').hidden||document.querySelector('#lobbyError').textContent.includes('занят'));
-  assert.equal(attempts.length,2);
-  assert.equal(new Set(attempts).size,1,'Повтор входа послал новый токен после потери ответа');
-  assert(await p.isVisible('#team'));
-  const status=await worker.fetch(request({action:'state',code,token:hostToken}));
-  assert.equal((await status.json()).players.length,2);
-}
 async function favoritesTabs(ctx){
   const [a,b]=await Promise.all([ctx.newPage(),ctx.newPage()]);
   await Promise.all([a.goto(site),b.goto(site)]);
@@ -123,7 +95,7 @@ async function delayedProfileAfterSolo(ctx){
 async function main(){
   browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH});
   try{
-    for(const check of [joinResponseLost,favoritesTabs,historyNetworkFailure,latestMenuChoice,delayedProfileAfterSolo]){
+    for(const check of [favoritesTabs,historyNetworkFailure,latestMenuChoice,delayedProfileAfterSolo]){
       try{await withPages(check);console.log('PASS',check.name)}
       catch(e){console.error('FAIL',check.name,e.message);process.exitCode=1}
     }
