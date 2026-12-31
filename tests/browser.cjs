@@ -68,8 +68,12 @@ async function spinLines(){
   assert.equal(before.length,5);
   await p.click('#spin');
   await p.waitForSelector('#hub:disabled',{state:'attached'});
+  const disabled=()=>p.locator('#portal > button:visible:disabled').count();
+  assert.equal(await disabled(),5);
   assert.deepEqual(await lines(),before);
   await p.waitForSelector('#stage.won');
+  await p.waitForSelector('#spin:enabled');
+  assert.equal(await disabled(),0);
   assert.deepEqual(await lines(),before);
   await p.close();
   console.log('PASS stable menu connectors during spin');
@@ -1267,6 +1271,7 @@ async function landing(){
     assert(await p.locator('#'+id).evaluate(button=>button.matches(':focus-visible')));
   }
   assert.equal(await p.getAttribute('#solo','aria-current'),null);
+  assert.equal(await p.innerText('#solo'),'Рулетка');
   const buttons=await p.locator('#portal > button').evaluateAll(nodes=>nodes.map(button=>{
     const icon=button.querySelector('svg').getBoundingClientRect();
     return {id:button.id,diameter:icon.width,x:icon.x+icon.width/2,y:icon.y+icon.height/2};
@@ -1286,6 +1291,7 @@ async function landing(){
     }),'rune and title '+width);
     assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth &&
       document.documentElement.scrollHeight<=innerHeight+1 &&
+      document.querySelector('footer').getBoundingClientRect().bottom<=innerHeight-7 &&
       [...document.querySelectorAll('#portal button')].every(b=>{
         const r=b.getBoundingClientRect();
         return r.width>0&&r.left>=0&&r.right<=innerWidth&&r.bottom<=innerHeight;

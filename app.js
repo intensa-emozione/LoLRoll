@@ -347,7 +347,7 @@ async function spin(){
   $('spin').disabled=true;
   $('spin').querySelector('span').textContent='Подготовка…';
   $('filters').inert=$('roles').inert=true;
-  $('amount').disabled=$('hub').disabled=$('stats').disabled=$('discounts').disabled=$('past').disabled=true;
+  $('amount').disabled=$('hub').disabled=$('patchOpen').disabled=$('duo').disabled=$('stats').disabled=$('discounts').disabled=$('past').disabled=true;
   await matchups.collapse($('soloGuide'));
   clearReveal();
   const quick=!motionEnabled();
@@ -400,7 +400,7 @@ async function spin(){
     $('stage').classList.remove('rolling');
     $('stage').classList.add('won');
     persist('history',{id:c.id,r,time:Date.now(),legendary:!!effect});
-    $('amount').disabled=$('hub').disabled=$('spin').disabled=$('stats').disabled=$('discounts').disabled=$('past').disabled=false;
+    $('amount').disabled=$('hub').disabled=$('patchOpen').disabled=$('duo').disabled=$('spin').disabled=$('stats').disabled=$('discounts').disabled=$('past').disabled=false;
     $('filters').inert=$('roles').inert=false;
     $('spin').querySelector('span').textContent='Ещё раз';
     const tag=effect?'Легендарный чемпион':'Ваш чемпион';
