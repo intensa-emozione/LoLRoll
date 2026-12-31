@@ -1291,7 +1291,7 @@ async function landing(){
     }),'rune and title '+width);
     assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth &&
       document.documentElement.scrollHeight<=innerHeight+1 &&
-      document.querySelector('footer').getBoundingClientRect().bottom<=innerHeight-7 &&
+      document.querySelector('#amount').getBoundingClientRect().bottom<=innerHeight-13 &&
       [...document.querySelectorAll('#portal button')].every(b=>{
         const r=b.getBoundingClientRect();
         return r.width>0&&r.left>=0&&r.right<=innerWidth&&r.bottom<=innerHeight;
@@ -1438,6 +1438,10 @@ async function navigation(){
         if(innerWidth<=820&&(brand.bottom>nav.top||media.bottom>nav.top))problems.push('mobile control row');
         const spin=document.getElementById('spin').getBoundingClientRect(),history=document.getElementById('past').getBoundingClientRect();
         if(Math.abs(spin.x+spin.width/2-innerWidth/2)>1||history.right>innerWidth||history.height!==44)problems.push('history');
+        const bottom=document.querySelector('footer').getBoundingClientRect().bottom;
+        for(const item of document.querySelectorAll('footer>span,#amount')){
+          if(bottom-item.getBoundingClientRect().bottom<13)problems.push('footer clearance');
+        }
         if(buttons.some(b=>getComputedStyle(b.querySelector('span')).textDecorationLine!=='none'))problems.push('nav underline');
         const roles=[...document.querySelectorAll('#roles button,#filters button')];
         for(const role of roles){

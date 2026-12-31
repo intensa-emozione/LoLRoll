@@ -1228,7 +1228,7 @@ header nav{grid-area:sections;display:block;min-width:0}
 #portal>button[aria-current=page] span{color:#fff1c5;text-shadow:0 1px 3px #010811,0 0 10px #3baaa685}
 #portal>button:focus-visible{outline-offset:0}
 
-.landing footer{margin-bottom:max(clamp(8px,1.5svh,18px),env(safe-area-inset-bottom))}
+body footer{height:auto;padding-block:6px max(14px,env(safe-area-inset-bottom))}
 .landing:before{background:linear-gradient(#010b1ac9,transparent 33%,transparent 46%,#02132380 68%,#010b16f5 98%),var(--valley) center/cover}
 .landing header{
  flex:1;align-items:center;grid-template-columns:1fr auto 1fr;
@@ -1304,7 +1304,7 @@ header nav{grid-area:sections;display:block;min-width:0}
  .landing #portal{--orb:48px;align-content:center;row-gap:18px;padding:8px 0 26px}
  .landing .wordmark{margin-bottom:clamp(12px,4svh,36px)}
  .landing #portal>button{font-size:clamp(14px,4.1vw,15px)}
- .landing footer{height:auto;min-height:42px;padding-block:4px}
+
 }
 @media(max-width:350px){
  header,.landing header{padding-inline:6px}
