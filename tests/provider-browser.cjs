@@ -3,7 +3,7 @@ const {chromium}=require('playwright');
 const assert=require('node:assert/strict');
 const path=require('node:path');
 const site='https://intensa-emozione.github.io/LoLRoll/';
-const api='https://lolroll-roster-intensa.flutedaria128.chatgpt.site';
+const api='https://lolroll-api-intensa.netlify.app';
 const root=path.resolve(process.argv[2]||'.');
 const headers={'access-control-allow-origin':'*','access-control-expose-headers':'Retry-After','Retry-After':'120'};
 async function run(browser){

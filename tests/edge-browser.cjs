@@ -2,7 +2,7 @@ const {chromium}=require('playwright');
 const assert=require('node:assert/strict');
 const path=require('node:path');
 const site='https://intensa-emozione.github.io/LoLRoll/';
-const api='https://lolroll-roster-intensa.flutedaria128.chatgpt.site';
+const api='https://lolroll-api-intensa.netlify.app';
 const reply=(route,json,status=200)=>route.fulfill({json,status,headers:{'access-control-allow-origin':'*'}});
 const gate=()=>Promise.withResolvers();
 let browser;

@@ -4,7 +4,7 @@ const {randomBytes,randomUUID}=require('node:crypto');
 const path=require('node:path');
 const assert=require('node:assert/strict');
 const site='https://intensa-emozione.github.io/LoLRoll/';
-const api='https://lolroll-roster-intensa.flutedaria128.chatgpt.site';
+const api='https://lolroll-api-intensa.netlify.app';
 const players=['Garen','Zac','Ahri','Ashe','Leona'].map((id,i)=>({id,role:i+1}));
 const custom={id:'user-'+randomUUID(),name:'Тестовая карта',roles:[4],damage:'AP',range:'ranged',legendary:true};
 const key=randomBytes(16).toString('hex');

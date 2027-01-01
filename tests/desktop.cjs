@@ -7,7 +7,7 @@ const loops=Number(process.argv[3]||3);
 const files=new Map();
 const images=new Set();
 const types={js:'text/javascript',html:'text/html',css:'text/css',svg:'image/svg+xml',jpg:'image/jpeg',webp:'image/webp',png:'image/png',woff2:'font/woff2',flac:'audio/flac',wav:'audio/wav',mp3:'audio/mpeg'};
-const api='https://lolroll-roster-intensa.flutedaria128.chatgpt.site';
+const api='https://lolroll-api-intensa.netlify.app';
 const server=http.createServer((req,res)=>{
   const name=new URL(req.url,'http://localhost').pathname.slice(1)||'index.html';
   const type=types[name.split('.').pop()];
