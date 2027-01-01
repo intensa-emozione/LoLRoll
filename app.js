@@ -1,6 +1,9 @@
 'use strict';
 const $ = id => document.getElementById(id);
 const paths = {
+  up:'M5 14l7-7 7 7M12 7v14M5 3h14',
+  tune:'M3 7h3m5 0h10M3 17h10m5 0h3M11 7a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0M18 17a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0',
+  reset:'M4 10a8 8 0 1 1 1.6 7M4 4v6h6',
   patch:'M5 2h11l4 4v16H5z M15 2v5h5 M8 11h8M8 15h8M8 19h5',
   sale:'M3 3h10l9 9-10 10-9-9ZM8 7a1 1 0 1 0 0 2 1 1 0 0 0 0-2Z',
   player:'M12 12a5 5 0 1 1 0-10 5 5 0 1 1 0 10ZM3 22a9 8 0 0 1 18 0Z',
@@ -95,7 +98,18 @@ function persist(section,entry){
     Object.assign(latest,{role,range,damage});
   }
   try{localStorage.setItem(prefsKey,JSON.stringify(latest));memoryOnly=false}
-  catch{memoryOnly=true;$('amount').textContent='Настройки сохраняются только до закрытия страницы'}
+  catch{
+    if(!memoryOnly){
+      const warning='Настройки сохраняются только до закрытия страницы';
+      if(typeof sharedRoster!=='undefined')sharedRoster.notify(warning);
+      else{
+        const toast=$('toast');
+        toast.textContent=warning;toast.hidden=false;
+        setTimeout(()=>toast.hidden=true,6500);
+      }
+    }
+    memoryOnly=true;
+  }
 }
 window.addEventListener('storage',e=>{
   if(!memoryOnly&&(e.key===prefsKey||e.key===null))try{prefs.history=readPrefs().history}catch{}
@@ -164,6 +178,12 @@ for(const b of filterButtons){
     refreshPool();preview();persist('filters');selectSound();
   };
 }
+$('clearFilters').onclick=()=>{
+  if(spinning)return;
+  Object.assign(prefs,{role:0,damage:'',range:''});
+  refreshPool();preview();persist('filters');selectSound();
+  roleButtons[0].focus({preventScroll:true});
+};
 function selectSound(){
   initAudio();tone(493,.13,.025);tone(740,.2,.018,.055);
 }
@@ -192,7 +212,9 @@ function refreshPool(){
     b.disabled=!eligible[r].length;
   });
   const n=eligible[prefs.role].length;
-  $('amount').textContent=n+' '+({one:'чемпион',few:'чемпиона',many:'чемпионов'})[plurals.select(n)]+' в пуле';
+  $('clearFilters').hidden=!(prefs.role||prefs.range||prefs.damage);
+  $('poolSize').textContent=n+' '+({one:'чемпион',few:'чемпиона',many:'чемпионов'})[plurals.select(n)]+' в пуле';
+  $('amount').setAttribute('aria-label','Настроить пул рулетки · '+$('poolSize').textContent);
 }
 function basePortrait(c){
   if(c.image)return sharedRoster.photo(c.image);
@@ -347,7 +369,7 @@ async function spin(){
   $('spin').disabled=true;
   $('spin').querySelector('span').textContent='Подготовка…';
   $('filters').inert=$('roles').inert=true;
-  $('amount').disabled=$('hub').disabled=$('patchOpen').disabled=$('duo').disabled=$('stats').disabled=$('discounts').disabled=$('past').disabled=true;
+  $('clearFilters').disabled=$('amount').disabled=$('hub').disabled=$('patchOpen').disabled=$('duo').disabled=$('stats').disabled=$('discounts').disabled=$('past').disabled=true;
   await matchups.collapse($('soloGuide'));
   clearReveal();
   const quick=!motionEnabled();
@@ -400,7 +422,7 @@ async function spin(){
     $('stage').classList.remove('rolling');
     $('stage').classList.add('won');
     persist('history',{id:c.id,r,time:Date.now(),legendary:!!effect});
-    $('amount').disabled=$('hub').disabled=$('patchOpen').disabled=$('duo').disabled=$('spin').disabled=$('stats').disabled=$('discounts').disabled=$('past').disabled=false;
+    $('clearFilters').disabled=$('amount').disabled=$('hub').disabled=$('patchOpen').disabled=$('duo').disabled=$('spin').disabled=$('stats').disabled=$('discounts').disabled=$('past').disabled=false;
     $('filters').inert=$('roles').inert=false;
     $('spin').querySelector('span').textContent='Ещё раз';
     const tag=effect?'Легендарный чемпион':'Ваш чемпион';

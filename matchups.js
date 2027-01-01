@@ -93,7 +93,7 @@ const matchups=(()=>{
       started=true;
       kit.className='kit';
       kit.textContent='Загружаем умения Riot…';
-      import('./guide.js?v=1154').then(module=>{
+      import('./guide.js?v=1170').then(module=>{
         if(!box.isConnected)return;
         if(!versus.childElementCount)module.matchup(versus,c,role);
         return module.showKit(kit,c.id,role,sharedRoster.catalog?.patch);
@@ -244,7 +244,7 @@ const matchups=(()=>{
             for(const [i,row] of b.orders.entries()){
               const line=element('div','');line.className='levelPath';
               for(const [level,key] of row.order.entries()){
-                const step=element('b',key);step.append(element('small',level+1));line.append(step);
+                const step=element('b',key);step.dataset.skill=key;step.append(element('small',level+1));line.append(step);
               }
               block.append(line,element('small',(i?'Вариант · ':'')+sample(row)));
             }

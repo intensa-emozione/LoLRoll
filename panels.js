@@ -62,9 +62,12 @@ function renderList(keepRows=false){
   if(!keepRows)visible=findChampions(q).filter(c=>c.roles.length);
   $('count').textContent='Выбрано '+pool.length+' из '+champions.filter(c=>c.roles.length).length;
   const include=visible.some(c=>excluded.has(c.id));
-  $('toggle').textContent=(include?'Добавить':'Исключить')+(q?' ('+visible.length+')':' все');
+  const additions=visible.filter(c=>excluded.has(c.id)).length;
+  $('toggle').textContent=(include?'Добавить':'Исключить')+' ('+(additions||visible.length)+')';
+  $('toggle').hidden=!q||!visible.length;
   $('toggle').disabled=!visible.length||(!include&&pool.length<=visible.length);
-  $('toggle').style.opacity=$('toggle').disabled ? .4 : 1;
+  $('toggle').title=$('toggle').disabled?'В пуле нужен хотя бы один чемпион':'';
+  if($('reset'))$('reset').disabled=!excluded.size;
   $('toggle').onclick=()=>changePool(visible,include);
   if(keepRows){
     for(const input of $('list').querySelectorAll('input')){
@@ -82,6 +85,7 @@ function renderList(keepRows=false){
 </div>`).join('')||($('rosterStatus').textContent?'':'<p class="empty">Никого не нашли</p>');
   observePortraits($('list'));
   $('bottom').innerHTML='<span>Найдено '+visible.length+'</span><button id="reset">Выбрать всех</button>';
+  $('reset').disabled=!excluded.size;
   if(q&&visible.length){
     const only=document.createElement('button');
     only.id='only';only.textContent='Только найденные';
@@ -114,6 +118,7 @@ function openPool(){
   $('search').value='';
   renderList();
   $('panel').showModal();$('list').scrollTop=0;
+  if(matchMedia('(pointer:fine)').matches)$('search').focus({preventScroll:true});
 }
 $('amount').onclick=openPool;
 const journal=(()=>{
@@ -137,6 +142,7 @@ const journal=(()=>{
       <div class="tabs"><button id="recent" aria-pressed="${!collection}">Последние</button>
       <button id="collection" aria-pressed="${collection}">Коллекция</button></div>`;
     $('recent').onclick=()=>open();$('collection').onclick=()=>open(true);
+    if($('panel').open)$(collection?'collection':'recent').focus({preventScroll:true});
     const groups=[...counts.values()].sort((a,b)=>b.length-a.length);
     const items=collection?groups:log.map(e=>[e]);
     $('list').innerHTML=items.map(group=>{
@@ -149,8 +155,10 @@ const journal=(()=>{
     $('bottom').innerHTML='<span>Последние 50 · В этом браузере</span>'+
       (log.length?'<button id="clear">Очистить</button>':'');
     if($('clear'))$('clear').onclick=()=>{
-      $('clear').textContent='Удалить эту историю?';
+      $('bottom').innerHTML='<span>Удалить историю?</span><button id="keepLog">Отмена</button><button id="clear">Удалить</button>';
+      $('keepLog').onclick=()=>{open(collection);$('clear').focus()};
       $('clear').onclick=()=>{persist('history');open(collection)};
+      $('keepLog').focus({preventScroll:true});
     };
     if(!$('panel').open)$('panel').showModal();
     $('list').scrollTop=0;
@@ -208,6 +216,17 @@ $('close').onclick=()=>$('panel').close();
   };
   const lane=$('laneFilter'),win=$('winFilter');
   lane.onchange=win.onchange=()=>{cards();pane.scrollTop=0};
+  const resetFilters=document.createElement('button');
+  resetFilters.type='button';
+  resetFilters.id='bookReset';
+  resetFilters.textContent=resetFilters.title='Сбросить фильтры';
+  resetFilters.setAttribute('aria-label',resetFilters.title);
+  resetFilters.onclick=()=>{
+    query.value='';lane.value='0';win.value='down';only=false;
+    favorites.setAttribute('aria-pressed','false');
+    cards();query.focus({preventScroll:true});
+  };
+  $('metaStatus').after(resetFilters);
   const number=new Intl.NumberFormat('ru');
   const tiles=new Map();
   let lastLane;
@@ -231,6 +250,7 @@ $('close').onclick=()=>$('panel').close();
     const ago=meta&&Math.max(0,Math.floor((Date.now()-(meta.statsAt??meta.at))/60000));
     $('metaStatus').textContent=meta?'Riot '+meta.patch+' · OP.GG · '+(meta.statsAt===0?'нет статистики':(meta.statsAt!=null||ago>=30?'архив при Riot '+(meta.statsPatch||meta.patch)+' · ':'')+ago+' мин назад'):'Локальный каталог · винрейты пока недоступны';
     if(role!==lastLane){tiles.clear();lastLane=role}
+    resetFilters.hidden=!only&&!query.value&&lane.value==='0'&&win.value==='down';
     const rates=new Map();
     const list=findChampions(normalizeName(query.value)).filter(c=>{
       if((only&&!stars.has(c.id))||(role&&!c.roles.includes(role)))return false;
@@ -254,7 +274,7 @@ $('close').onclick=()=>$('panel').close();
       const wr=rates.get(c);
       if(wr){
         const tag=document.createElement('small');
-        tag.textContent=labels[wr.role]+' · '+wr.value.toFixed(1)+'%';
+        tag.textContent=labels[wr.role]+' · '+wr.value.toFixed(1).replace('.',',')+'%';
         card.title=number.format(wr.n)+' игр · OP.GG';
         name.append(tag);
       }else{
@@ -361,6 +381,20 @@ $('close').onclick=()=>$('panel').close();
     const card=[...grid.querySelectorAll("[data-champ]")].find(el=>el.dataset.champ===selected);
     (routed?query:card||query).focus({preventScroll:true});selected=null;
   };
+  grid.onkeydown=e=>{
+    if(!['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Home','End'].includes(e.key)||
+       e.altKey||e.ctrlKey||e.metaKey||e.shiftKey)return;
+    const tile=e.target.closest('.bookCard');
+    if(!tile)return;
+    const i=Array.prototype.indexOf.call(grid.children,tile);
+    const cols=getComputedStyle(grid).gridTemplateColumns.split(' ').length;
+    const end=grid.childElementCount-1;
+    const index={ArrowUp:i-cols,ArrowDown:i+cols,ArrowLeft:i-1,ArrowRight:i+1,Home:0,End:end}[e.key];
+    e.preventDefault();
+    if(e.key==='ArrowUp'&&index<0)return query.focus();
+    const next=grid.children[Math.max(0,Math.min(end,index))];
+    next.querySelector(e.target.matches('.star')?'.star':'[data-champ]').focus();
+  };
   query.oninput=()=>{cards();pane.scrollTop=0};
   query.onkeydown=e=>{
     if(!e.isComposing&&(e.key==='Enter'||e.key==='ArrowDown')){
@@ -419,9 +453,13 @@ $('close').onclick=()=>$('panel').close();
   const count=$('duoCount'),scene=$('duoScene');
   const filters=document.createElement('div'),retry=document.createElement('button');
   filters.className='duoFilters';
-  filters.innerHTML='<label>Стрелок<select id="duoAdc"><option value="">Любой</option></select></label>'+
-    '<label>Поддержка<select id="duoSupport"><option value="">Любой</option></select></label>';
-  count.before(filters);
+  filters.innerHTML='<label><span>'+icon(4)+'Стрелок</span><select id="duoAdc"><option value="">Любой</option></select></label>'+
+    '<label><span>'+icon(5)+'Поддержка</span><select id="duoSupport"><option value="">Любой</option></select></label>';
+  count.parentElement.before(filters);
+  const clear=$('duoReset');
+  const links=document.createElement('div');
+  links.className='duoLinks';
+  cards.before(links);
   const selects=Array.from(filters.querySelectorAll('select'));
   retry.type='button';
   retry.id='duoRetry';
@@ -463,6 +501,8 @@ $('close').onclick=()=>$('panel').close();
   function updateControls(){
     spin.disabled=busy||loading||!valid.length;
     for(const select of selects)select.disabled=busy;
+    clear.hidden=!selects.some(select=>select.value);
+    clear.disabled=busy;
     retry.hidden=!failed;
     retry.disabled=busy||loading;
   }
@@ -478,6 +518,18 @@ $('close').onclick=()=>$('panel').close();
     return data?.archive?'В архиве нет доступных пар.':'Нет доступных пар.';
   }
   function showAvailability(){
+    // Show coverage without hiding champions that have no qualifying pair.
+    for(const [i,select] of selects.entries()){
+      const other=selects[1-i].value;
+      const partners=new Set(rows.filter(row=>row[lanes[1-i]]===other).map(row=>row[lanes[i]]));
+      for(const opt of select.options){
+        if(!opt.value)continue;
+        const name=opt.dataset.name??=opt.textContent;
+        const missing=other&&!failed&&!loading&&!opt.selected&&!partners.has(opt.value);
+        const label=missing?name+' — нет в выборке':name;
+        if(opt.textContent!==label)opt.textContent=label;
+      }
+    }
     valid=rows.filter(row=>lanes.every((lane,i)=>!selects[i].value||row[lane]===selects[i].value));
     const total=loading?'…':failed?'—':valid.length;
     count.textContent='Метовых пар: '+total+(data?.archive?' · архив '+data.patch:'')+
@@ -495,7 +547,7 @@ $('close').onclick=()=>$('panel').close();
       const options=roster.filter(c=>c.roles.includes(i+4))
         .sort((a,b)=>a.name.localeCompare(b.name,'ru'));
       if(options.length===select.length-1&&options.every(({id,name},index)=>
-        select.options[index+1].value===id&&select.options[index+1].textContent===name))continue;
+        select.options[index+1].value===id&&(select.options[index+1].dataset.name||select.options[index+1].textContent)===name))continue;
       select.replaceChildren(new Option('Любой',''),...options.map(({id,name})=>new Option(name,id)));
       if(options.some(c=>c.id===selected))select.value=selected;
     }
@@ -569,12 +621,12 @@ $('close').onclick=()=>$('panel').close();
   }
   function reset(){
     shownPool=null;
+    links.replaceChildren();
     cards.replaceChildren();
     scene.classList.remove('revealed');
     const back=lanes.map(lane=>'<div class="back duoPortrait">'+
       face(null).replace(/(id="|#)(gold|star|crown)/g,'$1'+lane+'-$2')+'</div>').join('');
-    scene.innerHTML='<div class="duoRoles"><b>'+icon(4)+'Стрелок</b><b>'+icon(5)+'Поддержка</b></div>'+
-      '<div class="duoWindow"><div class="duoTrack"><div class="duoPair">'+back+
+    scene.innerHTML='<div class="duoWindow"><div class="duoTrack"><div class="duoPair">'+back+
       '</div></div><i class="duoSeal"></i></div>';
     spin.textContent='Крутить';
   }
@@ -649,13 +701,30 @@ $('close').onclick=()=>$('panel').close();
         return node;
       });
       cards.append(...nodes);
+      nodes.forEach((node,i)=>{
+        const jump=document.createElement('button');
+        jump.type='button';
+        jump.textContent='Сборка · '+lookup.get(pair[lanes[i]]).name;
+        node.tabIndex=-1;
+        jump.onclick=()=>{
+          node.focus({preventScroll:true});
+          node.scrollIntoView({block:'start',behavior:motionEnabled()?'smooth':'instant'});
+        };
+        links.append(jump);
+      });
       last=pair;
-      summary.textContent=lookup.get(pair.adc).name+' + '+lookup.get(pair.support).name+' · '+(100*pair.wins/pair.games).toFixed(2)+'% побед вместе · '+pair.games.toLocaleString('ru')+' игр'+(pair.games<500?' · малая выборка':'')+(resultData.partial?' · неполные данные':'')+' · ';
+      const stats=document.createElement('span');
+      const rate=document.createElement('strong');
+      rate.textContent=(100*pair.wins/pair.games).toLocaleString('ru-RU',{minimumFractionDigits:2,maximumFractionDigits:2})+'%';
+      const unit={one:'игра',few:'игры',many:'игр'}[plurals.select(pair.games)];
+      stats.append(lookup.get(pair.adc).name+' + '+lookup.get(pair.support).name+' · ',rate,
+        ' побед вместе · '+pair.games.toLocaleString('ru')+' '+unit+(pair.games<500?' · малая выборка':'')+(resultData.partial?' · неполные данные':'')+' · ');
+      summary.replaceChildren(stats);
       shownPool={patch:resultData.patch,archive:resultData.archive,label:document.createTextNode('')};
-      summary.append(shownPool.label);markResult();
+      stats.append(shownPool.label);markResult();
       const tip=document.createElement('p');
       tip.textContent=advice[pair.adc]||({Braum:'После замедления Q Браума атакуйте отмеченную цель.',Thresh:'Дождитесь попадания Q Треша, прежде чем сближаться.',Blitzcrank:'Освободите линию от миньонов для Q Блицкранка.'}[pair.support]||'');
-      if(tip.textContent)tip.textContent+=' · Умения Riot Data Dragon';
+      if(tip.textContent)tip.textContent='Совет LoLRoll · '+tip.textContent;
       if(tip.textContent)summary.append(tip);
       matchups.guide(nodes[0],lookup.get(pair.adc),4,true);
       matchups.guide(nodes[1],lookup.get(pair.support),5,true);
@@ -670,6 +739,11 @@ $('close').onclick=()=>$('panel').close();
       }
     }
   }
+  clear.onclick=()=>{
+    for(const select of selects)select.value='';
+    reset();showAvailability();
+    selects[0].focus({preventScroll:true});
+  };
   for(const select of selects)select.onchange=()=>{
     reset();
     showAvailability();
@@ -685,7 +759,7 @@ $('close').onclick=()=>$('panel').close();
     refresh(++run);
   },()=>{
     clearTimeout(timer);run++;busy=false;reelAnimation?.cancel();reelAnimation=null;stopSound();
-    scene.classList.remove('rolling');scene.replaceChildren();cards.replaceChildren();
+    scene.classList.remove('rolling');scene.replaceChildren();links.replaceChildren();cards.replaceChildren();
   });
   spin.onclick=draw;
 })();

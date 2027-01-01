@@ -6,7 +6,7 @@
   page.setAttribute('role','main');
   page.id='patchReview';
   page.setAttribute('aria-labelledby','patchTitle');
-  page.innerHTML='<div class="bar"><h1 id="patchTitle">Обзор патча</h1></div><article tabindex="0" aria-label="Изменения патча" aria-live="polite"></article>';
+  page.innerHTML='<div class="bar"><h1 id="patchTitle">Обзор патча</h1></div><article aria-label="Изменения патча"></article>';
   const body=page.querySelector('article');
   const date=t=>new Date(t).toLocaleDateString('ru-RU');
   const time=t=>new Date(t).toLocaleString('ru-RU',{dateStyle:'short',timeStyle:'short'});
@@ -109,6 +109,7 @@
     }
     const content=add(item,'div','','patchEntry');
     const title=add(content,'strong',localized||(champion?'Чемпион':'Предмет'));
+    item.dataset.alias=champion?verified||'':source||'';
     if(version&&verified)image(frame,version,type,verified);
     if(version&&!champion&&(!verified||!localized))pending.push({frame,source,verified,title:localized?null:title});
     const changes=Array.isArray(entry.changes)?entry.changes:[];
@@ -118,8 +119,22 @@
       const label=english?ruLabel(change):value(change?.labelRu);
       const before=format(change?.before),after=format(change?.after);
       if(!label||!before||!after)continue;
-      const line=add(content,'p',label+' · ','patchChange');
-      add(line,'b',before+' → '+after);
+      const line=add(content,'p','','patchChange');
+      add(line,'span',label);
+      if(before.length+after.length>48){
+        line.classList.add('patchLong');
+        const old=add(line,'span','','patchPrevious');
+        add(old,'small','Было');
+        add(old,'span',before);
+        const now=add(line,'span','','patchCurrent');
+        add(now,'small','Стало');
+        add(now,'b',after);
+      }else{
+        line.append(' · ');
+        add(line,'span',before,'patchPrevious');
+        add(line,'span',' → ','patchArrow');
+        add(line,'b',after);
+      }
       shown++;
     }
     if(!shown||shown<changes.length){
@@ -163,12 +178,62 @@
       }
     }catch{/* Keep the item symbol and Russian fallback when Data Dragon is unavailable. */}
   }
+  function filters(controls,groups){
+    const search=add(controls,'input');
+    search.type='search';search.placeholder='Чемпион или предмет';
+    search.setAttribute('aria-label','Поиск по имени чемпиона или названию предмета');
+    const category=add(controls,'select');
+    category.setAttribute('aria-label','Категория изменений');
+    category.add(new Option('Все изменения',''));
+    const status=add(controls,'span','','patchMatches');
+    status.setAttribute('role','status');
+    const sections=[...groups.children].map((group,i)=>{
+      const label=group.querySelector('h2').firstChild.textContent;
+      category.add(new Option(label,String(i)));
+      return {group,count:group.querySelector('h2 small'),items:[...group.querySelectorAll('li')]};
+    });
+    const empty=add(body,'div','','patchEmpty');
+    add(empty,'p','Совпадений нет. Измените запрос или категорию.');
+    const reset=add(empty,'button','Сбросить фильтры');
+    reset.type='button';
+    function apply(){
+      const query=key(search.value);
+      let total=0,visible=0;
+      sections.forEach(({group,count,items},i)=>{
+        let matches=0;
+        for(const item of items){
+          const title=item.querySelector('strong').textContent;
+          item.hidden=!key(title).includes(query)&&!key(item.dataset.alias).includes(query);
+          if(!item.hidden)matches++;
+        }
+        count.textContent=String(matches);
+        group.hidden=!matches||category.value!==''&&category.value!==String(i);
+        if(!group.hidden){total+=matches;visible++}
+      });
+      groups.classList.toggle('patchSingle',visible===1);
+      status.textContent='Найдено: '+total;
+      empty.hidden=total>0;
+    }
+    reset.onclick=()=>{search.value=category.value='';apply();search.focus()};
+    search.oninput=category.onchange=apply;
+    apply();
+    return apply;
+  }
   function display(d,signal){
     body.replaceChildren();
     const n=d.notes;
     if(!n){
-      add(body,'p','Обзор пока недоступен. Можно открыть свежие заметки Riot.');
-      link(body,'Все обновления ↗','https://www.leagueoflegends.com/ru-ru/news/game-updates/');
+      const empty=add(body,'div','','patchEmpty');
+      add(empty,'p','Обзор пока недоступен. Можно открыть свежие заметки Riot.').setAttribute('role','status');
+      const retry=add(empty,'button','Повторить загрузку');
+      retry.type='button';
+      retry.onclick=()=>{
+        clearTimeout(timer);
+        controller?.abort();
+        retry.disabled=true;retry.textContent='Загружаем…';
+        load();
+      };
+      link(empty,'Все обновления ↗','https://www.leagueoflegends.com/ru-ru/news/game-updates/');
       return;
     }
     page.querySelector('h1').textContent='Обновление '+n.patch;
@@ -177,6 +242,7 @@
     link(meta,'Заметки Riot '+(n.lang==='ru-ru'?'на русском':'на английском')+' ↗',n.url);
     add(meta,'p','Данные RU '+(d.realm||'—')+' · Data Dragon '+(d.dd||'—')+(d.riotAt?' · '+time(d.riotAt):''),'patchVersions');
     if(!d.aligned)add(meta,'p','Версии данных пока не подтверждают патч из заметок. Время выхода на RU неизвестно.','patchWarning');
+    const controls=add(body,'div','','patchControls');
     const groups=add(body,'div','','patchGroups'),pending=[];
     const version=artVersion(n,d.dd);
     for(const [label,rows,style,type] of [
@@ -187,14 +253,22 @@
     ]){
       if(!rows.length)continue;
       const group=add(groups,'section','','patchGroup '+style);
-      const title=add(group,'h3',label);
+      const title=add(group,'h2',label);
       const count=add(title,'small',String(rows.length));
       count.setAttribute('aria-hidden','true');
       const list=add(group,'ul');
       for(const entry of rows)row(list,entry,type,version,pending,n.lang);
     }
-    add(body,'small','Ущелье призывателей · стрелки показывают направление изменения параметра. Полный список изменений — в заметках Riot.','patchFootnote');
-    if(version)itemIcons(pending,version,n.lang,signal);
+    if(!groups.childElementCount){
+      controls.remove();
+      add(body,'p','Нет подтверждённых изменений чемпионов или предметов для Ущелья призывателей.');
+      return;
+    }
+    const apply=filters(controls,groups);
+    add(body,'small','Изменения для Ущелья призывателей. Полный список доступен в заметках Riot.','patchFootnote');
+    if(version&&pending.length)itemIcons(pending,version,n.lang,signal).then(()=>{
+      if(!signal.aborted)apply();
+    });
   }
   let timer,controller;
   async function load(retry=true){
@@ -211,7 +285,7 @@
     }catch{if(!page.hidden&&signal.reason?.name!=='AbortError')display({})}
   }
   pages.register('patch',page,()=>{
-    body.replaceChildren();add(body,'p','Загружаем обзор…');
+    body.replaceChildren();add(body,'p','Загружаем обзор…','patchEmpty').setAttribute('role','status');
     page.querySelector('h1').textContent='Обзор патча';
     load();
   },()=>{

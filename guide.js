@@ -351,7 +351,21 @@ export function matchup(root,champ,role){
   input.setAttribute('aria-label','Против кого играем?');input.maxLength=48;
   label.append(input);reset.type='button';reset.hidden=true;
   const results=el('div'),report=el('section'),info=el('div'),tactic=el('div'),caption=el('h3');
-  results.className='rivals';report.className='pairReport';report.hidden=caption.hidden=true;
+  results.className='rivals';
+  results.setAttribute('aria-label','Найденные соперники');
+  results.setAttribute('role','group');
+  results.onkeydown=e=>{
+    if(e.isComposing||e.altKey||e.ctrlKey||e.metaKey||e.shiftKey)return;
+    const key=e.key;
+    if(!['Escape','ArrowDown','ArrowRight','ArrowUp','ArrowLeft','Home','End'].includes(key))return;
+    e.preventDefault();e.stopPropagation();
+    if(key==='Escape')return reset.click();
+    if(key==='ArrowUp'||key==='ArrowLeft')return (e.target.previousElementSibling||input).focus();
+    if(key==='Home')return results.firstElementChild.focus();
+    if(key==='End')return results.lastElementChild.focus();
+    (e.target.nextElementSibling||e.target).focus();
+  };
+  report.className='pairReport';report.hidden=caption.hidden=true;
   info.setAttribute('role','status');
   report.append(info,tactic);bar.append(label,reset);root.append(bar,results,report,caption);
   let generation=0,selected;
@@ -388,6 +402,9 @@ export function matchup(root,champ,role){
     list.sort((a,b)=>rank(a)-rank(b));
     for(const c of list.slice(0,6)){
       const btn=el('button',c.name);btn.type='button';btn.dataset.rival=c.id;
+      const portrait=el('img');portrait.alt='';portrait.src=basePortrait(c);
+      portrait.onerror=()=>portrait.remove();
+      btn.prepend(portrait);
       btn.onclick=()=>{select(c);reset.focus({preventScroll:true})};
       results.append(btn);
     }

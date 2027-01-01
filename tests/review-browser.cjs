@@ -72,6 +72,17 @@ async function check(browser,width,height,file,matched=true){
     assert.equal(itemLookups,0);
     assert.match(body,/Время выхода на RU неизвестно/);
   }
+  const search=review.getByRole('searchbox');
+  await search.fill('Ahri');
+  assert.equal(await review.locator('.patchRow:visible strong').innerText(),'Ари');
+  await review.getByRole('combobox').selectOption({label:'Предметы'});
+  await review.getByRole('button',{name:'Сбросить фильтры'}).click();
+  assert(await search.evaluate(el=>document.activeElement===el));
+  assert.equal(await review.locator('.patchRow:visible').count(),4);
+  await search.fill('леон');
+  assert.equal(await review.locator('.patchMatches').innerText(),'Найдено: 1');
+  await page.keyboard.press('Escape');
+  assert.equal(await search.inputValue(),'');
   assert.equal(calls,1);
   assert(await review.evaluate(el=>el.scrollWidth<=el.clientWidth));
   await page.keyboard.press('Escape');
@@ -82,7 +93,10 @@ async function check(browser,width,height,file,matched=true){
   await review.getByText(matched?'Тестовая броня':'Предмет',{exact:true}).waitFor();
   const fallback=await review.locator('.patchGroups').innerText();
   assert.match(fallback,/Вейн/);
-  assert.match(fallback,/Q · Дополнительный урон · 75\/85\/95\/105\/115% от силы атаки \(\+50% от силы умений\) → 85\/95\/105\/115\/125% от силы атаки/);
+  const long=review.locator('.patchLong');
+  assert.match(await long.innerText(),/Q · Дополнительный урон/);
+  assert.equal(await long.locator('.patchPrevious span').innerText(),'75/85/95/105/115% от силы атаки (+50% от силы умений)');
+  assert.equal(await long.locator('.patchCurrent b').innerText(),'85/95/105/115/125% от силы атаки (+50% от силы умений)');
   assert.match(fallback,/Коэффициент скорости атаки · 0,67 → 0,7/);
   assert.match(fallback,/Хладорожденная рукавица/);
   assert.match(fallback,/Ускорение умений · 15 → 20/);

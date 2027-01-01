@@ -63,9 +63,11 @@ const pages=(()=>{
   }
   async function navigate(name,mode='push',focus){
     const ticket=++sequence;
+    $('portal').removeAttribute('aria-busy');
     if(name==='profile'||name==='sales'){
+      $('portal').setAttribute('aria-busy','true');
       try{
-        await import('./player.js?v=1161');
+        await import('./player.js?v=1170');
       }catch{
         if(ticket!==sequence)return;
         if(mode!=='push'){
@@ -74,6 +76,8 @@ const pages=(()=>{
         }
         sharedRoster.notify('Не удалось открыть раздел. Проверьте соединение.');
         return;
+      }finally{
+        if(ticket===sequence)$('portal').removeAttribute('aria-busy');
       }
     }
     if(ticket!==sequence)return;
@@ -95,7 +99,10 @@ const pages=(()=>{
     }
     $('home').onclick=()=>navigate('menu','push',$(nav[active]));
     for(const id of ['amount','past','spin','config']){
-      $(id)?.addEventListener('click',()=>sequence++);
+      $(id)?.addEventListener('click',()=>{
+        sequence++;
+        $('portal').removeAttribute('aria-busy');
+      });
     }
     document.addEventListener('keydown',e=>{
       if(e.key!=='Escape'||e.defaultPrevented||e.isComposing||document.querySelector('dialog[open]'))return;
@@ -120,6 +127,22 @@ const pages=(()=>{
       }
       navigate(name,'restore',active&&$(nav[active]));
     }
+    // On small screens leave the reading area clear on the way down.
+    const top=$('toTop');
+    let lastY=0;
+    function showReturn(){
+      const y=window.scrollY;
+      if(y<innerHeight*.8||document.body.classList.contains('landing'))top.hidden=true;
+      else if(innerWidth>=1100||y<lastY-3||y+innerHeight>=document.documentElement.scrollHeight-4)top.hidden=false;
+      else if(y>lastY+3)top.hidden=true;
+      lastY=y;
+    }
+    top.onclick=()=>{
+      window.scrollTo({top:0,behavior:motionEnabled()?'smooth':'instant'});
+      $('home').focus({preventScroll:true});
+    };
+    window.addEventListener('scroll',showReturn,{passive:true});
+    window.addEventListener('resize',showReturn);
     window.addEventListener('popstate',restore);
     document.addEventListener('close',()=>{if(waiting)restore()},true);
     document.addEventListener('DOMContentLoaded',()=>{if(!sequence)restore()});

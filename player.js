@@ -6,21 +6,21 @@ hub.setAttribute('role','main');
 hub.setAttribute('aria-labelledby','hubTitle');
 hub.innerHTML=`<div class="bar"><h1 id="hubTitle"></h1></div>
   <section id="playerPane" hidden>
-    <form id="playerSearch" autocomplete="off">
+    <form id="playerSearch" autocomplete="off" novalidate>
       <div class="riotIdFields" role="group" aria-label="Riot ID">
-        <label>Имя игрока<input id="publicId" placeholder="Имя" maxlength="44" required spellcheck="false" autocapitalize="off"></label>
+        <label>Имя игрока<input id="publicId" placeholder="Имя или Имя#Тег" aria-describedby="playerHint" maxlength="44" required spellcheck="false" autocapitalize="off"></label>
         <span aria-hidden="true">#</span>
-        <label>Тег<input id="publicTag" placeholder="Тег" maxlength="6" required spellcheck="false" autocapitalize="off"></label>
+        <label>Тег<input id="publicTag" placeholder="Тег" aria-describedby="playerHint" maxlength="6" required spellcheck="false" autocapitalize="off"></label>
       </div>
       <label>Регион<select id="serverRegion"></select></label>
-      <button id="findPlayer">Обновить</button>
+      <button id="findPlayer">Найти игрока</button>
     </form>
-    <small>OP.GG получает Riot ID и регион. Этот браузер запоминает последний найденный профиль.</small>
+    <small id="playerHint">Вставьте Riot ID целиком или заполните оба поля. OP.GG получит имя, тег и регион. Последний найденный профиль запомнится в этом браузере.</small>
     <p id="playerStatus" role="status"></p>
     <div id="playerResult"></div>
   </section>
   <section id="salePane" hidden>
-    <p>Общий список OP.GG в RP. Наличие и цены на RU проверьте в клиенте игры.</p>
+    <p>OP.GG не указывает регион скидок. Наличие и цены на RU проверьте в клиенте игры.</p>
     <div id="offers" aria-live="polite"></div>
   </section>`;
 
@@ -32,6 +32,7 @@ const num=n=>Number.isFinite(n)?n.toLocaleString('ru-RU'):'—';
 const date=t=>new Date(t).toLocaleString('ru-RU',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
 const queues={QUICKPLAY:'Быстрая игра',SWIFTPLAY:'Стремительная игра',CUSTOM:'Своя игра',URF:'Урф',ARAM_MAYHEM:'Хаос в ARAM',SOLORANKED:'Соло / дуо',FLEXRANKED:'Гибкая',NORMAL:'Обычная',ARAM:'ARAM',ARENA:'Арена',RANKED_SOLO_5x5:'Соло / дуо',RANKED_FLEX_SR:'Гибкая'};
 const tiers={IRON:'Железо',BRONZE:'Бронза',SILVER:'Серебро',GOLD:'Золото',PLATINUM:'Платина',EMERALD:'Изумруд',DIAMOND:'Алмаз',MASTER:'Мастер',GRANDMASTER:'Грандмастер',CHALLENGER:'Претендент'};
+const outcomes={WIN:'Победа',LOSE:'Поражение',REMAKE:'Переигровка',DRAW:'Ничья'};
 const positions={BOT:'Бот',SUP:'Поддержка',TOP:'Топ',JUNGLE:'Лес',MID:'Мид',MIDDLE:'Мид',ADC:'Бот',BOTTOM:'Бот',SUPPORT:'Поддержка',UTILITY:'Поддержка'};
 function el(tag,text,cls){
   const n=document.createElement(tag);if(cls)n.className=cls;n.textContent=text||'';return n;
@@ -41,8 +42,15 @@ function winRate(wins,total){
 }
 function face(name){
   const c=[...defaults.values()].find(c=>c.name===name);
-  if(!c||!basePortrait(c))return el('span','✦');
-  const img=el('img');img.src=basePortrait(c);img.alt='';img.onerror=()=>img.remove();return img;
+  const portrait=c&&basePortrait(c);
+  const placeholder=()=>{
+    const badge=el('span','✦','playerFallback');
+    badge.setAttribute('aria-hidden','true');
+    return badge;
+  };
+  if(!portrait)return placeholder();
+  const img=el('img');img.alt='';img.onerror=()=>img.replaceWith(placeholder());img.src=portrait;
+  return img;
 }
 let searchJob,resultController,saleJob,saleCache,expiry;
 async function api(payload,signal){
@@ -86,10 +94,17 @@ function setRiotId(id){
 function riotId(){
   return ($('publicId').value.trim()+'#'+$('publicTag').value.trim()).normalize('NFC');
 }
+function updateAction(){
+  const found=readPlayer();
+  const same=found?.id===riotId()&&found.region===$('serverRegion').value;
+  $('findPlayer').textContent=same?'Обновить':'Найти игрока';
+}
+$('playerSearch').addEventListener('input',updateAction);
+$('serverRegion').addEventListener('change',updateAction);
 function fillFullId(value){
   const id=value.trim().normalize('NFC');
   if(!validId(id))return false;
-  setRiotId(id);
+  setRiotId(id);updateAction();
   return true;
 }
 function pasteFullId(event){
@@ -112,12 +127,13 @@ function restore(){
   const p=readPlayer();
   setRiotId(p?.id||'');
   $('serverRegion').value=p?.region||regions[0];
+  updateAction();
   if(p)search({restoring:true});
 }
 function analysis(games,checked){
   const box=el('div','','formOverview'),f=form(games);
   box.append(el('h3','Последние матчи · '+games.length),el('small',[
-    checked&&'Кэш от '+date(checked),f.n!==games.length&&'С исходом победа или поражение — '+f.n
+    checked&&'Проверено '+date(checked),f.n!==games.length&&'Побед и поражений — '+f.n
   ].filter(Boolean).join(' · ')));
   if(!f.n)return box;
   const ribbon=el('div','','formRibbon');
@@ -125,16 +141,18 @@ function analysis(games,checked){
   const results={WIN:'В',LOSE:'П',REMAKE:'↻',DRAW:'='};
   for(const g of games){
     const mark=el('span',results[g.result]||'·',g.result);
-    mark.title=g.champion+' · '+date(g.at);ribbon.append(mark);
+    mark.title=[g.champion,outcomes[g.result],date(g.at)].filter(Boolean).join(' · ');
+    mark.setAttribute('aria-label',mark.title);
+    ribbon.append(mark);
   }
   box.append(ribbon);
   const metrics=el('div','','formMetrics');
   const metric=(title,val,n)=>{
     const card=el('div');
-    card.append(el('small',title+(n!=null&&n!==f.n?' · '+n+' игр':'')),el('strong',val));
+    card.append(el('small',title+(n!=null&&n!==f.n?' · '+countGames(n):'')),el('strong',val));
     metrics.append(card);
   };
-  metric('Винрейт',winRate(f.wins,f.n)+' · '+f.wins+' В / '+f.losses+' П');
+  metric('Винрейт',winRate(f.wins,f.n)+' · '+f.wins+' В / '+f.losses+' П');
   metric('Среднее У / С / П',f.averages.map(decimal).join(' / '),f.metrics.kda.n);
   const labels={kda:'Средний KDA',cs:'CS/мин',kp:'Участие в убийствах',damage:'Урон чемпионам / мин'};
   for(const [key,m] of Object.entries(f.metrics)){
@@ -144,7 +162,7 @@ function analysis(games,checked){
   }
   box.append(metrics);
   if(f.n>=2)box.append(el('p',[
-    f.streak>=2&&'Сейчас подряд · '+f.streak+(f.winning?' В':' П'),
+    f.streak>=2&&'Текущая серия · '+f.streak+(f.winning?' В':' П'),
     'Максимальные серии · '+f.best.WIN+' В / '+f.best.LOSE+' П'
   ].filter(Boolean).join('   ·   ')));
   box.append(el('small','KDA — среднее (убийства + помощь) / максимум из 1 и числа смертей.'));
@@ -260,7 +278,7 @@ function overview(p,user){
   for(const queue of ['SOLORANKED','FLEXRANKED']){
     const row=p.ranks.find(r=>r.queue===queue),rank=el('div');
     rank.append(el('small',queues[queue]));
-    const title=tiers[row?.tier]?[tiers[row.tier],row.division&&['','I','II','III','IV'][row.division],row.lp!=null&&row.lp+' LP'].filter(Boolean).join(' '):'Ранг не указан';
+    const title=tiers[row?.tier]?[tiers[row.tier],row.division&&['','I','II','III','IV'][row.division],row.lp!=null&&row.lp+' LP'].filter(Boolean).join(' '):'Ранг не указан';
     rank.append(el('b',title));
     if(row?.wins!=null&&row.losses!=null)rank.append(el('small',winRate(row.wins,row.wins+row.losses)+' побед · '+num(row.wins)+' В / '+num(row.losses)+' П'));
     ranks.append(rank);
@@ -270,10 +288,10 @@ function overview(p,user){
     const pool=el('div','','playerPool');
     for(const c of p.pool){
       const name=localName(c.name,c.riot),card=el('div'),label=el('span',name);
-      label.append(el('small',num(c.plays)+' игр · '+winRate(c.wins,c.plays)));
+      label.append(el('small',(Number.isFinite(c.plays)?countGames(c.plays):'—')+' · '+winRate(c.wins,c.plays)));
       card.append(face(name),label);pool.append(card);
     }
-    box.append(el('h3','Частые чемпионы · профиль OP.GG'),pool);
+    box.append(el('h3','Частые чемпионы'),pool);
   }else box.append(el('p','OP.GG не указал пул чемпионов.'));
   return box;
 }
@@ -282,8 +300,7 @@ let lastHistory;
 function gameRow(g,user,signal){
   const key=JSON.stringify([user.region,user.id,g.at,g.champion]);
   const line=el('details'),head=el('summary'),more=el('div','','gameMore');
-  const outcome={WIN:'Победа',LOSE:'Поражение',REMAKE:'Переигровка',DRAW:'Ничья'};
-  const result=el('b',outcome[g.result]||'Матч',g.result);
+  const result=el('b',outcomes[g.result]||'Матч',g.result);
   const title=el('span',g.champion);
   title.append(el('small',[queues[g.queue]||'Другой режим',positions[g.position]].filter(Boolean).join(' · ')));
   const time=el('span',date(g.at));
@@ -331,6 +348,7 @@ async function search({refresh=false,restoring=false}){
   if(searchJob?.key===key)return;
   searchJob?.controller.abort();
   searchJob=null;
+  $('playerSearch').removeAttribute('aria-busy');
   if(!validId(id)){
     status.textContent='Проверьте имя игрока и тег. Имя от 3 до 16 символов, тег от 3 до 5.';
     return;
@@ -338,6 +356,7 @@ async function search({refresh=false,restoring=false}){
   const controller=new AbortController();
   const job={key,controller};
   searchJob=job;
+  $('playerSearch').setAttribute('aria-busy','true');
   status.textContent='Ищем профиль…';
   try{
     const p=await request({...user,refresh,mode:'profile'},controller.signal);
@@ -349,6 +368,7 @@ async function search({refresh=false,restoring=false}){
     const summary=overview(p,user);
     // A restore may finish after another tab has confirmed a different profile.
     if(!restoring)try{localStorage.setItem(savedKey,JSON.stringify(user))}catch{}
+    updateAction();
     status.textContent='';
     resultController?.abort();
     resultController=new AbortController();
@@ -356,7 +376,7 @@ async function search({refresh=false,restoring=false}){
   }catch(error){
     if(!controller.signal.aborted)status.textContent=errorMsg(error,'Профиль не получен. Проверьте Riot ID и регион или повторите позже.');
   }finally{
-    if(searchJob===job)searchJob=null;
+    if(searchJob===job){searchJob=null;$('playerSearch').removeAttribute('aria-busy')}
   }
 }
 async function renderPlayer(summary,user,key,refresh,signal){
@@ -378,7 +398,7 @@ async function renderPlayer(summary,user,key,refresh,signal){
     for(const g of games)g.champion=localName(g.champion,g.riot);
     if(!cached)lastHistory={key,games,checked,until:Date.now()+600000};
     const rows=new Map(games.map(game=>[game,gameRow(game,user,signal)]));
-    if(games.length)history.before(analysis(games,checked),insights(games,rows,cached),el('h3','История · убийства / смерти / помощь'));
+    if(games.length)history.before(analysis(games,checked),insights(games,rows,cached),el('h3','История матчей'));
     history.replaceChildren(...rows.values());
     if(cached)history.prepend(el('small','История временно недоступна. Показаны сохранённые матчи.'));
     if(!games.length)history.textContent='У OP.GG нет недавних игр.';
@@ -406,13 +426,12 @@ function paintSales(data){
   const root=$('offers'),now=Date.now();
   const items=data.items.filter(x=>x.from<=now&&now<x.until).sort(compareSales);
   const grid=el('div','','saleGrid');
-  root.replaceChildren(el('p','Общие предложения OP.GG в RP. Регион действия не указан.'),
-    el('small','Проверено '+date(data.checked)));
+  root.replaceChildren(el('small','Проверено '+date(data.checked),'saleChecked'));
   const missing=[];
   for(const x of items){
     const card=el('article'),title=el('strong',/[а-яё]/i.test(x.name)?x.name:'Образ · '+localName(x.champion,x.riot));
     const c=sharedRoster.catalog?.cards.find(c=>String(c.riotId)===String(x.riot))||
-      [...defaults.values()].find(c=>c.name===x.champion);
+      [...defaults.values()].find(c=>c.name===x.champion||c.id===x.champion);
     if(c&&x.skin>0){
       if(!/[а-яё]/i.test(x.name))missing.push({id:c.id,skin:x.skin,title});
       const img=el('img');img.loading='lazy';img.alt='';img.referrerPolicy='no-referrer';
@@ -433,7 +452,7 @@ function paintSales(data){
 }
 async function resolveSkins(missing){
   try{
-    const {skinName}=await import('./guide.js?v=1154');
+    const {skinName}=await import('./guide.js?v=1170');
     const queue=missing.values();
     await Promise.all(Array.from({length:Math.min(3,missing.length)},async()=>{
       for(const {id,skin,title} of queue){
@@ -458,7 +477,7 @@ function renderSales(){
       const retry=el('button','Обновить');retry.onclick=()=>sales(true);
       root.prepend(el('small','OP.GG временно недоступен. Повтор через минуту. '),retry);
     }
-  }else if(!saleCache)root.textContent='Загружаем предложения…';
+  }else if(!saleCache)root.append(el('p','Загружаем предложения…'));
   const refresh=retrySales||refreshSales;
   const boundaries=(saleCache?.items||[]).flatMap(x=>[x.from,x.until]).filter(t=>t>now);
   const next=Math.min(saleJob?Infinity:Math.max(now+1000,refresh),...boundaries);
@@ -484,6 +503,7 @@ function sales(manual=false){
 }
 function leaveHub(){
   searchJob?.controller.abort();searchJob=null;
+  $('playerSearch').removeAttribute('aria-busy');
   resultController?.abort();
   clearTimeout(expiry);
   setRiotId('');

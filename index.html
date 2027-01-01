@@ -18,17 +18,17 @@
 <link rel="preload" as="font" type="font/woff2" href="assets/cormorant-sc.woff2" crossorigin>
 <link rel="preconnect" href="https://lolstatic-a.akamaihd.net" crossorigin>
 <link rel="preconnect" href="https://lolroll-roster-intensa.flutedaria128.chatgpt.site" crossorigin>
-<link rel="stylesheet" href="style.css?v=1161">
+<link rel="stylesheet" href="style.css?v=1170">
 <script defer src="roster.js?v=1110"></script>
 <script defer src="sync.js?v=1155"></script>
 <script defer src="effects.js?v=1110"></script>
-<script defer src="matchups.js?v=1154"></script>
-<script defer src="app.js?v=1161"></script>
-<script defer src="pages.js?v=1161"></script>
+<script defer src="matchups.js?v=1170"></script>
+<script defer src="app.js?v=1170"></script>
+<script defer src="pages.js?v=1170"></script>
 <script defer src="viewport.js?v=1161"></script>
-<script defer src="panels.js?v=1161"></script>
+<script defer src="panels.js?v=1170"></script>
 <script defer src="snapshot.js?v=1133"></script>
-<script defer src="review.js?v=1161"></script>
+<script defer src="review.js?v=1170"></script>
 </head>
 <body>
 <script>
@@ -57,12 +57,12 @@
 </header>
 <section class="sectionPage" role="main" hidden id="duoPanel" aria-labelledby="duoTitle">
   <div class="bar"><h1 id="duoTitle">Дуо на бот</h1></div>
-  <div id="duoCount" role="status"></div>
+  <div class="duoStatus"><span id="duoCount" role="status"></span><button id="duoReset" hidden>Сбросить фильтры</button></div>
   <div id="duoScene" aria-hidden="true"></div>
   <div id="duoSummary" role="status"></div>
   <button id="duoSpin">Выбрать пару</button>
   <div id="duoCards"></div>
-  <small>OP.GG · Рейтинговые игры · Изумруд+ · регион по умолчанию не указан. От 50 совместных игр и 51% побед. Контрпики и союзники указаны для каждого чемпиона отдельно.</small>
+  <small>OP.GG · Рейтинговые игры, Изумруд+ · Регион не указан. От 50 совместных игр и 51% побед. Гайды составлены для каждого чемпиона отдельно.</small>
 </section>
 <section class="sectionPage" role="main" hidden id="directory" aria-labelledby="bookTitle">
   <div class="bar">
@@ -107,24 +107,25 @@
       <div role="group" aria-label="Тип боя"><span>Бой</span><button data-range="melee">Ближний</button><button data-range="ranged">Дальний</button></div>
       <div role="group" aria-label="Основной урон"><span>Урон</span><button data-damage="AD">AD</button><button data-damage="AP">AP</button></div>
     </div>
-    <div class="launch"><button id="spin" data-icon="dice"><span>Крутить</span></button><button id="past" data-icon="history" aria-label="История" title="История"></button></div>
+    <div class="launch"><button id="clearFilters" data-icon="reset" title="Сбросить роль и фильтры" aria-label="Сбросить роль и фильтры" hidden></button><button id="spin" data-icon="dice"><span>Крутить</span></button><button id="past" aria-haspopup="dialog" data-icon="history" aria-label="История" title="История"></button></div>
     <div class="shortcut"><kbd>Пробел</kbd> для запуска</div>
   </div>
   <div id="soloGuide"></div>
   <div class="sr" id="announcement" role="status"></div>
 </main>
-<footer><span>LoLRoll &nbsp; v1.16.1 <span id="ruPatch">Данные RU: —</span></span><button id="amount" type="button" title="Настроить пул рулетки" aria-live="polite"></button></footer>
+<footer><span>LoLRoll &nbsp; v1.17.0 <span id="ruPatch">Данные RU: —</span></span><button id="amount" type="button" data-icon="tune" title="Настроить пул рулетки" aria-haspopup="dialog"><span id="poolSize" aria-live="polite"></span></button></footer>
 <dialog id="panel" aria-labelledby="heading">
   <div class="bar"><h2 id="heading"></h2><button id="close" data-icon="close" aria-label="Закрыть"></button></div>
   <div id="journal" hidden></div>
   <div id="catalog">
     <input id="search" type="search" aria-label="Найти чемпиона" placeholder="Поиск по имени…">
     <div id="rosterStatus" role="status"></div>
-    <div class="bar"><span id="count"></span><button id="toggle"></button></div>
+    <div class="bar"><span id="count" role="status"></span><button id="toggle"></button></div>
   </div>
   <div id="list"></div>
   <div id="bottom" class="bar"></div>
 </dialog>
+<button id="toTop" data-icon="up" type="button" hidden aria-label="Наверх" title="Наверх"></button>
 <div id="toast" role="status" hidden></div>
 <template id="mystery">
 <svg viewBox="0 0 220 330" fill="none" xmlns="http://www.w3.org/2000/svg">

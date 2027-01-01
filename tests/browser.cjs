@@ -192,6 +192,7 @@ async function offlineBuild(){
       await p.click('#stats');
       await p.waitForFunction(()=>document.querySelector('#bookGrid img')?.naturalWidth>0);
       assert(await loaded()<100);
+      await p.evaluate(()=>{Storage.prototype.setItem=()=>{throw new DOMException('Storage blocked','SecurityError')}});
       await p.keyboard.press('Escape');
     }
     await p.evaluate(()=>{window.open=(...args)=>{window.link=args}});
@@ -200,6 +201,12 @@ async function offlineBuild(){
     await p.click('#solo');
     await p.click('#spin');await p.waitForSelector('.won');
     assert.equal(await p.evaluate(()=>pool.length),173);
+    if(name==='LolRoll.html'){
+      assert(await p.isVisible('#toast'));
+      assert(await p.isEnabled('#spin'));
+      await p.click('#spin');
+      await p.waitForFunction(()=>prefs.history.length===2);
+    }
     await p.close();
   }
   console.log('PASS file: original and bundled');
@@ -676,7 +683,7 @@ async function directory(){
     await p.getByText('Метовых пар: 1',{exact:true}).waitFor();
     assert(await p.locator('#duoScene .back>svg').first().evaluate(svg=>svg.getBoundingClientRect().width>80));
     await p.click('#duoSpin');await p.waitForSelector('#duoCards article:nth-child(2) .buildGrid');
-    assert.match(await p.innerText('#duoSummary'),/53.48%/);
+    assert.match(await p.innerText('#duoSummary'),/53,48%/);
     assert.deepEqual(calls.slice(-2).sort(),[['Jinx',4],['Thresh',5]]);
     assert(await p.locator('#duoPanel').evaluate(el=>el.scrollWidth<=el.clientWidth+1));
     await p.keyboard.press('Escape');
@@ -738,7 +745,9 @@ async function duoCounts(){
   await count(0);
   assert(await small.isDisabled('#duoSpin'));
   assert.match(await small.innerText('#duoSummary'),/В доступной выборке нет пар.*Сбор пар ещё не завершён/);
-  await support.selectOption('');
+  await small.click('#duoReset');
+  assert.equal(await support.inputValue(),'');
+  assert(await small.isHidden('#duoReset'));
   await adc.focus();
   await small.keyboard.press('ArrowDown');
   assert.notEqual(await adc.inputValue(),'');
@@ -750,9 +759,11 @@ async function duoCounts(){
   await count(1);
   await small.click('#duoSpin');
   await small.waitForSelector('#duoScene.revealed');
-  assert.match(await small.innerText('#duoSummary'),/Джинкс.*Треш.*52.00%.*малая выборка.*неполные данные/);
+  assert.match(await small.innerText('#duoSummary'),/Джинкс.*Треш.*52,00%.*малая выборка.*неполные данные/);
   await small.waitForSelector('#duoCards article:nth-child(2)');
   assert.deepEqual(await small.locator('#duoCards .buildGuide').evaluateAll(nodes=>nodes.map(el=>el.dataset.champ)),['Jinx','Thresh']);
+  await small.locator('.duoLinks button').last().click();
+  assert(await small.locator('#duoCards article').last().evaluate(el=>document.activeElement===el));
   await small.locator('#duoPanel>small').scrollIntoViewIfNeeded();
   assert(await dialog.evaluate(el=>scrollY>0&&el.scrollWidth<=el.clientWidth));
   assert.doesNotMatch(await dialog.innerText(),/До 500 игр — малая выборка/);
@@ -807,7 +818,7 @@ async function lateDuo(){
     await p.getByText('Метовых пар: 1 · архив 16.24',{exact:true}).waitFor();
     assert.match(await p.innerText('#duoSummary'),/архив 16.24/);
     await p.click('#duoSpin');await p.waitForSelector('#duoScene.revealed');
-    assert.match(await p.innerText('#duoSummary'),/Новый герой.*51.00%.*архив 16.24/);
+    assert.match(await p.innerText('#duoSummary'),/Новый герой.*51,00%.*архив 16.24/);
     assert.equal(calls,1);
     await p.getByText('Метовых пар: 0',{exact:true}).waitFor();
     assert.equal(await p.inputValue('#duoAdc'),'NextHero');
@@ -817,7 +828,7 @@ async function lateDuo(){
     await p.getByText('Метовых пар: 1',{exact:true}).waitFor();
     await p.click('#duoSpin');
     await p.waitForSelector('#duoScene.revealed');
-    assert.match(await p.innerText('#duoSummary'),/Джинкс.*Леона.*51.00%.*патч 17.1/);
+    assert.match(await p.innerText('#duoSummary'),/Джинкс.*Леона.*51,00%.*патч 17.1/);
     assert.equal(calls,2);
     await p.keyboard.press('Escape');
     await p.waitForURL(site);
@@ -867,7 +878,7 @@ async function duoReel(){
   assert(sample.names.every(pair=>allowed.some(row=>row.join()===pair.join())));
   assert.deepEqual(await track.locator('span').allTextContents(),sample.names.at(-1));
   await p.waitForSelector('#duoCards article:nth-child(2)');
-  assert.match(await p.innerText('#duoSummary'),/53.48%/);
+  assert.match(await p.innerText('#duoSummary'),/53,48%/);
   assert.equal(await p.locator('.duoTrack').count(),1);
   assert.equal(await track.locator('.duoPair').count(),1);
   assert(clips.some(clip=>clip.p===p&&Math.abs(clip.duration-3)<.03));
@@ -1109,7 +1120,7 @@ async function playerFlow(){
   });
   await p.click('#hub');assert.deepEqual(calls,[]);
   assert.equal(await p.locator('#hubTitle').textContent(),'Профиль игрока');
-  assert.deepEqual(await p.locator('#playerSearch button').allTextContents(),['Обновить']);
+  assert.deepEqual(await p.locator('#playerSearch button').allTextContents(),['Найти игрока']);
   const geometry=()=>p.locator('#playerPane').evaluate(pane=>{
     const heights=[...pane.querySelectorAll('input,select,button')].map(el=>el.offsetHeight);
     return {heights:[...new Set(heights)],fits:pane.scrollWidth<=pane.clientWidth+1};
@@ -1120,6 +1131,7 @@ async function playerFlow(){
   await p.fill('#publicId','Delayed#111');await p.press('#publicId','Enter');await pending;
   await p.fill('#publicId','Tester#123');await p.press('#publicId','Enter');
   await p.waitForSelector('.recentGames summary');release();
+  assert.equal(await p.textContent('#findPlayer'),'Обновить');
   assert.deepEqual(calls,['profile','profile','matches']);
   assert.equal(await p.locator('.recentGames summary').count(),20);assert.match(await p.innerText('.formOverview'),/47,4%/);
   const insight=p.locator('.playerInsights');
@@ -1405,6 +1417,12 @@ async function rouletteButtons(){
     await selected(ap);
     await activate(ap);
     assert.equal(await ap.getAttribute('aria-pressed'),'false');
+    await activate(roles.nth(1));
+    await activate(melee);
+    await activate(p.locator('#clearFilters'));
+    assert.equal(await melee.getAttribute('aria-pressed'),'false');
+    await selected(roles.first());
+    assert(await p.isHidden('#clearFilters'));
     const spin=p.locator('#spin');
     await p.evaluate(()=>{
       window.rouletteLocks=[];
@@ -1509,6 +1527,7 @@ async function main(){
     if(process.env.UX_ONLY){await landing();await matchupFlow();await tipRecovery();assert.deepEqual(errors,[]);return}
     if(process.env.RELEASE_1155){await landing();await navigation();await duoCounts();await lateDuo();await duoReel();await catalogLinks();await sectionLinks();await offlineBuild();if(worker){await editor();await audioEditor()}assert.deepEqual(errors,[]);return}
     if(process.env.MENU_ONLY){await landing();await spinLines();assert.deepEqual(errors,[]);return}
+    if(process.env.OFFLINE_ONLY){await offlineBuild();assert.deepEqual(errors,[]);return}
     if(process.env.ROULETTE_BUTTONS_ONLY){await rouletteButtons();await offlineBuild();assert.deepEqual(errors,[]);return}
     if(process.env.NAV_ONLY){await ruRealm();await navigation();assert.deepEqual(errors,[]);return}
     if(process.env.DUO_ONLY){await duoCounts();await lateDuo();await duoReel();assert.deepEqual(errors,[]);return}

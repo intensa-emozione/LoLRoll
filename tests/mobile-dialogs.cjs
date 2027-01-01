@@ -58,7 +58,7 @@ async function shrink(page,dialog,field,height=315,offset=0){
       height:visualViewport.height,offset:visualViewport.offsetTop,layout:innerHeight,focused:document.activeElement===f};
   },field);
   assert(geo.layout>geo.height,'Fixture must resize only the visual viewport');
-  if(dialog==='#editor')assert(geo.top>=offset-1&&geo.bottom<=offset+height+1,JSON.stringify(geo));
+  if(dialog==='#editor'||dialog==='#panel')assert(geo.top>=offset-1&&geo.bottom<=offset+height+1,JSON.stringify(geo));
   assert(geo.fieldTop>=offset-1&&geo.fieldBottom<=offset+height+1,JSON.stringify(geo));
   assert(geo.focused&&geo.font>=16,JSON.stringify(geo));
 }
@@ -124,6 +124,20 @@ async function restore(page,dialog,field){
   assert.equal(offset,'');
   assert(height>315);
   assert(Math.abs(scrollTop-Math.min(before,maximum))<=2,JSON.stringify({before,scrollTop,maximum}));
+}
+async function poolSearch(page){
+  await page.goto(root+'?roulette=1');
+  await activate(page.locator('#amount'),true);
+  await page.fill('#search','А');
+  await shrink(page,'#panel','#search',285,22);
+  for(const id of ['only','reset']){
+    const box=await page.locator('#'+id).boundingBox();
+    assert(box.y+box.height<=307,JSON.stringify(box));
+  }
+  await activate(page.locator('#only'),true);
+  assert(await page.isEnabled('#reset'));
+  await activate(page.locator('#reset'),true);
+  assert(await page.isDisabled('#reset'));
 }
 async function catalogue(page){
   await page.goto(root);await activate(page.locator('#stats'),true);
@@ -255,7 +269,7 @@ async function run(){
   try{
     const device=engine==='desktop'?{viewport:{width:1920,height:1080}}:devices[engine==='webkit'?'iPhone 13':'Pixel 7'];
     const ctx=await browser.newContext({...device,reducedMotion:'reduce'});
-    const checks=engine==='desktop'?[desktop,profileId]:[catalogue,profile,profileId,editor,duoGuide,shortViewport];
+    const checks=engine==='desktop'?[desktop,profileId]:[poolSearch,catalogue,profile,profileId,editor,duoGuide,shortViewport];
     for(const check of checks.filter(check=>!process.env.MOBILE_CASE||process.env.MOBILE_CASE.split(',').includes(check.name))){
       const p=await ctx.newPage();
       p.setDefaultTimeout(8500);
