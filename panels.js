@@ -1,42 +1,4 @@
 'use strict';
-let playerHubRequest=0;
-// A later navigation also supersedes an import that is still in flight.
-for(const id of ['solo','home','stats','duo','patchOpen','amount','past','spin']){
-  $(id).addEventListener('click',()=>{playerHubRequest++});
-}
-async function openPlayerHub(profile){
-  if(spinning||$('hub').disabled)return;
-  const request=++playerHubRequest;
-  try{
-    const module=await import('./player.js?v=1154');
-    if(request===playerHubRequest&&!spinning&&!document.querySelector('dialog[open]'))return module.openHub(profile);
-  }catch{
-    if(request===playerHubRequest)sharedRoster.notify('Не удалось открыть раздел. Проверьте соединение.');
-  }
-}
-for(const id of ['hub','discounts']){
-  if(location.protocol==='file:')$(id).hidden=true;
-  else $(id).onclick=()=>openPlayerHub(id==='hub');
-}
-document.addEventListener('DOMContentLoaded',async()=>{
-  const section=document.body.dataset.entryPanel;
-  if(!section)return;
-  function clearEntry(){
-    const url=new URL(location.href);
-    url.searchParams.delete('profile');
-    url.searchParams.delete('duo');
-    url.searchParams.delete('draft');
-    history.replaceState(history.state,'',url);
-  }
-  function backToMenu(){clearEntry();showMenu(true)}
-  if(section==='duo')$(section).click();
-  const pending=section==='profile'&&openPlayerHub(true);
-  const token=playerHubRequest;
-  const dialog=pending?await pending:$(section+'Panel');
-  if(token!==playerHubRequest)return clearEntry();
-  if(dialog?.open)dialog.addEventListener('close',backToMenu,{once:true});
-  else if(!document.querySelector('dialog[open]'))backToMenu();
-});
 let dirty=false;
 const aliases={MonkeyKing:'Wukong',Nunu:'Nunu and Willump',Renata:'Renata Glasc'};
 const normalizeName=name=>name.toLowerCase().replaceAll('ё','е').replace(/[^a-zа-я0-9]/g,'');
@@ -57,7 +19,7 @@ function listArt(c){
 const pendingImages=new WeakMap();
 function scrollPane(content){
   return getComputedStyle(content).overflowY==='visible'
-    ?content.closest('dialog')||content:content;
+    ?content.closest('dialog,.sectionPage')||content:content;
 }
 function observePortraits(root){
   pendingImages.get(root)?.disconnect();
@@ -209,28 +171,15 @@ $('panel').onclick=e=>{
 $('close').onclick=()=>$('panel').close();
 
 (()=>{
-  const dialog=$('directory'),grid=$('bookGrid'),query=$('bookQuery'),roles=$('bookRoles'),view=$('bookGuide');
+  const page=$('directory'),grid=$('bookGrid'),query=$('bookQuery'),roles=$('bookRoles'),view=$('bookGuide');
   const pane=()=>scrollPane(grid);
-  const params=new URLSearchParams(location.search);
-  const reserved=params.has('result');
-  const legacyDraft=!location.hash&&params.get('draft')==='1'&&
-    !['patch','profile','duo'].some(key=>params.get(key)==='1');
-  let routed=(params.get('catalog')==='1'||legacyDraft)&&!reserved;
-  if(routed&&params.has('draft')){
-    const url=new URL(location.href);
-    url.searchParams.delete('draft');
-    url.searchParams.set('catalog','1');
-    history.replaceState(history.state,'',url);
-  }
-  let pendingId=routed?params.get('champion'):null;
-  const requestedRole=/^[1-5]$/.test(params.get('role'))?Number(params.get('role')):0;
+  let pendingId,requestedRole,routed;
   function address(id,role){
-    if(!routed||location.protocol==='file:')return;
+    if(page.hidden||location.protocol==='file:')return;
     const url=new URL(location.href);
     for(const key of ['champion','role'])url.searchParams.delete(key);
     if(id)url.searchParams.set('champion',id);
     if(role)url.searchParams.set('role',role);
-    if(!dialog.open)url.searchParams.delete('catalog');
     history.replaceState(history.state,'',url);
   }
   let selected,top=0,waitingRole=0;
@@ -249,7 +198,7 @@ $('close').onclick=()=>$('panel').close();
   window.addEventListener('storage',e=>{
     if(e.key!==storage&&e.key!==null)return;
     syncStars();
-    if(!dialog.open||grid.hidden||!only)return;
+    if(page.hidden||grid.hidden||!only)return;
     const active=document.activeElement,scroll=pane().scrollTop;
     cards();pane().scrollTop=scroll;
     if(active.closest('.bookCard')){
@@ -341,7 +290,7 @@ $('close').onclick=()=>$('panel').close();
           try{localStorage.setItem(storage,JSON.stringify([...stars]));localStars=false}
           catch{localStars=true}
           syncStars();
-          if(only&&dialog.open&&!grid.hidden&&grid.contains(wrap)){
+          if(only&&!page.hidden&&!grid.hidden&&grid.contains(wrap)){
             const index=[...grid.children].indexOf(wrap);
             cards();
             const remaining=grid.querySelectorAll('.star');
@@ -397,13 +346,17 @@ $('close').onclick=()=>$('panel').close();
     const initial=requested||(available.has(+lane.value)?+lane.value:available.values().next().value);
     choose(initial);roles.querySelector('[aria-pressed=true]').focus();
   }
-  $('stats').onclick=()=>{
-    if(spinning)return;
+  function enterCatalog(){
+    const params=new URLSearchParams(location.search);
+    pendingId=params.get('champion');
+    requestedRole=/^[1-5]$/.test(params.get('role'))?Number(params.get('role')):0;
+    routed=!!pendingId||!history.state?.fromPage;
     query.value='';selected=null;top=0;showGrid();syncStars();
     // Direct champion links can skip the entire grid until Back is pressed.
     if(!pendingId||!lookup.has(pendingId))cards();
-    dialog.showModal();pane().scrollTop=0;query.focus({preventScroll:true});
-  };
+    pane().scrollTop=0;query.focus({preventScroll:true});
+    followLink();
+  }
   $('bookBack').onclick=()=>{
     address();
     showGrid();
@@ -420,8 +373,9 @@ $('close').onclick=()=>$('panel').close();
       if(e.key==='Enter')first?.click();else first?.focus();
     }
   };
-  $('bookClose').onclick=()=>dialog.close();
-  dialog.onclose=()=>{address();routed=false;pendingId=null;pendingImages.get(grid)?.disconnect();tiles.clear();selected=null;view.replaceChildren();grid.replaceChildren()};
+  pages.register('catalog',page,enterCatalog,()=>{
+    pendingId=null;pendingImages.get(grid)?.disconnect();tiles.clear();selected=null;view.replaceChildren();grid.replaceChildren()
+  });
   function followLink(){
     if(!pendingId)return;
     const champ=lookup.get(pendingId);
@@ -435,15 +389,11 @@ $('close').onclick=()=>$('panel').close();
   function cancelLink(){
     if(pendingId){pendingId=null;address()}
   }
-  dialog.addEventListener('input',cancelLink,true);
-  dialog.addEventListener('pointerdown',cancelLink,true);
-  dialog.addEventListener('keydown',cancelLink,true);
-  if(routed){
-    $('stats').click();
-    followLink();
-  }
+  page.addEventListener('input',cancelLink,true);
+  page.addEventListener('pointerdown',cancelLink,true);
+  page.addEventListener('keydown',cancelLink,true);
   document.addEventListener('lolroll:roster',()=>{
-    if(!dialog.open)return;
+    if(page.hidden)return;
     tiles.clear();
     const active=document.activeElement;
     const focused=active.closest('.bookCard')?.querySelector('[data-champ]')?.dataset.champ;
@@ -468,7 +418,7 @@ $('close').onclick=()=>$('panel').close();
     $('duo').onclick=()=>window.open('https://intensa-emozione.github.io/LoLRoll/?duo=1','_blank','noopener');
     return;
   }
-  const dialog=$('duoPanel'),summary=$('duoSummary'),cards=$('duoCards'),spin=$('duoSpin');
+  const page=$('duoPanel'),summary=$('duoSummary'),cards=$('duoCards'),spin=$('duoSpin');
   const lanes=['adc','support'];
   const count=$('duoCount'),scene=$('duoScene');
   const filters=document.createElement('div'),retry=document.createElement('button');
@@ -566,7 +516,7 @@ $('close').onclick=()=>$('panel').close();
     clearTimeout(timer);
     if((data.partial||data.archive)&&checks>0){
       timer=setTimeout(()=>{
-        if(!dialog.open)return;
+        if(page.hidden)return;
         checks--;
         pool=null;
         refresh(run);
@@ -579,17 +529,17 @@ $('close').onclick=()=>$('panel').close();
     showAvailability();
     try{
       const snapshot=await load();
-      if(token!==run||!dialog.open)return;
+      if(token!==run||page.hidden)return;
       available(snapshot);
     }catch{
-      if(token!==run||!dialog.open)return;
+      if(token!==run||page.hidden)return;
       failed=true;data=null;rows=[];
     }
     loading=false;
     showAvailability();
   }
   document.addEventListener('lolroll:roster',()=>{
-    if(!dialog.open)return;
+    if(page.hidden)return;
     updateOptions();
     markResult();
     if(pool&&!loading){
@@ -611,7 +561,7 @@ $('close').onclick=()=>$('panel').close();
   async function playSound(token,started){
     const ctx=context,buffer=await audioBuffer;
     const elapsed=(performance.now()-started)/1000;
-    if(!buffer||!prefs.sound||ctx!==context||ctx?.state!=='running'||token!==run||!dialog.open||elapsed>.65)return;
+    if(!buffer||!prefs.sound||ctx!==context||ctx?.state!=='running'||token!==run||page.hidden||elapsed>.65)return;
     const source=ctx.createBufferSource(),gain=ctx.createGain();
     source.buffer=buffer;gain.gain.value=.72;
     source.connect(gain).connect(mix());
@@ -669,7 +619,7 @@ $('close').onclick=()=>$('panel').close();
       scene.classList.add('rolling');
       playSound(token,performance.now());
       try{await animation.finished}catch{return false}
-      if(token!==run||!dialog.open)return false;
+      if(token!==run||page.hidden)return false;
       track.replaceChildren(winner);
       animation.cancel();reelAnimation=null;
       scene.classList.remove('rolling');
@@ -681,7 +631,7 @@ $('close').onclick=()=>$('panel').close();
     return true;
   }
   async function draw(){
-    if(spin.disabled||!dialog.open)return;
+    if(spin.disabled||page.hidden)return;
     const token=run;
     busy=true;
     updateControls();
@@ -691,12 +641,12 @@ $('close').onclick=()=>$('panel').close();
     summary.textContent='Подбираем пару…';
     try{
       if(!(pool?.at>Date.now()-300000))await refresh(token);
-      if(token!==run||!dialog.open||!valid.length)return;
+      if(token!==run||page.hidden||!valid.length)return;
       const resultData=data;
       const choices=valid.filter(r=>r.adc!==last?.adc||r.support!==last?.support);
       const pair=pick(choices.length?choices:valid);
       spin.textContent='Крутим…';
-      if(!await roll(valid,pair,token)||token!==run||!dialog.open)return;
+      if(!await roll(valid,pair,token)||token!==run||page.hidden)return;
       const nodes=lanes.map((lane,i)=>{
         const node=document.createElement('article');
         node.setAttribute('aria-label',(i?'Поддержка':'Стрелок')+' · '+lookup.get(pair[lane]).name);
@@ -732,19 +682,15 @@ $('close').onclick=()=>$('panel').close();
     selects[0].focus();
     refresh(run);
   };
-  $('duo').onclick=()=>{
-    if(spinning||dialog.open)return;
+  pages.register('duo',page,()=>{
     checks=9;reset();
     updateOptions();
-    dialog.showModal();
-    dialog.scrollTop=0;
+    page.scrollTop=0;
     selects[0].focus({preventScroll:true});
     refresh(++run);
-  };
-  $('duoClose').onclick=()=>dialog.close();
-  dialog.onclose=()=>{
+  },()=>{
     clearTimeout(timer);run++;busy=false;reelAnimation?.cancel();reelAnimation=null;stopSound();
     scene.classList.remove('rolling');scene.replaceChildren();cards.replaceChildren();
-  };
+  });
   spin.onclick=draw;
 })();

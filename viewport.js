@@ -25,7 +25,7 @@
       root.style.setProperty('--dialog-visible-top',top+'px');
       root.classList.add('keyboardViewport');
       const active=document.activeElement;
-      if((checkFocus||height!==previousHeight)&&active?.matches(textField)&&active.closest('dialog[open]')){
+      if((checkFocus||height!==previousHeight)&&active?.matches(textField)&&active.closest('dialog[open],.sectionPage')){
         const rect=active.getBoundingClientRect();
         if(rect.top<top+8||rect.bottom>top+height-8){
           active.scrollIntoView({block:'nearest',inline:'nearest'});

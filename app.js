@@ -416,6 +416,7 @@ async function spin(){
     if(!effect?.audio)sparkleSound();
     fireworks($('stage').parentElement);
     burst($('stage'),effect);
+    pages.resume();
   }
   requestAnimationFrame(animate);
 }
@@ -430,21 +431,8 @@ function sweep(from,to,len,volume){
   gain.gain.exponentialRampToValueAtTime(.0001,t+len);
   osc.connect(gain).connect(mix());osc.start(t);osc.stop(t+len);
 }
-function setMenuView(open){
-  document.body.classList.toggle('landing',open);
-  $('solo').hidden=!open;
-}
-setMenuView(document.body.classList.contains('landing'));
-
-function showMenu(open){
-  setMenuView(open);
-  window.scrollTo(0,0);
-  (open?$('solo'):$('spin')).focus({preventScroll:true});
-}
-$('solo').onclick=()=>showMenu(false);
-$('home').onclick=()=>showMenu(true);
 document.addEventListener('keydown',e=>{
-  if(document.body.classList.contains('landing'))return;
+  if(document.body.dataset.page!=='roulette')return;
   if(e.target.closest('.rune'))return;
   if(e.target.closest('button')&&e.target!==$('spin')&&e.target.matches(':focus-visible'))return;
   if(e.code==='Space'&&!e.target.closest?.('.buildGuide')&&!document.querySelector('dialog[open]')&&!e.altKey&&!e.ctrlKey&&!e.metaKey){

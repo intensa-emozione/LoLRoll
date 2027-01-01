@@ -78,6 +78,38 @@ async function spinLines(){
   await p.close();
   console.log('PASS stable menu connectors during spin');
 }
+async function checkStats(page,selector,draw){
+  let requests=0;
+  await page.route(api+'/matchups?*',async route=>{
+    const params=new URL(route.request().url()).searchParams;
+    const id=params.get('id'),role=Number(params.get('role'));
+    const ids=['Mel','Ahri','Vi','Garen','Leona','Ashe','Azir'].filter(x=>x!==id);
+    const rows=ids.map(id=>({id,games:1500,percent:52}));
+    if(id===await page.locator(selector+' .buildGuide').first().getAttribute('data-champ'))requests++;
+    await route.fulfill({headers:{'access-control-allow-origin':'*'},json:{
+      id,role,allyRole:role===2?3:2,tier:'emerald_plus',patch:'16.24',date:'2026-12-10',
+      counters:rows.slice(0,3),allies:rows.slice(3,6)
+    }});
+  });
+  await draw();
+  const guide=page.locator(selector+' .buildGuide').first();
+  const button=guide.locator('.buildHead');
+  await guide.locator('.opRow').first().waitFor({state:'attached'});
+  assert.equal(await guide.locator('a').count(),0);
+  assert.equal(await button.getAttribute('aria-expanded'),'false');
+  await button.focus();await button.press('Enter');
+  await guide.locator('.opRow').first().waitFor();
+  assert.equal(await guide.locator('.opRow').count(),6);
+  assert.equal(await page.locator(selector+' [aria-expanded=true]').count(),1);
+  assert(await guide.evaluate(el=>el.scrollWidth<=el.clientWidth));
+  await button.press('Space');
+  assert.equal(await button.getAttribute('aria-expanded'),'false');
+  await button.click();
+  assert.equal(requests,1);
+  await button.click();
+  assert.equal(await page.locator('.opStats,.matchLink,.allyLink').count(),0);
+  console.log('PASS accordion keyboard and cache',selector);
+}
 async function solo(){
   const p=await open();
   await p.waitForFunction(()=>lookup.has('user-b75eaf3c-77a7-4408-8e56-b92422fe14d5'));
@@ -86,7 +118,7 @@ async function solo(){
   await p.click('#roles button:nth-child(2)');
   await p.click('[data-range=melee]');await p.click('[data-damage=AP]');
   await p.click('#sound');await p.click('#motion');
-  await p.reload();await p.click('#solo');
+  await p.reload();await p.waitForSelector('#spin');
   for(const s of ['#roles button:nth-child(2)','[data-range=melee]','[data-damage=AP]'])
     assert.equal(await p.getAttribute(s,'aria-pressed'),'true');
   for(const s of ['#motion','#sound'])assert.equal(await p.getAttribute(s,'aria-pressed'),'false');
@@ -116,7 +148,7 @@ async function solo(){
   await p.click('#sound');assert(await p.evaluate(()=>!playing));
   await p.click('#motion');await p.click('#sound');
   await p.click('#spin');await p.waitForTimeout(450);assert.equal(clips.length,2);
-  await p.reload();await p.click('#solo');assert.equal(await p.evaluate(()=>prefs.history.length),4);
+  await p.reload();await p.waitForSelector('#spin');assert.equal(await p.evaluate(()=>prefs.history.length),4);
   await p.click('#past');assert.equal(await p.locator('#list .row').count(),4);await p.click('#close');
   assert.equal(clips.length,2);
   await p.close();
@@ -129,21 +161,23 @@ async function solo(){
   assert(await standard.evaluate(()=>!introSource));
   assert.equal(await standard.locator('.trails,.spark,.track,.fireworks').count(),0);
   await standard.close();
+  await smallSolo();
+  console.log('PASS solo, filters, settings, history, reduced motion, legendary MP3, responsive views');
+}
+async function smallSolo(){
   const small=await open('',320,640,'reduce');
   assert.equal(await small.getAttribute('#motion','aria-pressed'),'false');
   await small.click('#amount');await small.fill('#search','Aatrox');
   await small.getByText('Только найденные').click();await small.click('#close');
-  await small.click('#spin');await small.waitForSelector('#soloGuide .buildHead');
+  await checkStats(small,'#soloGuide',()=>small.click('#spin'));
   assert.equal(await small.locator('#soloGuide a').count(),0);
   assert.equal(await small.locator('.trails,.spark').count(),0);
-  await checkStats(small,'#soloGuide');
   for(const [width,height] of [[320,640],[390,844],[768,1024],[844,390],[1366,768]]){
     await small.setViewportSize({width,height});
     assert(await small.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'overflow '+width);
     await shot(small,'normal-'+width);
   }
   await small.close();
-  console.log('PASS solo, filters, settings, history, reduced motion, legendary MP3, responsive views');
 }
 async function offlineBuild(){
   for(const name of ['index.html','LolRoll.html']){
@@ -317,7 +351,7 @@ async function catalogRecovery(){
     assert.equal(new URL(p.url()).searchParams.get('role'),'4');
     assert.equal(await p.evaluate(()=>pool.some(c=>c.id==='NextHero')),true);
     assert.doesNotMatch(await p.textContent('#metaStatus'),/архив/);
-    await p.click('#bookClose');await p.click('#amount');await p.fill('#search','Следующий');
+    await p.click('#amount');await p.fill('#search','Следующий');
     assert(await p.isEnabled('#only'));await p.close();
   }
   console.log('PASS Riot-only cards, archive age, verified role recovery on both pages');
@@ -339,13 +373,13 @@ async function sharedPreferences(){
     await second.evaluate(()=>window.dispatchEvent(new Event('online')));
     await second.waitForFunction(()=>champions.some(c=>c.name==='Другая карта'));
     await second.click('#sound');await second.click('#spin');await second.waitForSelector('#stage.won');
-    await first.reload();await first.click('#solo');
+    await first.reload();await first.waitForSelector('#spin');
     assert.equal(await first.getAttribute('#sound','aria-pressed'),'false');
     assert.deepEqual(await first.evaluate(()=>pool.map(c=>c.id)),['Aatrox']);
     await first.click('#past');assert.equal(await first.locator('#list .row').count(),2);
     await first.click('#clear');await first.click('#clear');await first.click('#close');
     await second.click('#sound');
-    await first.reload();await first.click('#solo');await first.click('#past');
+    await first.reload();await first.waitForSelector('#spin');await first.click('#past');
     assert.equal(await first.locator('#list .row').count(),0);
   }finally{await second.close();await first.close()}
   console.log('PASS two tabs, pool, history, clearing and independent sound changes');
@@ -385,7 +419,7 @@ async function automaticArt(){
       await p.waitForFunction(()=>document.querySelector('#deck .focus img.autoPortrait')?.naturalWidth>0);
 
       offline=true;
-      await p.reload();if(!suffix)await p.click('#solo');
+      await p.reload();await p.waitForSelector('#spin');
       await p.click('#spin');await p.waitForSelector('#stage.won');
       assert.equal(await winner.getAttribute('src'),cdn+'NewHero_8.jpg?v='+patch);
       await p.waitForFunction(()=>document.querySelector('#deck .focus img.autoPortrait')?.hidden);
@@ -539,7 +573,7 @@ async function ornaments(){
     assert.equal(await marks.count(),2);
     await p.click('#sound');
     await p.click('#roles button:nth-child(4)');
-    await p.click('h1');
+    await p.click('main h1');
     const roll=async()=>{
       const count=await p.evaluate(()=>prefs.history.length);
       await p.click('#spin');
@@ -595,7 +629,7 @@ async function directory(){
     await p.click('#spin');await p.waitForSelector('#soloGuide .buildGrid',{state:'attached'});
     await p.click('#soloGuide .buildHead');
     const before=await anchors(p);
-    await p.click('#stats');await p.waitForSelector('#directory[open]');
+    await p.click('#stats');await p.waitForSelector('#directory:not([hidden])');
     assert.equal(await p.locator('#bookGrid [data-champ]').count(),174);
     await p.waitForFunction(()=>document.querySelector('#bookGrid [data-champ] img')?.naturalWidth>0);
     assert(await p.locator('#bookGrid img[data-portrait]').count()>0);
@@ -687,7 +721,7 @@ async function duoCounts(){
     }});
   });
   await small.click('#duo');
-  const dialog=small.getByRole('dialog',{name:/Дуо на бот/});
+  const dialog=small.getByRole('main',{name:/Дуо на бот/});
   const adc=dialog.getByRole('combobox',{name:'Стрелок',exact:true});
   const support=dialog.getByRole('combobox',{name:'Поддержка',exact:true});
   const count=async n=>small.getByText('Метовых пар: '+n+' · неполные данные',{exact:true}).waitFor();
@@ -895,7 +929,7 @@ async function catalogLinks(){
   await p.goto(site+path+'&champion=Missing&role=4');
   await p.waitForSelector('#bookGrid [data-champ]');
   assert(await search.evaluate(el=>document.activeElement===el));
-  await p.goto(site+path+'&room=ABCDEF23');await p.waitForSelector('#directory[open]');
+  await p.goto(site+path+'&room=ABCDEF23');await p.waitForSelector('#directory:not([hidden])');
   assert.equal(await p.locator('#lobby').count(),0);
   await p.close();
   const mobile=await open('intensa-emozione/'+path+'&champion='+special.id+'&role=4',320,640,'reduce');
@@ -978,7 +1012,7 @@ async function matchupFlow(){
   assert.equal(tipRequests,3);
   assert.match(await report.innerText(),/Победы · Ари · 50%/);
   assert.equal(gets,1);
-  await p.click('#bookClose');await p.close();
+  await p.click('#bookBack');await p.click('#bookClose');await p.close();
   console.log('PASS matchup search, late reply, reset, cache, partial coverage and mobile');
 }
 async function tipRecovery(){
@@ -1166,7 +1200,7 @@ async function playerFlow(){
   await p.click('#findPlayer');
   await insight.getByText('Для выводов нужны игры с известной очередью и исходом.').waitFor();
   assert.match(await insight.innerText(),/2 игры в истории OP.GG/);
-  await p.reload();await p.click('#hub');await p.getByText('NewPlayer#321 · EUW').waitFor();
+  await p.reload();await p.getByText('NewPlayer#321 · EUW').waitFor();
   assert.equal(await p.inputValue('#publicId'),'NewPlayer');assert.equal(await p.inputValue('#publicTag'),'321');
   // A slow automatic restore in another tab cannot undo an explicit successful search.
   const popup=p.waitForEvent('popup');
@@ -1205,7 +1239,7 @@ async function sectionLinks(){
   });
   try{
     await p.goto(site+'?profile=1',{waitUntil:'domcontentloaded'});
-    await p.waitForSelector('#playerHub[open] #publicId');
+    await p.waitForSelector('#playerHub:not([hidden]) #publicId');
     assert(!await p.locator('body').evaluate(body=>body.classList.contains('landing')));
     assert(await p.locator('#publicId').evaluate(el=>document.activeElement===el));
     assert.deepEqual(calls,[]);
@@ -1223,7 +1257,7 @@ async function sectionLinks(){
     assert.deepEqual(calls,['profile','matches','duo']);
     await p.click('#duoClose');await p.waitForURL(site);
     await p.goto(site+'?profile=1&duo=1&catalog=1&champion=Ahri&role=3',{waitUntil:'domcontentloaded'});
-    await p.waitForSelector('#directory[open] #bookRoles button[aria-pressed=true][value="3"]');
+    await p.waitForSelector('#directory:not([hidden]) #bookRoles button[aria-pressed=true][value="3"]');
     assert.equal(await p.locator('#bookTitle').textContent(),'Ари');
     await p.goto(site+'?room=ABCDEF23',{waitUntil:'domcontentloaded'});
     assert.equal(await p.locator('dialog[open]').count(),0);
@@ -1236,7 +1270,7 @@ async function sectionLinks(){
     assert.equal(await p.locator('dialog[open]').count(),0);
     assert.equal(p.url(),site+'intensa-emozione/');
     assert.deepEqual(calls,['profile','matches','duo']);
-    await p.click('#hub');await p.waitForSelector('#playerHub[open] #publicId');
+    await p.click('#hub');await p.waitForSelector('#playerHub:not([hidden]) #publicId');
     await p.click('#hubClose');
   }finally{release();await p.close()}
   console.log('PASS direct profile and Duo, request counts, catalog role, legacy room link and owner/hash priority');
@@ -1298,7 +1332,7 @@ async function landing(){
       })),String(width));
   }
   for(const [id,panel] of [['duo','duoPanel'],['stats','directory'],['discounts','playerHub'],['hub','playerHub']]){
-    await p.click('#'+id);await p.waitForSelector('#'+panel+'[open]');
+    await p.click('#'+id);await p.waitForSelector('#'+panel+':not([hidden])');
     await p.keyboard.press('Escape');await p.waitForSelector('#'+panel,{state:'hidden'});
     assert(await p.isVisible('#solo'));
   }

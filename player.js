@@ -1,8 +1,10 @@
 import {byQueue,form,measures,personalInsights} from './form.js?v=1140';
-const hub=document.createElement('dialog');
+const hub=document.createElement('section');
 hub.id='playerHub';
+hub.className='sectionPage';
+hub.setAttribute('role','main');
 hub.setAttribute('aria-labelledby','hubTitle');
-hub.innerHTML=`<div class="bar"><h2 id="hubTitle"></h2><button id="hubClose" aria-label="Закрыть">${icon('close')}</button></div>
+hub.innerHTML=`<div class="bar"><h1 id="hubTitle"></h1><button id="hubClose" class="pageBack" aria-label="Назад" title="Назад">${icon('back')}</button></div>
   <section id="playerPane" hidden>
     <form id="playerSearch" autocomplete="off">
       <div class="riotIdFields" role="group" aria-label="Riot ID">
@@ -21,7 +23,9 @@ hub.innerHTML=`<div class="bar"><h2 id="hubTitle"></h2><button id="hubClose" ari
     <p>Общий список OP.GG в RP. Наличие и цены на RU проверьте в клиенте игры.</p>
     <div id="offers" aria-live="polite"></div>
   </section>`;
-document.body.append(hub);
+
+pages.register('profile',hub,()=>openHub(true),leaveHub);
+pages.register('sales',hub,()=>openHub(false),leaveHub);
 const regions=['RU','EUW','EUNE','KR','NA','BR','JP','TR','OCE','LAN','LAS'];
 for(const code of regions)$('serverRegion').add(new Option(code,code));
 const num=n=>Number.isFinite(n)?n.toLocaleString('ru-RU'):'—';
@@ -433,7 +437,7 @@ async function resolveSkins(missing){
     const queue=missing.values();
     await Promise.all(Array.from({length:Math.min(3,missing.length)},async()=>{
       for(const {id,skin,title} of queue){
-        if(!hub.open||$('salePane').hidden||!title.isConnected)return;
+        if(hub.hidden||$('salePane').hidden||!title.isConnected)return;
         const name=await skinName(id,skin,sharedRoster.catalog?.patch).catch(()=>'');
         if(name&&title.isConnected)title.textContent=name;
       }
@@ -443,7 +447,7 @@ async function resolveSkins(missing){
 let retrySales=0,refreshSales=0,salesLimited=false;
 function renderSales(){
   clearTimeout(expiry);
-  if(!hub.open||$('salePane').hidden)return;
+  if(hub.hidden||$('salePane').hidden)return;
   const root=$('offers'),now=Date.now();
   if(saleCache)paintSales(saleCache);
   else root.replaceChildren();
@@ -461,7 +465,7 @@ function renderSales(){
   if(Number.isFinite(next))expiry=setTimeout(()=>sales(),Math.min(2147483647,next-now+1));
 }
 function sales(manual=false){
-  if(!hub.open||$('salePane').hidden)return;
+  if(hub.hidden||$('salePane').hidden)return;
   if(!saleJob&&(manual||Date.now()>=(retrySales||refreshSales))){
     retrySales=0;
     saleJob=api(null,AbortSignal.timeout(15000)).then(data=>{
@@ -478,8 +482,7 @@ function sales(manual=false){
   }
   renderSales();
 }
-$('hubClose').onclick=()=>hub.close();
-hub.onclose=()=>{
+function leaveHub(){
   searchJob?.controller.abort();searchJob=null;
   resultController?.abort();
   clearTimeout(expiry);
@@ -487,15 +490,14 @@ hub.onclose=()=>{
   $('playerResult').replaceChildren();
   $('playerStatus').textContent='';
   $('offers').replaceChildren();
-};
-export function openHub(profile=true){
+}
+function openHub(profile){
   $('hubTitle').textContent=profile?'Профиль игрока':'Скидки на образы';
   $('playerPane').hidden=!profile;
   $('salePane').hidden=profile;
-  hub.showModal();
+  $(profile?'playerPane':'salePane').scrollTop=0;
   if(profile){
     restore();
     $('publicId').focus({preventScroll:true});
   }else sales();
-  return hub;
 }

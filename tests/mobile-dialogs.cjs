@@ -66,7 +66,7 @@ async function swipe(page,dialog){
   const totalScroll=d=>[d,...d.querySelectorAll('*')].reduce((sum,el)=>sum+el.scrollTop,0);
   const before=await page.locator(dialog).evaluate(totalScroll);
   const box=await page.locator(dialog).boundingBox();
-  const x=Math.round(box.x+box.width*.66),y=Math.round(box.y+box.height*.85);
+  const x=Math.round(box.x+box.width*.66),y=Math.round(Math.min(box.y+box.height*.85,page.viewportSize().height-18));
   if(engine==='chromium'){
     const cdp=await page.context().newCDPSession(page);
     const dispatch=(type,yy)=>cdp.send('Input.dispatchTouchEvent',{type,touchPoints:yy===undefined?[]:[{x,y:yy}]});
@@ -215,7 +215,7 @@ async function editor(page){
 }
 async function duoGuide(page){
   await page.goto(root+'?duo=1');
-  await page.locator('#duoPanel[open]').waitFor();
+  await page.locator('#duoPanel:not([hidden])').waitFor();
   await page.getByRole('combobox',{name:'Поддержка',exact:true}).selectOption('Braum');
   await page.locator('#duoSpin:enabled').waitFor();
   await activate(page.locator('#duoSpin'));

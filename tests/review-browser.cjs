@@ -93,7 +93,7 @@ async function check(browser,width,height,file,matched=true){
   await page.keyboard.press('Escape');
   await page.waitForFunction(()=>document.activeElement.id==='patchOpen'&&!location.search.includes('patch=')&&location.search.includes('from=test'));
   await page.goto(url+'?draft=1');
-  await page.locator('#directory[open]').waitFor();
+  await page.locator('#directory:not([hidden])').waitFor();
   assert.match(page.url(),/catalog=1/);
   assert.equal(await page.locator('#draftPanel').count(),0);
   assert.equal(calls,2);

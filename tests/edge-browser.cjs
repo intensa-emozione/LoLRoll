@@ -33,7 +33,7 @@ async function favoritesTabs(ctx){
   await a.locator('[data-champ=Garen] + .star[aria-pressed=true]').waitFor();
   const saved=await b.evaluate(()=>JSON.parse(localStorage.getItem('lolroll-favorites-1')).sort());
   assert.deepEqual(saved,['Ahri','Garen'],'Вторая вкладка затёрла избранное первой');
-  await b.reload();await b.click('#stats');await b.click('#favorites');
+  await b.reload();await b.waitForSelector('#bookQuery');await b.click('#favorites');
   assert.deepEqual((await b.locator('#bookGrid [data-champ]').evaluateAll(nodes=>nodes.map(n=>n.dataset.champ))).sort(),saved);
 }
 async function historyNetworkFailure(ctx){
@@ -76,9 +76,9 @@ async function latestMenuChoice(ctx){
   await p.route(api+'/sales',r=>reply(r,{checked:Date.now(),items:[]}));
   await p.goto(site);await p.click('#hub');await requested.promise;
   try{await p.click('#discounts')}finally{release.resolve()}
-  await p.waitForSelector('#playerHub[open]');
+  await p.waitForSelector('#playerHub:not([hidden])');
   assert.equal(await p.textContent('#hubTitle'),'Скидки на образы','При медленной загрузке модуля открылось первое меню вместо последнего');
-  assert.equal(new URL(p.url()).search,'');
+  assert.equal(new URL(p.url()).search,'?sales=1');
 }
 async function delayedProfileAfterSolo(ctx){
   const p=await ctx.newPage(),requested=gate(),release=gate();

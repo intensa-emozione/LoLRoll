@@ -1,18 +1,13 @@
 'use strict';
 (()=>{
-  const open=$('patchOpen');
   if(location.protocol==='file:')return;
-  const query=new URLSearchParams(location.search);
-  let direct=query.get('patch')==='1'&&!location.hash&&
-    !query.has('result')&&
-    !['catalog','duo','profile'].some(key=>query.get(key)==='1');
-  const dialog=document.createElement('dialog');
-  dialog.id='patchReview';
-  dialog.setAttribute('aria-labelledby','patchTitle');
-  dialog.innerHTML='<div class="bar"><h2 id="patchTitle">Обзор патча</h2><button type="button" data-icon="close" aria-label="Закрыть обзор патча">'+icon('close')+'</button></div><article tabindex="0" aria-label="Изменения патча" aria-live="polite"></article>';
-  document.body.append(dialog);
-  dialog.querySelector('button').onclick=()=>dialog.close();
-  const body=dialog.querySelector('article');
+  const page=document.createElement('section');
+  page.className='sectionPage';
+  page.setAttribute('role','main');
+  page.id='patchReview';
+  page.setAttribute('aria-labelledby','patchTitle');
+  page.innerHTML='<div class="bar"><h1 id="patchTitle">Обзор патча</h1><button class="pageBack" aria-label="Назад" title="Назад">'+icon('back')+'</button></div><article tabindex="0" aria-label="Изменения патча" aria-live="polite"></article>';
+  const body=page.querySelector('article');
   const date=t=>new Date(t).toLocaleDateString('ru-RU');
   const time=t=>new Date(t).toLocaleString('ru-RU',{dateStyle:'short',timeStyle:'short'});
   const dragon='https://ddragon.leagueoflegends.com/cdn/';
@@ -176,7 +171,7 @@
       link(body,'Все обновления ↗','https://www.leagueoflegends.com/ru-ru/news/game-updates/');
       return;
     }
-    dialog.querySelector('h2').textContent='Обновление '+n.patch;
+    page.querySelector('h1').textContent='Обновление '+n.patch;
     const meta=add(body,'div','','patchMeta');
     add(meta,'p',(d.stale?'Архив · ':'')+'Опубликовано '+date(n.published)+' · проверено '+time(n.at),d.stale?'patchArchive':'');
     link(meta,'Заметки Riot '+(n.lang==='ru-ru'?'на русском':'на английском')+' ↗',n.url);
@@ -213,24 +208,14 @@
       if(signal.aborted)return;
       display(data,panelSignal);
       if(data.waiting&&!data.notes&&retry)timer=setTimeout(()=>load(false),10000);
-    }catch{if(dialog.open&&signal.reason?.name!=='AbortError')display({})}
+    }catch{if(!page.hidden&&signal.reason?.name!=='AbortError')display({})}
   }
-  dialog.onclose=()=>{
-    clearTimeout(timer);controller?.abort();
-    if(!direct)return;
-    direct=false;
-    const url=new URL(location.href);
-    url.searchParams.delete('patch');
-    url.searchParams.delete('draft');
-    history.replaceState(history.state,'',url);
-    if(!document.body.classList.contains('ownerPage'))setMenuView(true);
-    open.focus({preventScroll:true});
-  };
-  open.onclick=()=>{
-    if(spinning||document.querySelector('dialog[open]'))return;
+  pages.register('patch',page,()=>{
     body.replaceChildren();add(body,'p','Загружаем обзор…');
-    dialog.querySelector('h2').textContent='Обзор патча';
-    dialog.showModal();load();
-  };
-  if(direct)open.click();
+    page.querySelector('h1').textContent='Обзор патча';
+    body.scrollTop=0;
+    load();
+  },()=>{
+    clearTimeout(timer);controller?.abort();
+  });
 })();
