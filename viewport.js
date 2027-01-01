@@ -28,7 +28,8 @@
       if((checkFocus||height!==previousHeight)&&active?.matches(textField)&&active.closest('dialog[open],.sectionPage')){
         const rect=active.getBoundingClientRect();
         if(rect.top<top+8||rect.bottom>top+height-8){
-          active.scrollIntoView({block:'nearest',inline:'nearest'});
+          if(active.closest('.sectionPage'))window.scrollBy(0,rect.top-top-height/3);
+          else active.scrollIntoView({block:'nearest',inline:'nearest'});
         }
       }
     }

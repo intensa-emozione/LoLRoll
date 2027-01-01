@@ -192,7 +192,7 @@ async function offlineBuild(){
       await p.click('#stats');
       await p.waitForFunction(()=>document.querySelector('#bookGrid img')?.naturalWidth>0);
       assert(await loaded()<100);
-      await p.click('#bookClose');
+      await p.keyboard.press('Escape');
     }
     await p.evaluate(()=>{window.open=(...args)=>{window.link=args}});
     await p.click('#duo');
@@ -664,7 +664,7 @@ async function directory(){
     await p.click('#bookBack');await query.fill('');
     await p.locator('#bookGrid [data-champ]').last().click();
     await p.click('#bookBack');
-    assert(await p.locator('#bookGrid').evaluate(g=>g.scrollTop>0&&g.lastChild.contains(document.activeElement)));
+    assert(await p.locator('#bookGrid').evaluate(g=>scrollY>0&&g.lastChild.contains(document.activeElement)));
     await p.keyboard.press('Escape');
     await p.waitForSelector('#directory',{state:'hidden'});
     assert.equal(await p.getAttribute('#soloGuide .buildHead','aria-expanded'),'true');
@@ -679,7 +679,7 @@ async function directory(){
     assert.match(await p.innerText('#duoSummary'),/53.48%/);
     assert.deepEqual(calls.slice(-2).sort(),[['Jinx',4],['Thresh',5]]);
     assert(await p.locator('#duoPanel').evaluate(el=>el.scrollWidth<=el.clientWidth+1));
-    await p.click('#duoClose');
+    await p.keyboard.press('Escape');
     await p.close();
   }
   console.log('PASS directory both pages, search, partial, cache, late response, focus and scroll');
@@ -754,7 +754,7 @@ async function duoCounts(){
   await small.waitForSelector('#duoCards article:nth-child(2)');
   assert.deepEqual(await small.locator('#duoCards .buildGuide').evaluateAll(nodes=>nodes.map(el=>el.dataset.champ)),['Jinx','Thresh']);
   await small.locator('#duoPanel>small').scrollIntoViewIfNeeded();
-  assert(await dialog.evaluate(el=>el.scrollTop>0&&el.scrollWidth<=el.clientWidth));
+  assert(await dialog.evaluate(el=>scrollY>0&&el.scrollWidth<=el.clientWidth));
   assert.doesNotMatch(await dialog.innerText(),/До 500 игр — малая выборка/);
 
   await adc.selectOption('');
@@ -1012,7 +1012,7 @@ async function matchupFlow(){
   assert.equal(tipRequests,3);
   assert.match(await report.innerText(),/Победы · Ари · 50%/);
   assert.equal(gets,1);
-  await p.click('#bookBack');await p.click('#bookClose');await p.close();
+  await p.click('#bookBack');await p.keyboard.press('Escape');await p.close();
   console.log('PASS matchup search, late reply, reset, cache, partial coverage and mobile');
 }
 async function tipRecovery(){
@@ -1148,14 +1148,14 @@ async function playerFlow(){
   assert.equal(await p.locator('#offers article').filter({hasText:'Аметист'}).locator('s').count(),0);
   assert.match(await p.innerText('#salePane'),/RU/);
   assert.deepEqual(calls,['profile','profile','matches','detail','sales']);
-  await p.click('#hubClose');await p.click('#hub');await p.waitForSelector('.formOverview');
+  await p.keyboard.press('Escape');await p.click('#hub');await p.waitForSelector('.formOverview');
   historyDown=true;
   const update=p.waitForRequest(r=>r.url()===api+'/player'&&r.postDataJSON().refresh===true);
   await p.click('#findPlayer');await update;await p.getByText(/сохранённые матчи/).waitFor();
   assert.match(await insight.innerText(),/сохранённая история/);
   await p.locator('.recentGames summary').first().click();await p.waitForSelector('.gameMore span');
   assert.equal(calls.filter(x=>x==='detail').length,1);historyDown=false;
-  await p.click('#hubClose');await p.click('#discounts');
+  await p.keyboard.press('Escape');await p.click('#discounts');
   await p.clock.fastForward(1801000);await p.getByText(/OP.GG временно недоступен/).waitFor();
   assert.deepEqual(await names(),sorted);
   await p.clock.fastForward(21000);assert.deepEqual(await names(),sorted.filter(name=>name!=='Выгодно'));
@@ -1170,7 +1170,7 @@ async function playerFlow(){
   await p.clock.fastForward(56000);await nextSale;
   assert.equal(saleCalls,5);
   assert(!p.url().includes('Tester'));
-  await p.click('#hubClose');const before=calls.length;await p.reload();assert.equal(calls.length,before);
+  await p.keyboard.press('Escape');const before=calls.length;await p.reload();assert.equal(calls.length,before);
   await p.click('#hub');await p.waitForSelector('.formOverview');assert.equal(await p.inputValue('#publicId'),'Tester');assert.equal(await p.inputValue('#publicTag'),'123');
   // A malformed detail response must not be cached for the next disclosure.
   await p.route(api+'/player',r=>r.fulfill({headers,json:{}}),{times:1});
@@ -1255,7 +1255,7 @@ async function sectionLinks(){
     await p.getByText('Метовых пар: 0').waitFor();
     assert(!await p.locator('body').evaluate(body=>body.classList.contains('landing')));
     assert.deepEqual(calls,['profile','matches','duo']);
-    await p.click('#duoClose');await p.waitForURL(site);
+    await p.keyboard.press('Escape');await p.waitForURL(site);
     await p.goto(site+'?profile=1&duo=1&catalog=1&champion=Ahri&role=3',{waitUntil:'domcontentloaded'});
     await p.waitForSelector('#directory:not([hidden]) #bookRoles button[aria-pressed=true][value="3"]');
     assert.equal(await p.locator('#bookTitle').textContent(),'Ари');
@@ -1271,7 +1271,7 @@ async function sectionLinks(){
     assert.equal(p.url(),site+'intensa-emozione/');
     assert.deepEqual(calls,['profile','matches','duo']);
     await p.click('#hub');await p.waitForSelector('#playerHub:not([hidden]) #publicId');
-    await p.click('#hubClose');
+    await p.keyboard.press('Escape');
   }finally{release();await p.close()}
   console.log('PASS direct profile and Duo, request counts, catalog role, legacy room link and owner/hash priority');
 }

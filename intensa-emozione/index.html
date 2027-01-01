@@ -18,17 +18,17 @@
 <link rel="preload" as="font" type="font/woff2" href="../assets/cormorant-sc.woff2" crossorigin>
 <link rel="preconnect" href="https://lolstatic-a.akamaihd.net" crossorigin>
 <link rel="preconnect" href="https://lolroll-roster-intensa.flutedaria128.chatgpt.site" crossorigin>
-<link rel="stylesheet" href="../style.css?v=1160">
+<link rel="stylesheet" href="../style.css?v=1161">
 <script defer src="../roster.js?v=1110"></script>
 <script defer src="../sync.js?v=1155"></script>
 <script defer src="../effects.js?v=1110"></script>
 <script defer src="../matchups.js?v=1154"></script>
-<script defer src="../app.js?v=1160"></script>
-<script defer src="../pages.js?v=1160"></script>
-<script defer src="../viewport.js?v=1160"></script>
-<script defer src="../panels.js?v=1160"></script>
+<script defer src="../app.js?v=1161"></script>
+<script defer src="../pages.js?v=1161"></script>
+<script defer src="../viewport.js?v=1161"></script>
+<script defer src="../panels.js?v=1161"></script>
 <script defer src="../snapshot.js?v=1133"></script>
-<script defer src="../review.js?v=1160"></script>
+<script defer src="../review.js?v=1161"></script>
 </head>
 <body class="ownerPage">
 <div id="sky" aria-hidden="true"></div>
@@ -51,7 +51,7 @@
   </div>
 </header>
 <section class="sectionPage" role="main" hidden id="duoPanel" aria-labelledby="duoTitle">
-  <div class="bar"><h1 id="duoTitle">Дуо на бот</h1><button id="duoClose" class="pageBack" data-icon="back" aria-label="Назад" title="Назад"></button></div>
+  <div class="bar"><h1 id="duoTitle">Дуо на бот</h1></div>
   <div id="duoCount" role="status"></div>
   <div id="duoScene" aria-hidden="true"></div>
   <div id="duoSummary" role="status"></div>
@@ -61,9 +61,8 @@
 </section>
 <section class="sectionPage" role="main" hidden id="directory" aria-labelledby="bookTitle">
   <div class="bar">
-    <button id="bookBack" aria-label="К списку чемпионов" data-icon="back" hidden></button>
+    <button id="bookBack" aria-label="К списку чемпионов" hidden>К списку</button>
     <h1 id="bookTitle">Чемпионы</h1>
-    <button id="bookClose" class="pageBack" data-icon="back" aria-label="Назад" title="Назад"></button>
   </div>
   <div id="bookSearch">
     <div class="bookField"><input id="bookQuery" type="search" aria-label="Поиск чемпиона" placeholder="Имя на русском или английском" autocomplete="off" autofocus><span id="bookCount" role="status"></span></div>
@@ -109,7 +108,7 @@
   <div id="soloGuide"></div>
   <div class="sr" id="announcement" role="status"></div>
 </main>
-<footer><span>LoLRoll &nbsp; v1.16.0 <span id="ruPatch">Данные RU: —</span></span><button id="amount" type="button" title="Настроить пул рулетки" aria-live="polite"></button></footer>
+<footer><span>LoLRoll &nbsp; v1.16.1 <span id="ruPatch">Данные RU: —</span></span><button id="amount" type="button" title="Настроить пул рулетки" aria-live="polite"></button></footer>
 <dialog id="panel" aria-labelledby="heading">
   <div class="bar"><h2 id="heading"></h2><button id="close" data-icon="close" aria-label="Закрыть"></button></div>
   <div id="journal" hidden></div>

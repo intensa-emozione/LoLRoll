@@ -4,7 +4,7 @@ hub.id='playerHub';
 hub.className='sectionPage';
 hub.setAttribute('role','main');
 hub.setAttribute('aria-labelledby','hubTitle');
-hub.innerHTML=`<div class="bar"><h1 id="hubTitle"></h1><button id="hubClose" class="pageBack" aria-label="Назад" title="Назад">${icon('back')}</button></div>
+hub.innerHTML=`<div class="bar"><h1 id="hubTitle"></h1></div>
   <section id="playerPane" hidden>
     <form id="playerSearch" autocomplete="off">
       <div class="riotIdFields" role="group" aria-label="Riot ID">
@@ -495,7 +495,6 @@ function openHub(profile){
   $('hubTitle').textContent=profile?'Профиль игрока':'Скидки на образы';
   $('playerPane').hidden=!profile;
   $('salePane').hidden=profile;
-  $(profile?'playerPane':'salePane').scrollTop=0;
   if(profile){
     restore();
     $('publicId').focus({preventScroll:true});

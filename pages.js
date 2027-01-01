@@ -13,12 +13,14 @@ const pages=(()=>{
 
   function register(name,element,enter,leave){
     element.hidden=true;
+    element.querySelector('h1').tabIndex=-1;
     if(!element.isConnected)main.before(element);
     screens.set(name,{element,enter,leave});
   }
   function route(){
     if(offline)return ['catalog','roulette'].find(key=>location.hash==='#'+key)||start;
     const q=new URLSearchParams(location.search);
+    if(owner&&q.get('menu')==='1')return 'menu';
     if(q.get('catalog')==='1')return 'catalog';
     if(location.hash)return start;
     return ['profile','duo','patch','sales','roulette'].find(k=>q.get(k)==='1')||
@@ -31,8 +33,8 @@ const pages=(()=>{
       if(name!=='menu')url.hash=name;
       return url;
     }
-    for(const key of [...Object.keys(nav),'draft','champion','role'])url.searchParams.delete(key);
-    if(name!=='menu')url.searchParams.set(name,'1');
+    for(const key of [...Object.keys(nav),'draft','menu','champion','role'])url.searchParams.delete(key);
+    if(owner||name!=='menu')url.searchParams.set(name,'1');
     return url;
   }
   function render(name,focus){
@@ -52,19 +54,18 @@ const pages=(()=>{
     const page=screens.get(name);
     if(page){
       page.element.hidden=false;
-      page.element.scrollTop=0;
       page.enter();
     }
     window.scrollTo(0,0);
     if(focus&&!focus.hidden)focus.focus({preventScroll:true});
     else if(name==='roulette')$('spin').focus({preventScroll:true});
-    else if(name==='patch'||name==='sales')page.element.querySelector('.pageBack').focus({preventScroll:true});
+    else if(name==='patch'||name==='sales')page.element.querySelector('h1').focus({preventScroll:true});
   }
   async function navigate(name,mode='push',focus){
     const ticket=++sequence;
     if(name==='profile'||name==='sales'){
       try{
-        await import('./player.js?v=1160');
+        await import('./player.js?v=1161');
       }catch{
         if(ticket!==sequence)return;
         if(mode!=='push'){
@@ -96,9 +97,6 @@ const pages=(()=>{
     for(const id of ['amount','past','spin','config']){
       $(id)?.addEventListener('click',()=>sequence++);
     }
-    document.addEventListener('click',e=>{
-      if(e.target.closest('.pageBack'))back();
-    });
     document.addEventListener('keydown',e=>{
       if(e.key!=='Escape'||e.defaultPrevented||e.isComposing||document.querySelector('dialog[open]'))return;
       if(e.target.type==='search'&&e.target.value)return;

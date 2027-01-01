@@ -58,11 +58,25 @@ async function shrink(page,dialog,field,height=315,offset=0){
       height:visualViewport.height,offset:visualViewport.offsetTop,layout:innerHeight,focused:document.activeElement===f};
   },field);
   assert(geo.layout>geo.height,'Fixture must resize only the visual viewport');
-  assert(geo.top>=offset-1&&geo.bottom<=offset+height+1,JSON.stringify(geo));
+  if(dialog==='#editor')assert(geo.top>=offset-1&&geo.bottom<=offset+height+1,JSON.stringify(geo));
   assert(geo.fieldTop>=offset-1&&geo.fieldBottom<=offset+height+1,JSON.stringify(geo));
   assert(geo.focused&&geo.font>=16,JSON.stringify(geo));
 }
 async function swipe(page,dialog){
+  if(dialog!=='#editor'){
+    const before=await page.evaluate(()=>scrollY);
+    const y=await page.evaluate(()=>Math.floor(visualViewport.height*.85+visualViewport.offsetTop));
+    if(engine==='chromium'){
+      const cdp=await page.context().newCDPSession(page);
+      const touch=(type,pos)=>cdp.send('Input.dispatchTouchEvent',{type,touchPoints:pos?[{x:165,y:pos}]:[]});
+      await touch('touchStart',y);
+      for(let i=1;i<=8;i++){await touch('touchMove',y-i*12);await page.waitForTimeout(20)}
+      await touch('touchEnd');await cdp.detach();
+    }else await page.evaluate(()=>scrollBy(0,170));
+    await page.waitForFunction(old=>scrollY>old+20,before);
+    assert.equal(await page.locator(dialog).evaluate(el=>el.scrollTop),0);
+    return;
+  }
   const totalScroll=d=>[d,...d.querySelectorAll('*')].reduce((sum,el)=>sum+el.scrollTop,0);
   const before=await page.locator(dialog).evaluate(totalScroll);
   const box=await page.locator(dialog).boundingBox();
@@ -129,7 +143,7 @@ async function catalogue(page){
   await activate(page.locator('#bookBack'));
   assert.equal(await page.locator('#bookQuery').inputValue(),'a');
   assert(await champion.evaluate(el=>document.activeElement===el));
-  await activate(page.locator('#bookClose'));
+  await page.keyboard.press('Escape');
 }
 async function profile(page){
   await page.goto(root+'?profile=1');
@@ -192,10 +206,10 @@ async function desktop(page){
     return {height:dialog.getBoundingClientRect().height,scrollHeight:grid.scrollHeight,
       clientHeight:grid.clientHeight,overflow:getComputedStyle(grid).overflowY};
   });
-  assert(geometry.height>=800&&geometry.height<1080&&geometry.scrollHeight>geometry.clientHeight&&geometry.overflow==='auto');
+  assert(geometry.height>1080&&geometry.scrollHeight===geometry.clientHeight&&geometry.overflow==='visible');
   await page.mouse.move(960,550);await page.mouse.wheel(0,180);
-  await page.waitForFunction(()=>document.getElementById('bookGrid').scrollTop>30);
-  await activate(page.locator('#bookClose'));
+  await page.waitForFunction(()=>scrollY>30);
+  await page.keyboard.press('Escape');
   await activate(page.locator('#hub'));
   const fields=await page.locator('#playerSearch').evaluate(form=>{
     return [...form.querySelectorAll('input,select,button')].map(el=>el.getBoundingClientRect().bottom);
@@ -231,9 +245,9 @@ async function shortViewport(page){
   await page.goto(root+'?catalog=1');
   await page.locator('#bookQuery').fill('a');
   const height=await page.locator('#directory').evaluate(d=>d.getBoundingClientRect().height);
-  assert(height<=320&&height>=200,{height});
+  assert(height>320,{height});
   await swipe(page,'#directory');
-  await activate(page.locator('#bookClose'));
+  await page.keyboard.press('Escape');
 }
 async function run(){
   const type=engine==='webkit'?webkit:chromium;

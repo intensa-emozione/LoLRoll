@@ -17,10 +17,6 @@ function listArt(c){
   return hasPortrait(c)?'<div class="art portrait" data-portrait="'+c.id+'"></div>':art(c);
 }
 const pendingImages=new WeakMap();
-function scrollPane(content){
-  return getComputedStyle(content).overflowY==='visible'
-    ?content.closest('dialog,.sectionPage')||content:content;
-}
 function observePortraits(root){
   pendingImages.get(root)?.disconnect();
   function show(node){
@@ -43,7 +39,7 @@ function observePortraits(root){
       observer.unobserve(entry.target);
       if(root.contains(entry.target))show(entry.target);
     }
-  },{root:scrollPane(root),rootMargin:'150px 0px'});
+  },{root:root===$('bookGrid')?null:root,rootMargin:'150px 0px'});
   pendingImages.set(root,observer);
   images.forEach(node=>observer.observe(node));
 }
@@ -172,7 +168,7 @@ $('close').onclick=()=>$('panel').close();
 
 (()=>{
   const page=$('directory'),grid=$('bookGrid'),query=$('bookQuery'),roles=$('bookRoles'),view=$('bookGuide');
-  const pane=()=>scrollPane(grid);
+  const pane=document.scrollingElement;
   let pendingId,requestedRole,routed;
   function address(id,role){
     if(page.hidden||location.protocol==='file:')return;
@@ -199,8 +195,8 @@ $('close').onclick=()=>$('panel').close();
     if(e.key!==storage&&e.key!==null)return;
     syncStars();
     if(page.hidden||grid.hidden||!only)return;
-    const active=document.activeElement,scroll=pane().scrollTop;
-    cards();pane().scrollTop=scroll;
+    const active=document.activeElement,scroll=pane.scrollTop;
+    cards();pane.scrollTop=scroll;
     if(active.closest('.bookCard')){
       (grid.contains(active)?active:favorites).focus({preventScroll:true});
     }
@@ -208,10 +204,10 @@ $('close').onclick=()=>$('panel').close();
   favorites.onclick=()=>{
     only=!only;
     favorites.setAttribute('aria-pressed',String(only));
-    cards();pane().scrollTop=0;
+    cards();pane.scrollTop=0;
   };
   const lane=$('laneFilter'),win=$('winFilter');
-  lane.onchange=win.onchange=()=>{cards();pane().scrollTop=0};
+  lane.onchange=win.onchange=()=>{cards();pane.scrollTop=0};
   const number=new Intl.NumberFormat('ru');
   const tiles=new Map();
   let lastLane;
@@ -273,7 +269,7 @@ $('close').onclick=()=>$('panel').close();
       }
       card.append(name);
       card.onclick=()=>{
-        top=pane().scrollTop;
+        top=pane.scrollTop;
         selected=c.id;
         showChampion(c);
       };
@@ -315,7 +311,7 @@ $('close').onclick=()=>$('panel').close();
     grid.replaceChildren(nodes);observePortraits(grid);
   }
   function showChampion(c,requested=0){
-    pendingId=null;waitingRole=0;
+    pendingId=null;waitingRole=0;pane.scrollTop=0;
     $('bookSearch').hidden=grid.hidden=true;
     view.hidden=$('bookBack').hidden=false;
     $('bookTitle').textContent=c.name;
@@ -331,7 +327,7 @@ $('close').onclick=()=>$('panel').close();
     function choose(role){
       address(c.id,role);
       for(const btn of roles.children)btn.setAttribute('aria-pressed',String(Number(btn.value)===role));
-      view.replaceChildren();scrollPane(view).scrollTop=0;
+      view.replaceChildren();pane.scrollTop=0;
       matchups.guide(view,c,role,true);
     }
     const available=new Set([...c.roles,...defaults.get(c.id).roles]);
@@ -354,18 +350,18 @@ $('close').onclick=()=>$('panel').close();
     query.value='';selected=null;top=0;showGrid();syncStars();
     // Direct champion links can skip the entire grid until Back is pressed.
     if(!pendingId||!lookup.has(pendingId))cards();
-    pane().scrollTop=0;query.focus({preventScroll:true});
+    pane.scrollTop=0;query.focus({preventScroll:true});
     followLink();
   }
   $('bookBack').onclick=()=>{
     address();
     showGrid();
     if(!tiles.size)cards();
-    pane().scrollTop=top;
+    pane.scrollTop=top;
     const card=[...grid.querySelectorAll("[data-champ]")].find(el=>el.dataset.champ===selected);
     (routed?query:card||query).focus({preventScroll:true});selected=null;
   };
-  query.oninput=()=>{cards();pane().scrollTop=0};
+  query.oninput=()=>{cards();pane.scrollTop=0};
   query.onkeydown=e=>{
     if(!e.isComposing&&(e.key==='Enter'||e.key==='ArrowDown')){
       e.preventDefault();
@@ -397,14 +393,14 @@ $('close').onclick=()=>$('panel').close();
     tiles.clear();
     const active=document.activeElement;
     const focused=active.closest('.bookCard')?.querySelector('[data-champ]')?.dataset.champ;
-    const scroll=pane().scrollTop;
+    const scroll=pane.scrollTop;
     if(!grid.hidden)cards();
     if(pendingId)return followLink();
     if(selected&&!lookup.has(selected))$('bookBack').click();
     else if(selected&&!roles.hidden&&!roles.childElementCount&&lookup.get(selected).roles.length){
       showChampion(lookup.get(selected),waitingRole);
     }else if(!selected){
-      pane().scrollTop=scroll;
+      pane.scrollTop=scroll;
       if(focused){
         const wrap=tiles.get(lookup.get(focused));
         (wrap?.querySelector(active.classList.contains('star')?'.star':'[data-champ]')||query).focus({preventScroll:true});
@@ -685,7 +681,6 @@ $('close').onclick=()=>$('panel').close();
   pages.register('duo',page,()=>{
     checks=9;reset();
     updateOptions();
-    page.scrollTop=0;
     selects[0].focus({preventScroll:true});
     refresh(++run);
   },()=>{

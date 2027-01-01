@@ -23,7 +23,8 @@ async function check(browser,file){
     assert.equal(new URL(p.url()).searchParams.get(name),'1');
     assert(await p.isHidden('#'+links[name]));
     assert.equal(await p.locator('#portal > button:visible').count(),5);
-    assert.equal(await p.locator('dialog[open]').count(),0);
+    assert.equal(await p.locator('dialog[open],.pageBack').count(),0);
+    assert(await p.isVisible('#home'));
     assert.equal(await p.getByRole('main').count(),1);
     assert.equal(await p.isVisible('#spin'),name==='roulette');
     assert(await p.isVisible('#amount'));
@@ -39,6 +40,11 @@ async function check(browser,file){
         const problems=[];
         const main=document.querySelector('main:not([hidden]),.sectionPage:not([hidden])');
         const rect=main.getBoundingClientRect();
+        if(getComputedStyle(document.body,'::before').position!=='fixed')problems.push('moving landscape');
+        if(main.id&&rect.width<innerWidth*.88)problems.push('narrow page');
+        for(const node of [main,...main.querySelectorAll('#bookGrid,#bookGuide,#salePane,#playerPane,#patchReview article')]){
+          if(/^(auto|scroll|hidden)$/.test(getComputedStyle(node).overflowY))problems.push('inner scroll '+node.id);
+        }
         if(rect.top<document.querySelector('header').getBoundingClientRect().bottom-1)problems.push('header');
         if(rect.bottom>document.querySelector('footer').getBoundingClientRect().top+1)problems.push('footer');
         if(document.documentElement.scrollWidth>innerWidth||main.scrollWidth>main.clientWidth+1)problems.push('width');
@@ -51,7 +57,14 @@ async function check(browser,file){
   assert.equal(await p.getAttribute('#roles button:nth-child(2)','aria-pressed'),'true');
   await p.goBack();await expectPage('duo');
   await p.goForward();await expectPage('roulette');
-  await p.click('#stats');await p.fill('#bookQuery','Ahri');await p.press('#bookQuery','Enter');
+  await p.click('#stats');
+  const card=p.locator('#bookGrid [data-champ]').nth(115);
+  await card.scrollIntoViewIfNeeded();
+  const top=await p.evaluate(()=>scrollY);
+  assert(top>500);
+  await card.click();await p.click('#bookBack');
+  assert(Math.abs(await p.evaluate(()=>scrollY)-top)<2);
+  await p.fill('#bookQuery','Ahri');await p.press('#bookQuery','Enter');
   await p.waitForURL(/champion=Ahri/);
   await p.click('#discounts');await expectPage('sales');
   await p.reload();await expectPage('sales');
@@ -60,7 +73,7 @@ async function check(browser,file){
   await p.click('#bookBack');await p.click('#amount');await p.waitForSelector('#panel[open]');
   await p.keyboard.press('Escape');await p.waitForSelector('#panel',{state:'hidden'});
   await expectPage('catalog');
-  await p.click('#bookClose');await expectPage('roulette');
+  await p.keyboard.press('Escape');await expectPage('roulette');
   await p.click('#stats');await p.click('#solo');
   await p.click('#spin');
   await p.goBack();await expectPage('catalog');

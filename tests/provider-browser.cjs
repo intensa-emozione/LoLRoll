@@ -30,7 +30,7 @@ async function run(browser){
   const visibleCards=await p.locator('#bookGrid .bookCard').count();
   assert(visibleCards>150);
   assert(await p.locator('#bookQuery').evaluate(q=>q===document.activeElement));
-  await p.click('#bookClose');
+  await p.keyboard.press('Escape');
   await p.click('#discounts');
   await p.locator('#offers small').waitFor();
   const saleText=await p.locator('#offers').innerText();

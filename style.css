@@ -709,7 +709,7 @@ header,footer{flex-shrink:0}
   :is(#soloGuide,#bookGuide) .buildGroup small{font-size:13px;line-height:1.45}
 }
 
-#soloGuide{max-width:925px}
+#soloGuide{max-width:none;width:92%}
 #teamGuides{align-items:start}
 .buildGuide{container-type:inline-size;border-radius:6px;border-color:#b994557a}
 .buildHead{position:relative;width:100%;display:grid;grid-template-columns:38px minmax(0,1fr) auto auto 22px;gap:14px;height:58px;padding:8px 16px;text-align:left;background:linear-gradient(100deg,#123845,#0a1e2c 46%,#0d2935);box-shadow:inset 0 1px #ffda8d44,inset 0 -1px #dca45333;border:0;border-radius:5px}
@@ -777,7 +777,7 @@ html.still .guideFold,html.still .buildHead,html.still .buildHead:after{transiti
 #bookSearch{position:relative;flex:none}
 #bookQuery{font-size:16px;background:#020c18c9;border:1px solid #39717d;padding:11px 90px 11px 14px;width:100%;border-radius:4px}
 #bookCount{position:absolute;right:13px;top:50%;transform:translateY(-50%);color:#89eadd;font-size:14px;pointer-events:none}
-#bookGrid,#bookGuide{min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-color:#976f35 transparent;padding:4px;scroll-padding:5px}
+#bookGrid,#bookGuide{padding:4px}
 #bookGrid{display:grid;grid-auto-rows:166px;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));align-content:start;gap:12px}
 #bookGrid button{position:relative;isolation:isolate;height:100%;min-width:0;width:100%;overflow:hidden;align-items:end;border:1px solid #b191558a;border-radius:5px;background:#10293b url(assets/mark.svg) center 38% / 38% no-repeat}
 #bookGrid img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 24%;transition:transform .32s ease;z-index:-1}
@@ -793,8 +793,7 @@ html.still .guideFold,html.still .buildHead,html.still .buildHead:after{transiti
 #bookGuide .buildGuide{animation:none}
 #bookGuide .empty{color:#bed3de}
 @media(max-width:620px){
-  #directory:not([hidden]){gap:9px}
-  #bookGrid{grid-auto-rows:124px;grid-template-columns:repeat(auto-fill,minmax(83px,1fr));gap:7px}
+   #bookGrid{grid-auto-rows:124px;grid-template-columns:repeat(auto-fill,minmax(83px,1fr));gap:7px}
   #bookGrid span{font-size:14px}
   #bookCount{display:none}
   #bookQuery{padding:10px 6px}
@@ -948,7 +947,7 @@ header .brand small::before,header .brand small::after{height:9px;background:lin
 @container(max-width:620px){.pairReport{grid-template-columns:1fr;gap:9px}.versus>div:first-child{align-items:flex-end}.versus label{flex-basis:160px}.versus{padding:9px}}
 
 #playerHub .bar{flex:none;gap:8px;margin:0}
-#playerHub section{min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-color:#b99757 transparent;padding:4px}
+#playerHub section{padding:4px}
 #playerHub h2,#playerHub h3{margin:15px 0 6px;font:700 21px/1.2 var(--display);color:#f3daa4;letter-spacing:.02em;overflow-wrap:anywhere}
 #playerHub h3{font-size:18px}
 #playerHub small{display:block;color:#abc6d4;font:13px/1.4 Spiegel,"Segoe UI",sans-serif}
@@ -1156,7 +1155,7 @@ header .brand img{
 header .brand #home{position:absolute;inset:0;width:100%;height:100%;border-radius:4px}
 header .brand:has(#home:enabled:is(:hover,:focus-visible)) img{filter:drop-shadow(0 0 8px #5bd5ff)}
 body:not([data-page]) main,.landing main,.partyMode header nav,
-:is(.landing,.ownerPage,.partyMode,body:has(#snapshot)) #home,
+:is(.landing,.partyMode,body:has(#snapshot)) #home,
 body:not(.landing) .wordmark{display:none}
 
 header nav{grid-area:sections;display:block;min-width:0}
@@ -1356,69 +1355,57 @@ body footer{height:auto;padding-block:6px max(14px,env(safe-area-inset-bottom))}
  #bookGrid span small{font-size:13px}
 }
 @media(max-height:465px){
- #directory:not([hidden]){overflow:auto;display:block}
  #bookSearch{margin-block:8px}
- #bookGrid,#bookGuide{overflow:visible}
 }
 
-/* Section pages share the roulette landscape and the same header and footer. */
-body:has(.sectionPage:not([hidden])){
- height:100dvh;min-height:0;
- background-color:#061422
-}
+/* Let the document own scrolling. The fixed landscape lives on body::before. */
 body:has(.sectionPage:not([hidden]))::before{
- background:linear-gradient(180deg,#010c19c2,#03122161 27%,#031220aa 66%,#020b15f7),var(--valley) center/cover
+ background:linear-gradient(180deg,#010c19c2,#03122170 27%,#031220aa 66%,#020b15ed),var(--valley) center/cover
 }
 .sectionPage{
- display:flex;flex-direction:column;flex:1 1 0;min-height:0;
- margin:0 auto;width:min(1140px,94%);padding:clamp(12px,2.4svh,32px) 0 10px;
- gap:clamp(10px,1.9svh,22px);overflow:hidden;
- text-shadow:0 1px 4px #010811;scrollbar-color:#ad8c55 #081827
+ display:flex;flex-direction:column;flex:1 0 auto;
+ margin:0 auto;width:92%;padding:clamp(12px,2.4svh,32px) 0 24px;
+ gap:clamp(10px,1.9svh,22px);text-shadow:0 1px 4px #010811
 }
-.sectionPage>.bar{
- position:relative;flex:none;display:flex;justify-content:center;text-align:center;
- padding:0 52px;min-height:44px;margin:0
-}
+.sectionPage>.bar{position:relative;justify-content:center;text-align:center;min-height:44px;margin:0}
 .sectionPage>.bar h1{
  margin:0;line-height:1.15;font-size:clamp(24px,min(3.9vw,5.6svh),60px);
- overflow-wrap:anywhere;letter-spacing:.025em
-}
-.sectionPage>.bar button{
- position:absolute;left:2px;top:50%;translate:0 -50%;
- min-height:42px;width:42px;border:1px solid #bd975766
+ overflow-wrap:anywhere;letter-spacing:.025em;outline:none
 }
 .sectionPage button{min-height:32px}
-#directory{width:min(1240px,95vw)}
-#directory:has(#bookBack:not([hidden])) .pageBack{display:none}
-#directory:has(#bookGuide:not([hidden])){width:min(1060px,95vw)}
+#directory .bar:has(#bookBack:not([hidden])){padding-inline:100px}
+#bookBack{position:absolute;left:0;padding:0 12px;min-height:42px}
 #bookRoles{justify-content:center}
-#playerHub{width:min(1020px,94vw)}
-#playerHub :is(#playerPane,#salePane),#patchReview article,#bookGuide{
- background:linear-gradient(120deg,#061726dd,#03111fca);
- border-block:1px solid #c5a06466;padding:clamp(12px,1.6vw,24px);
- border-radius:4px;box-shadow:0 8px 26px #01091155
-}
-#playerHub #playerPane:has(#playerResult:empty){
- margin-block:auto;padding-block:clamp(16px,4svh,44px)
-}
-#playerHub #playerSearch{max-width:860px;margin-inline:auto}
 #playerHub #playerSearch+small,#playerStatus{text-align:center}
-#patchReview{width:min(1100px,94vw)}
-#duoPanel{width:min(1100px,96vw);overflow:auto;text-align:center;gap:clamp(7px,1.25svh,16px)}
+#playerHub .playerSummary,#playerHub .formOverview,#playerHub .playerInsights,.patchGroup{
+ background:linear-gradient(120deg,#061726e8,#03111fca);
+ border:1px solid #c5a06455;border-radius:6px;padding:clamp(12px,1.3vw,24px)
+}
+#playerHub .formOverview{margin:0}
+#playerHub .playerSummary{overflow-wrap:anywhere}
+#playerHub .recentGames details{background:#031321d9}
+#playerHub #playerSearch{width:100%;max-width:none}
+#playerHub #playerStatus:empty{margin:0}
+#salePane>p,#offers>small{text-align:center}
+@media(min-width:1100px){
+ #playerResult:not(:empty){
+  display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px;align-items:stretch
+ }
+ #playerResult>:not(.playerSummary,.formOverview){grid-column:1/-1;margin-block:0}
+ #playerResult:not(:has(.formOverview)) .playerSummary{grid-column:1/-1}
+ #playerHub .playerPool{grid-template-columns:repeat(auto-fit,minmax(175px,1fr))}
+ #playerHub .saleGrid{grid-template-columns:repeat(auto-fill,minmax(196px,1fr));gap:16px}
+ #playerHub .saleGrid article{min-height:285px}
+}
+#duoPanel{text-align:center;gap:clamp(7px,1.25svh,16px)}
 #duoPanel #duoSpin{min-height:48px;font:700 19px var(--display);letter-spacing:.025em}
 #duoSummary,#duoPanel>small,#duoCount{text-shadow:0 1px 4px #000,0 0 9px #010711}
 #duoPanel>small{color:#d1e4eb;text-wrap:balance}
 @media(max-width:680px){
- .sectionPage{width:95vw;padding-top:12px;gap:10px}
+ .sectionPage{width:95%;padding-top:12px;gap:10px}
  .sectionPage>.bar h1{font-size:clamp(20px,5.6vw,31px)}
- #duoPanel{padding-inline:3px}
- #playerHub #playerPane:has(#playerResult:empty){margin-block:0;flex-shrink:1}
-}
-@media(max-height:560px){
- body:has(.sectionPage:not([hidden])){height:auto;min-height:100dvh}
- .sectionPage{flex:auto;min-height:240px;overflow:visible}
- #directory,#duoPanel{height:clamp(200px,calc(100dvh - 134px),80dvh);min-height:200px;flex:none;overflow:auto}
- #playerHub #playerPane:has(#playerResult:empty){margin-block:0}
+ #directory .bar:has(#bookBack:not([hidden])){flex-direction:column-reverse;padding:0;gap:8px}
+ #bookBack{position:static}
 }
 
 /* Shared role guide */
@@ -1455,11 +1442,11 @@ html.still .skillFold,html.still .skillToggle:after{transition:none}
 @media(pointer:coarse){
  :is(dialog,.sectionPage) :is(input:not([type=checkbox],[type=radio],[type=file],[type=range]),textarea),
  #bookSearch #bookQuery,.versus input{font-size:16px}
- #directory:not([hidden]){display:flex;overflow:auto;overscroll-behavior-y:contain}
- #directory:not([hidden])>*{flex:none}
- #bookGrid,#bookGuide{overflow:visible}
  #directory,#playerHub section,#editor,#panel,#duoPanel{scroll-padding-block:8px}
- html.keyboardViewport :is(#directory,#playerHub,#editor,#panel,#duoPanel):is([open],.sectionPage:not([hidden])){
+ html.keyboardViewport body:has(.sectionPage:not([hidden])){
+  padding-bottom:max(0px,calc(100vh - var(--dialog-visible-height)))
+ }
+ html.keyboardViewport :is(#editor,#panel)[open]{
   position:fixed;z-index:5;inset-inline:0;margin-inline:auto;background:#061726;inset-block:calc(var(--dialog-visible-top) + 6px) auto;
   margin-block:0;max-height:calc(var(--dialog-visible-height) - 12px);
   overscroll-behavior-y:contain;
@@ -1467,10 +1454,9 @@ html.still .skillFold,html.still .skillToggle:after{transition:none}
  html.keyboardViewport :is(#entries,#banList,#list){max-height:max(70px,calc(var(--dialog-visible-height) * .44))}
 }
 
-/* Draft uses the existing modal and visual viewport handling. */
+/* Patch notes */
 #patchReview .bar{flex:none;gap:12px}
-#patchReview .bar button{width:42px;height:42px;flex:none}
-#patchReview article{overflow:auto;overscroll-behavior:contain;scrollbar-color:#ad8c55 #081827;padding:0 5px 10px 0;font:15px/1.45 Spiegel,"Segoe UI",sans-serif;overflow-wrap:anywhere}
+#patchReview article{font:15px/1.45 Spiegel,"Segoe UI",sans-serif;overflow-wrap:anywhere}
 #patchReview article:focus-visible{outline:2px solid #79e9dd;outline-offset:-2px}
 #patchReview a{color:#9aeee5;text-underline-offset:.18em}
 .patchMeta{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:6px 16px;margin-bottom:12px}

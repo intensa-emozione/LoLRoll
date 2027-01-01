@@ -6,7 +6,7 @@
   page.setAttribute('role','main');
   page.id='patchReview';
   page.setAttribute('aria-labelledby','patchTitle');
-  page.innerHTML='<div class="bar"><h1 id="patchTitle">Обзор патча</h1><button class="pageBack" aria-label="Назад" title="Назад">'+icon('back')+'</button></div><article tabindex="0" aria-label="Изменения патча" aria-live="polite"></article>';
+  page.innerHTML='<div class="bar"><h1 id="patchTitle">Обзор патча</h1></div><article tabindex="0" aria-label="Изменения патча" aria-live="polite"></article>';
   const body=page.querySelector('article');
   const date=t=>new Date(t).toLocaleDateString('ru-RU');
   const time=t=>new Date(t).toLocaleString('ru-RU',{dateStyle:'short',timeStyle:'short'});
@@ -213,7 +213,6 @@
   pages.register('patch',page,()=>{
     body.replaceChildren();add(body,'p','Загружаем обзор…');
     page.querySelector('h1').textContent='Обзор патча';
-    body.scrollTop=0;
     load();
   },()=>{
     clearTimeout(timer);controller?.abort();
