@@ -16,6 +16,39 @@
 body{margin:0;background:#030d18;color:#f8eed6;font:16px Spiegel,"Segoe UI",sans-serif;min-height:100svh;display:flex;flex-direction:column;isolation:isolate}
 body:before,#sky{content:"";position:fixed;inset:0;pointer-events:none;z-index:-1;overflow:hidden}
 body:before{background:linear-gradient(#020a15b8,#05102040 35%,#02111b70 59%,#020b15ed 96%),var(--valley) center/cover}
+/* Keep the light mask anchored to the same center/cover crop as the landscape.
+   Only the two seamless density fields move, by exactly one tile per cycle. */
+@supports (mask-image:linear-gradient(black,transparent)) and (width:1cqh){
+ #sky{container-type:size}
+ #sky .mist{display:none}
+ body:has(#motion[aria-pressed="true"]) #sky .mist{display:block}
+ html:not(.still) #sky .mist{
+  --height:max(100cqh,calc(100cqw * 941 / 1672));
+  position:absolute;inset:0;mask:url(assets/mist-mask.webp) center/cover no-repeat;
+  opacity:.64;animation:mistIn 2s ease-out backwards
+ }
+ html:not(.still) .landing #sky .mist{opacity:.94}
+ @media(max-aspect-ratio:2/3){
+  html:not(.still) #sky .mist{
+   --height:max(100cqh,calc(100cqw * 941 / 632));
+   mask-image:url(assets/mist-mask-portrait.webp)
+  }
+ }
+ html:not(.still) #sky .mist::before,html:not(.still) #sky .mist::after{
+  --tile:calc(var(--height) * .79);
+  content:"";position:absolute;top:calc(50% - var(--height) * .12);right:0;
+  width:calc(100% + var(--tile));height:calc(var(--height) * .47);
+  background:url(assets/mist.webp) right top/var(--tile) 100% repeat-x;
+  animation:mistFlow 152s linear infinite;opacity:.68
+ }
+ html:not(.still) #sky .mist::after{
+  --tile:calc(var(--height) * 1.13);
+  top:calc(50% + var(--height) * .048);height:calc(var(--height) * .45);
+  animation-duration:109s;animation-delay:-51s;opacity:.79
+ }
+ @keyframes mistIn{from{opacity:0}}
+ @keyframes mistFlow{to{transform:translateX(var(--tile))}}
+}
 #sky i,#stage i{position:absolute;background:#ffdb87;box-shadow:0 0 7px 1px #ffae45;border-radius:100%;animation:drift 7s infinite ease-in-out alternate}
 @keyframes drift{from{opacity:.12;transform:translateY(20px)}to{opacity:.88;transform:translateY(-28px)}}
 button,input{color:inherit;font:inherit;background:none;border:none}
