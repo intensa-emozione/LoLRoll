@@ -18,13 +18,13 @@
 <link rel="preload" as="font" type="font/woff2" href="../assets/cormorant-sc.woff2" crossorigin>
 <link rel="preconnect" href="https://lolstatic-a.akamaihd.net" crossorigin>
 <link rel="preconnect" href="https://lolroll-api-intensa.netlify.app" crossorigin>
-<link rel="stylesheet" href="../style.css?v=1174">
+<link rel="stylesheet" href="../style.css?v=1175">
 <script defer src="../reliability.js?v=1173"></script>
 <script defer src="../roster.js?v=1110"></script>
 <script defer src="../sync.js?v=1173"></script>
 <script defer src="../effects.js?v=1173"></script>
 <script defer src="../matchups.js?v=1173"></script>
-<script defer src="../app.js?v=1173"></script>
+<script defer src="../app.js?v=1175"></script>
 <script defer src="../pages.js?v=1173"></script>
 <script defer src="../viewport.js?v=1161"></script>
 <script defer src="../panels.js?v=1173"></script>
@@ -32,7 +32,7 @@
 <script defer src="../review.js?v=1173"></script>
 </head>
 <body class="ownerPage">
-<div id="sky" aria-hidden="true"><div class="mist"></div></div>
+<div id="sky" aria-hidden="true"><div class="mist"><div class="haze"></div></div><canvas class="waterfall" width="144" height="392"></canvas></div>
 <header>
   <div class="brand"><img src="../assets/sorcery-rune.png" alt=""><span>Olegov Codding<small>PRESENTED</small></span><button type="button" id="home" aria-label="Главное меню" title="Главное меню"></button></div>
   <nav aria-label="Разделы">
@@ -109,7 +109,7 @@
   <div id="soloGuide"></div>
   <div class="sr" id="announcement" role="status"></div>
 </main>
-<footer><span>LoLRoll &nbsp; v1.17.4 <span id="ruPatch">Данные RU: —</span><span id="rosterHealth" role="status" hidden></span></span><button id="amount" type="button" data-icon="tune" title="Настроить пул рулетки" aria-haspopup="dialog"><span id="poolSize" aria-live="polite"></span></button></footer>
+<footer><span>LoLRoll &nbsp; v1.17.5 <span id="ruPatch">Данные RU: —</span><span id="rosterHealth" role="status" hidden></span></span><button id="amount" type="button" data-icon="tune" title="Настроить пул рулетки" aria-haspopup="dialog"><span id="poolSize" aria-live="polite"></span></button></footer>
 <dialog id="panel" aria-labelledby="heading">
   <div class="bar"><h2 id="heading"></h2><button id="close" data-icon="close" aria-label="Закрыть"></button></div>
   <div id="journal" hidden></div>

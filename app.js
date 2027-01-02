@@ -66,6 +66,72 @@ $('motion').onclick=()=>{
 };
 systemMotion.addEventListener('change',()=>{if(motionOverride===null)showMotion()});
 showMotion();
+
+// Coordinates are local to the waterfall in the original valley, not the viewport.
+function startWaterfall(canvas){
+  if(!canvas||!window.IntersectionObserver)return;
+  const ctx=canvas.getContext('2d');
+  if(!ctx)return;
+  const rand=(a,b)=>a+(b-a)*Math.random();
+  const streams=Array.from({length:124},(_,i)=>({
+    lower:i%2,phase:Math.random(),duration:rand(1.05,1.52),length:rand(.06,.19),
+    offset:rand(-18,18),width:rand(.75,3.8),shine:i%3!==0
+  }));
+  const spray=Array.from({length:46},(_,i)=>({
+    lower:i%4!==0,phase:Math.random(),duration:rand(.75,1.65),
+    dx:rand(-48,48),rise:rand(14,48),size:rand(9,24)
+  }));
+  function brush(color){
+    const stamp=document.createElement('canvas');
+    stamp.width=stamp.height=48;
+    const c=stamp.getContext('2d'),g=c.createRadialGradient(24,24,0,24,24,24);
+    g.addColorStop(0,color);g.addColorStop(.38,color+'ab');g.addColorStop(1,color+'00');
+    c.fillStyle=g;c.fillRect(0,0,48,48);
+    return stamp;
+  }
+  const light=brush('#a1ebff'),shade=brush('#043559');
+  const drift=f=>1-Math.exp(-4*f);
+  const fall=f=>f*(.25+.75*f);
+  function paint(time){
+    ctx.clearRect(0,0,144,392);
+    for(const s of streams){
+      // A soft streak stretches between two positions on the same accelerating arc.
+      const t=(time/s.duration+s.phase)%1,tail=Math.max(0,t-s.length);
+      const start=s.lower?155:16,drop=s.lower?166:144;
+      const bend=s.lower?12:17,base=(s.lower?76:56)+s.offset;
+      const wave=time*3+s.offset;
+      const x0=base+bend*drift(tail)+.9*Math.sin(12*tail+wave);
+      const x1=base+bend*drift(t)+.9*Math.sin(12*t+wave);
+      const r=s.width*(1-.38*t);
+      ctx.setTransform(2*r,0,x1-x0,drop*(fall(t)-fall(tail)),x0-r,start+drop*fall(tail));
+      ctx.globalAlpha=Math.sin(t*Math.PI)*(s.shine ? .49 : .52);
+      ctx.drawImage(s.shine?light:shade,0,0,1,1);
+    }
+    ctx.resetTransform();
+    for(const s of spray){
+      const t=(time/s.duration+s.phase)%1,k=s.lower?1:.47;
+      const x=(s.lower?87:74)+s.dx*t*k;
+      const y=(s.lower?323:163)-s.rise*t*(2-1.28*t)*k;
+      const r=s.size*(.6+t)*k;
+      ctx.globalAlpha=.105*Math.sin(t*Math.PI);
+      ctx.drawImage(light,x-r,y-r,2*r,2*r);
+    }
+  }
+
+  let visible=false,frame=0,last=0;
+  function tick(now){
+    if(now-last>=1000/30-1){paint(now/1000);last=now}
+    frame=requestAnimationFrame(tick);
+  }
+  function update(){
+    cancelAnimationFrame(frame);
+    if(visible&&!document.hidden&&motionEnabled())frame=requestAnimationFrame(tick);
+  }
+  new IntersectionObserver(([entry])=>{visible=entry.isIntersecting;update()}).observe(canvas);
+  document.addEventListener('visibilitychange',update);
+}
+startWaterfall(document.querySelector('#sky .waterfall'));
+
 const prefsKey='rift-roll-1';
 function readPrefs(){
   const saved=JSON.parse(localStorage.getItem(prefsKey))||{};

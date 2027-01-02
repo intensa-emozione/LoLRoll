@@ -17,23 +17,24 @@ body{margin:0;background:#030d18;color:#f8eed6;font:16px Spiegel,"Segoe UI",sans
 body:before,#sky{content:"";position:fixed;inset:0;pointer-events:none;z-index:-1;overflow:hidden}
 body:before{background:linear-gradient(#020a15b8,#05102040 35%,#02111b70 59%,#020b15ed 96%),var(--valley) center/cover}
 /* Keep the light mask anchored to the same center/cover crop as the landscape.
-   Only the two seamless density fields move, by exactly one tile per cycle. */
+   Only the seamless density fields move, by exactly one tile per cycle. */
 @supports (mask-image:linear-gradient(black,transparent)) and (width:1cqh){
  #sky{container-type:size}
  #sky .mist{display:none}
  body:has(#motion[aria-pressed="true"]) #sky .mist{display:block}
  html:not(.still) #sky .mist{
   --height:max(100cqh,calc(100cqw * 941 / 1672));
-  position:absolute;inset:0;mask:url(assets/mist-mask.webp) center/cover no-repeat;
+  position:absolute;inset:0;mask:url(assets/mist-mask.webp?v=1175) center/cover no-repeat;
   opacity:.64;animation:mistIn 2s ease-out backwards
  }
  html:not(.still) .landing #sky .mist{opacity:.94}
  @media(max-aspect-ratio:2/3){
   html:not(.still) #sky .mist{
    --height:max(100cqh,calc(100cqw * 941 / 632));
-   mask-image:url(assets/mist-mask-portrait.webp)
+   mask-image:url(assets/mist-mask-portrait.webp?v=1175)
   }
  }
+ html:not(.still) #sky .mist .haze,
  html:not(.still) #sky .mist::before,html:not(.still) #sky .mist::after{
   --tile:calc(var(--height) * .79);
   content:"";position:absolute;top:calc(50% - var(--height) * .12);right:0;
@@ -45,6 +46,23 @@ body:before{background:linear-gradient(#020a15b8,#05102040 35%,#02111b70 59%,#02
   --tile:calc(var(--height) * 1.13);
   top:calc(50% + var(--height) * .048);height:calc(var(--height) * .45);
   animation-duration:109s;animation-delay:-51s;opacity:.79
+ }
+ #sky .waterfall{display:none}
+ /* Position the canvas in the coordinates of the wide cover image. */
+ @container (min-aspect-ratio: 113/100){
+  body:has(#motion[aria-pressed="true"]) #sky .waterfall{
+   --unit:max(calc(100cqw / 1672),calc(100cqh / 941));
+   display:block;position:absolute;left:calc(50% - 676 * var(--unit));top:calc(50% - 82.5 * var(--unit));
+   width:calc(144 * var(--unit));height:calc(392 * var(--unit));
+   mask:url(assets/water-mask.webp) center/100% 100% no-repeat;
+   opacity:.54;animation:mistIn 1.3s ease-out backwards
+  }
+  body.landing:has(#motion[aria-pressed="true"]) #sky .waterfall{opacity:.83}
+ }
+ html:not(.still) #sky .mist .haze{
+  --tile:calc(var(--height) * .63);
+  top:calc(50% - var(--height) * .183);height:calc(var(--height) * .276);
+  animation-duration:186s;animation-delay:-88s;opacity:.63
  }
  @keyframes mistIn{from{opacity:0}}
  @keyframes mistFlow{to{transform:translateX(var(--tile))}}
