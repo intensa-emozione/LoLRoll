@@ -59,14 +59,14 @@ async function api(payload,signal){
     credentials:'omit',cache:'no-store',redirect:'error',referrerPolicy:'no-referrer',signal
   });
   if(!res.ok){
-    const seconds=Number(res.headers.get('Retry-After'));
-    const retryMs=Number.isSafeInteger(seconds*1000)&&seconds>0?seconds*1000:60000;
-    throw Object.assign(Error(),{status:res.status,retryMs});
+    const error=reliability.responseError(res);
+    error.retryMs=error.retryAt>Date.now()?error.retryAt-Date.now():60000;
+    throw error;
   }
   return res.json();
 }
 function request(payload,signal){
-  return api(payload,AbortSignal.any([signal,AbortSignal.timeout(16000)]));
+  return api(payload,reliability.any([signal,reliability.timeout(16000)]));
 }
 function errorMsg(error,fallback){
   return error.status===429?'Лимит запросов. Повторите через '+Math.ceil(error.retryMs/60000)+' мин.':fallback;
@@ -452,7 +452,7 @@ function paintSales(data){
 }
 async function resolveSkins(missing){
   try{
-    const {skinName}=await import('./guide.js?v=1170');
+    const {skinName}=await import('./guide.js?v=1173');
     const queue=missing.values();
     await Promise.all(Array.from({length:Math.min(3,missing.length)},async()=>{
       for(const {id,skin,title} of queue){
@@ -463,6 +463,7 @@ async function resolveSkins(missing){
     }));
   }catch{}
 }
+const salesPause='lolroll:sales-pause:1';
 let retrySales=0,refreshSales=0,salesLimited=false;
 function renderSales(){
   clearTimeout(expiry);
@@ -474,20 +475,22 @@ function renderSales(){
     if(salesLimited){
       root.prepend(el('small','Лимит запросов OP.GG. Повтор через '+Math.ceil((retrySales-now)/60000)+' мин.'));
     }else{
-      const retry=el('button','Обновить');retry.onclick=()=>sales(true);
+      const retry=el('button','Обновить');retry.disabled=true;retry.onclick=()=>sales(true);
       root.prepend(el('small','OP.GG временно недоступен. Повтор через минуту. '),retry);
     }
   }else if(!saleCache)root.append(el('p','Загружаем предложения…'));
   const refresh=retrySales||refreshSales;
   const boundaries=(saleCache?.items||[]).flatMap(x=>[x.from,x.until]).filter(t=>t>now);
   const next=Math.min(saleJob?Infinity:Math.max(now+1000,refresh),...boundaries);
-  if(Number.isFinite(next))expiry=setTimeout(()=>sales(),Math.min(2147483647,next-now+1));
+  if(!document.hidden&&Number.isFinite(next))expiry=setTimeout(()=>sales(),Math.min(2147483647,next-now+1));
 }
 function sales(manual=false){
-  if(hub.hidden||$('salePane').hidden)return;
-  if(!saleJob&&(manual||Date.now()>=(retrySales||refreshSales))){
+  if(hub.hidden||$('salePane').hidden||document.hidden)return;
+  const stored=reliability.read(salesPause,1024);
+  if(Number.isFinite(stored)&&stored>Date.now()){retrySales=Math.max(retrySales,stored);salesLimited=true}
+  if(!saleJob&&Date.now()>=retrySales&&(manual||Date.now()>=refreshSales)){
     retrySales=0;
-    saleJob=api(null,AbortSignal.timeout(15000)).then(data=>{
+    saleJob=api(null,reliability.timeout(15000)).then(data=>{
       if(!records(data?.items)||!Number.isFinite(data.checked)||data.items.some(x=>
         typeof x.name!=='string'||![x.rate,x.from,x.until].every(Number.isFinite)))throw Error();
       saleCache=data;
@@ -495,12 +498,14 @@ function sales(manual=false){
       const now=Date.now();
       refreshSales=Math.max(now+60000,Math.min(data.checked,now)+1800000);
     }).catch(error=>{
-      salesLimited=error.status===429;
-      retrySales=Date.now()+(salesLimited?error.retryMs:60000);
+      salesLimited=error.status===429||error.retryAt>Date.now();
+      retrySales=Math.max(Date.now()+60000,error.retryAt||0);
+      if(salesLimited)reliability.write(salesPause,retrySales);
     }).finally(()=>{saleJob=null;renderSales()});
   }
   renderSales();
 }
+document.addEventListener('visibilitychange',()=>{if(document.hidden)clearTimeout(expiry);else sales()});
 function leaveHub(){
   searchJob?.controller.abort();searchJob=null;
   $('playerSearch').removeAttribute('aria-busy');

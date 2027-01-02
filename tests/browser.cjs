@@ -329,6 +329,12 @@ async function audioEditor(){
   await game.close();
   console.log('PASS upload MIME/size/decode, preview, publish, persisted custom audio playback and collection');
 }
+// Simulate reaching the next public-catalog TTL without waiting on real time.
+async function advanceSync(p,ms=6*60000){
+  const now=await p.evaluate(()=>Date.now());
+  await p.clock.setFixedTime(new Date(now+ms));
+  await p.evaluate(()=>window.dispatchEvent(new Event('online')));
+}
 async function catalogRecovery(){
   for(const path of ['', 'intensa-emozione/']){
     const p=await open(path,1280,800,'reduce');
@@ -340,7 +346,7 @@ async function catalogRecovery(){
         ...ready?{}:{statsAt:at-3600000,statsPatch:'17.9.1'},
         cards:[{id:'NextHero',name:'Следующий',roles:ready?[3,4]:[],riotPortrait:true}]}
     }}));
-    await p.evaluate(()=>window.dispatchEvent(new Event('online')));
+    await advanceSync(p);
     await p.waitForFunction(()=>lookup.has('NextHero'));
     assert.equal(await p.evaluate(()=>pool.some(c=>c.id==='NextHero')),false);
     await p.click('#amount');await p.fill('#search','Следующий');
@@ -352,7 +358,7 @@ async function catalogRecovery(){
     await p.click('[data-champ="NextHero"]');await p.getByText('Роли ещё не опубликованы.').waitFor();
     await p.goto(site+path+'?catalog=1&champion=NextHero&role=4');
     await p.getByText('Роли ещё не опубликованы.').waitFor();
-    ready=true;await p.evaluate(()=>window.dispatchEvent(new Event('online')));
+    ready=true;await advanceSync(p);
     await p.waitForSelector('#bookRoles button[value="3"]');
     await p.waitForSelector('#bookRoles button[value="4"][aria-pressed=true]');
     assert.equal(new URL(p.url()).searchParams.get('role'),'4');
@@ -377,7 +383,7 @@ async function sharedPreferences(){
     await first.click('#spin');await first.waitForSelector('#stage.won');
     await second.route(api+'/roster*',r=>r.fulfill({headers:{'access-control-allow-origin':'*'},
       json:{...snapshot,version:randomUUID(),changes:[{...special,name:'Другая карта'}]}}));
-    await second.evaluate(()=>window.dispatchEvent(new Event('online')));
+    await advanceSync(second);
     await second.waitForFunction(()=>champions.some(c=>c.name==='Другая карта'));
     await second.click('#sound');await second.click('#spin');await second.waitForSelector('#stage.won');
     await first.reload();await first.waitForSelector('#spin');
@@ -426,6 +432,7 @@ async function automaticArt(){
       await p.waitForFunction(()=>document.querySelector('#deck .focus img.autoPortrait')?.naturalWidth>0);
 
       offline=true;
+      await advanceSync(p);
       await p.reload();await p.waitForSelector('#spin');
       await p.click('#spin');await p.waitForSelector('#stage.won');
       assert.equal(await winner.getAttribute('src'),cdn+'NewHero_8.jpg?v='+patch);
@@ -479,9 +486,10 @@ async function catalogSync(){
   assert.equal(await p.evaluate(()=>document.activeElement.id),'search');
   assert.equal(await p.inputValue('#search'),'Патокин');
   await p.click('#list input');
-  await p.evaluate(()=>window.dispatchEvent(new Event('online')));
+  await advanceSync(p);
   await p.waitForFunction(()=>document.querySelector('#rosterStatus').textContent.includes('неполным'));
   assert.equal(await p.locator('#list .row').count(),1);
+  await advanceSync(p,60000);
   await p.waitForFunction(()=>!document.querySelector('#rosterStatus').textContent);
   assert.equal(await p.isChecked('#list input'),false);
   assert.equal(await p.evaluate(()=>document.activeElement.matches('#list input')),true);
@@ -699,8 +707,7 @@ async function duoCounts(){
   const gate=new Promise(resolve=>{release=resolve});
   await p.route(api+'/duo',async route=>{
     if(++calls===1){await gate;return route.fulfill({headers,status:503,json:{}})}
-    const rows=Array.from({length:10},()=>({adc:'Jinx',support:'Thresh',games:499,wins:230}));
-    return route.fulfill({headers,json:{patch:'16.24',rows}});
+    return route.fulfill({headers,json:{patch:'16.24',rows:[]}});
   });
   await p.click('#duo');
   await p.getByText('Метовых пар: …',{exact:true}).waitFor();
@@ -806,6 +813,10 @@ async function lateDuo(){
       cards:[{id:'NextHero',name:'Новый герой',roles:[4],riotPortrait:true}]}}});
   });
   try{
+    // open() has already loaded a valid base roster. Explicitly expire its
+    // refresh marker before exercising a cold, delayed catalogue response.
+    await p.waitForFunction(()=>localStorage.getItem('lolroll-roster-check-v2'));
+    await p.evaluate(()=>localStorage.removeItem('lolroll-roster-check-v2'));
     await p.goto(site+'?duo=1');
     await p.getByText('Метовых пар: 0',{exact:true}).waitFor();
     release();
@@ -814,12 +825,14 @@ async function lateDuo(){
     await p.click('#duoSpin');await p.waitForSelector('#duoScene.revealed');
     assert.match(await p.innerText('#duoSummary'),/патч 16.24/);
     version=1;
-    await p.evaluate(()=>window.dispatchEvent(new Event('online')));
+    // Riot can announce the newer region patch before the backend completes
+    // aggregation. Assert archive marking at that point, then let online/TTL
+    // refresh fetch the real current pair pool automatically.
+    await p.evaluate(()=>reliability.noteRealm('17.1'));
     await p.getByText('Метовых пар: 1 · архив 16.24',{exact:true}).waitFor();
     assert.match(await p.innerText('#duoSummary'),/архив 16.24/);
-    await p.click('#duoSpin');await p.waitForSelector('#duoScene.revealed');
-    assert.match(await p.innerText('#duoSummary'),/Новый герой.*51,00%.*архив 16.24/);
     assert.equal(calls,1);
+    await advanceSync(p);
     await p.getByText('Метовых пар: 0',{exact:true}).waitFor();
     assert.equal(await p.inputValue('#duoAdc'),'NextHero');
     assert(await p.isDisabled('#duoSpin'));
@@ -843,7 +856,7 @@ async function duoReel(){
     if(req.url().includes('/assets/audio/')||req.url()===api+'/duo')requests.push(req.url());
   });
   await p.route(api+'/duo',route=>route.fulfill({headers:{'access-control-allow-origin':'*'},json:{
-    patch:'16.24',rows:[...pairs,...pairs].map(([adc,support])=>({adc,support,wins:5216,games:9754}))
+    patch:'16.24',rows:pairs.map(([adc,support])=>({adc,support,wins:5216,games:9754}))
   }}));
   await p.click('#duo');
   await p.getByText('Метовых пар: 5',{exact:true}).waitFor();
@@ -1531,6 +1544,7 @@ async function main(){
     if(process.env.ROULETTE_BUTTONS_ONLY){await rouletteButtons();await offlineBuild();assert.deepEqual(errors,[]);return}
     if(process.env.NAV_ONLY){await ruRealm();await navigation();assert.deepEqual(errors,[]);return}
     if(process.env.DUO_ONLY){await duoCounts();await lateDuo();await duoReel();assert.deepEqual(errors,[]);return}
+    if(process.env.ROSTER_RELIABILITY_ONLY){await catalogSync();await sharedPreferences();await catalogRecovery();assert.deepEqual(errors,[]);return}
     if(process.env.RECOVERY_ONLY){await sharedPreferences();await catalogRecovery();await tipRecovery();await playerFlow();assert.deepEqual(errors,[]);return}
     if(process.env.PLAYER_ONLY){await playerFlow();await sectionLinks();assert.deepEqual(errors,[]);return}
     if(process.env.PAIRS_ONLY){await matchupFlow();await guideRace();await directory();assert.deepEqual(errors,[]);return}

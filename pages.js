@@ -67,7 +67,7 @@ const pages=(()=>{
     if(name==='profile'||name==='sales'){
       $('portal').setAttribute('aria-busy','true');
       try{
-        await import('./player.js?v=1170');
+        await import('./player.js?v=1173');
       }catch{
         if(ticket!==sequence)return;
         if(mode!=='push'){

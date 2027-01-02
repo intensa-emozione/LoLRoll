@@ -477,6 +477,7 @@ refreshPool();preview();
   }
   function show(data,stale){
     node.textContent='Данные RU: '+(data?data.patch+(stale?' (кэш)':''):'—');
+    if(data)reliability.noteRealm(data.patch);
     node.title=data?'Riot Data Dragon · RU · проверено '+new Date(data.at).toLocaleString('ru-RU'):'Riot Data Dragon · нет данных RU';
   }
   async function check(){
@@ -488,7 +489,7 @@ refreshPool();preview();
     if(document.hidden){document.addEventListener('visibilitychange',check,{once:true});return}
     try{
       const response=await fetch('https://ddragon.leagueoflegends.com/realms/ru.json',{
-        credentials:'omit',referrerPolicy:'no-referrer',cache:'no-cache',signal:AbortSignal.timeout(6000)
+        credentials:'omit',referrerPolicy:'no-referrer',cache:'no-cache',signal:reliability.timeout(6000)
       });
       if(!response.ok)throw Error();
       const realm=await response.json();

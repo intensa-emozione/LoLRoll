@@ -95,7 +95,7 @@
     if(ids.length!==1||!/^[a-f0-9]{32}$/i.test(ids[0]))return message('Некорректная ссылка на результат.');
     try{
       const response=await fetch(sharedRoster.api+'/discord/result?id='+ids[0],{
-        cache:'no-store',credentials:'omit',referrerPolicy:'no-referrer',redirect:'error',signal:AbortSignal.timeout(9000)
+        cache:'no-store',credentials:'omit',referrerPolicy:'no-referrer',redirect:'error',signal:reliability.timeout(9000)
       });
       if([403,404,410].includes(response.status))return message(expired);
       if(!response.ok)throw Error();

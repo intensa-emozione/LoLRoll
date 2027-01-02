@@ -47,7 +47,7 @@ function prepareClip(effect){
   const url=custom?sharedRoster.api+'/'+name:(adminPage?'../':'')+'assets/audio/'+asset.file;
   if(buffers.size>=12)buffers.delete(buffers.keys().next().value);
   const record={};buffers.set(name,record);
-  record.ready=fetch(url,{credentials:'omit',redirect:'error',signal:AbortSignal.timeout(6000)})
+  record.ready=fetch(url,{credentials:'omit',redirect:'error',signal:reliability.timeout(6000)})
     .then(async res=>{
       if(!res.ok||Number(res.headers.get('Content-Length'))>limit)throw Error();
       const bytes=await res.arrayBuffer(),head=new Uint8Array(bytes);
@@ -211,7 +211,7 @@ function prepareIntro(){
   const ctx=context;
   const path=(adminPage?'../':'')+'assets/audio/start.';
   async function decode(url){
-    const r=await fetch(url,{priority:'high',signal:AbortSignal.timeout(4500)});
+    const r=await fetch(url,{priority:'high',signal:reliability.timeout(4500)});
     if(!r.ok)throw Error();
     return ctx.decodeAudioData(await r.arrayBuffer());
   }

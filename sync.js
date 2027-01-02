@@ -1,14 +1,15 @@
 'use strict';
 const sharedRoster=(()=>{
   const api='https://lolroll-api-intensa.netlify.app';
-  const storageKey='lolroll-shared-v1';
+  const storageKey='lolroll-shared-v1',stateKey='lolroll-roster-check-v2',lockName='lolroll-roster-v2';
+  const ttl=5*60*1000;
   const onOwnerPage=/\/intensa-emozione\/(index\.html)?$/.test(location.pathname);
   const key=onOwnerPage?location.hash.slice(1):'';
   if(onOwnerPage&&location.hash)history.replaceState(null,'',location.pathname);
   let version='0', reading=false, ticket=0, toastTimer;
   const overrides=new Set();
   const validId=id=>typeof id==='string'&&/^(?:[A-Z][A-Za-z0-9]{1,28}|user-[a-f0-9-]{36})$/.test(id);
-  let catalog=null, portraits=null;
+  let catalog=null, portraits=null,hasSnapshot=false;
   function checkedPortraits(fresh){
     if(!fresh||!Number.isSafeInteger(fresh.rev)||fresh.rev<=0||!fresh.cards||
       typeof fresh.cards!=='object'||Array.isArray(fresh.cards))return portraits;
@@ -29,8 +30,9 @@ const sharedRoster=(()=>{
     snapshot={...snapshot,art:checkedPortraits(snapshot.art)};
     const official=new Map(defaults);
     const fresh=snapshot.catalog;
+    if(fresh&&(!Number.isSafeInteger(fresh.at)||fresh.at<1||fresh.at>Date.now()+300000))throw Error('catalog date');
     if(fresh&&(!catalog||fresh.at>=catalog.at)){
-      if(!Number.isSafeInteger(fresh.at)||!/^\d+\.\d+\.\d+$/.test(fresh.patch)||!Array.isArray(fresh.cards)||fresh.cards.length>300)throw Error('catalog');
+      if(!/^\d+\.\d+\.\d+$/.test(fresh.patch)||!Array.isArray(fresh.cards)||fresh.cards.length>300)throw Error('catalog');
       if(fresh.statsAt!=null&&(!Number.isSafeInteger(fresh.statsAt)||fresh.statsAt<0||fresh.statsAt>fresh.at))throw Error('stats');
       const seen=new Set();
       for(const row of fresh.cards){
@@ -61,6 +63,7 @@ const sharedRoster=(()=>{
     return {snapshot,ids,official,cards:cards.sort((a,b)=>a.name.localeCompare(b.name,'ru'))};
   }
   function merge({snapshot,ids,official,cards}){
+    hasSnapshot=true;
     for(const [id,c] of official)defaults.set(id,c);
     catalog=snapshot.catalog||null;
     portraits=snapshot.art;
@@ -78,7 +81,6 @@ const sharedRoster=(()=>{
     const data=prepared.snapshot;
     if(version===data.version&&catalog?.at===data.catalog?.at&&portraits?.rev===data.art?.rev)return;
     merge(prepared);
-    try{localStorage.setItem(storageKey,JSON.stringify(data))}catch{}
     lookup.clear();for(const c of champions)lookup.set(c.id,c);
     for(const id of excluded)if(!lookup.has(id))excluded.delete(id);
     prefs.history=prefs.history.filter(e=>lookup.has(e.id));
@@ -93,18 +95,58 @@ const sharedRoster=(()=>{
     const headers={};
     if(body)headers['X-Lolroll-Key']=key;
     const resp=await fetch(api+path,{method:body?'POST':'GET',headers,body:body?JSON.stringify(body):undefined,
-      cache:'no-store',credentials:'omit',referrerPolicy:'no-referrer',redirect:'error',signal:AbortSignal.timeout(body?20000:8000)});
+      cache:'no-store',credentials:'omit',referrerPolicy:'no-referrer',redirect:'error',signal:reliability.timeout(body?20000:8000)});
     if(resp.status===403)throw Error('Ссылка недействительна. Доступ к редактору закрыт.');
     if(resp.status===409)throw Error('Список уже изменён. Закройте редактор и откройте заново.');
     if(resp.status===413)throw Error('Слишком большой файл. Уменьшите портрет или звук.');
     if(resp.status===400)throw Error('Проверьте данные карточки и формат звука.');
-    if(!resp.ok)throw Error('Не удалось получить данные. Попробуйте ещё раз.');
+    if(!resp.ok)throw reliability.responseError(resp,'Не удалось получить данные. Попробуйте ещё раз.');
     return resp.json();
   }
-  let pending,retry,failures=0,loaded=false;
+  let pending,retry,loaded=false;
+  let state={checkedAt:0,nextAt:0,attempt:0,updatedAt:0,token:'',signature:null,limited:false};
+  const signature=s=>JSON.stringify([s.version,s.catalog?.at??null,s.art?.rev??null]);
+  const localSignature=()=>hasSnapshot?signature({version,catalog,art:portraits}):null;
+  const appliedOrPending=()=>pending?signature(pending.snapshot):localSignature();
+  function storedState(){
+    const x=reliability.read(stateKey,4096),now=Date.now();
+    if(x&&typeof x.token==='string'&&[x.checkedAt,x.nextAt,x.updatedAt].every(n=>Number.isSafeInteger(n)&&n>=0)&&
+      x.updatedAt<=now+30000&&x.checkedAt<=x.updatedAt&&Number.isInteger(x.attempt)&&x.attempt>=0&&x.attempt<=50&&
+      (x.signature===null||typeof x.signature==='string'))return x;
+  }
+  function adoptState(){
+    const x=storedState();
+    if(x&&(x.updatedAt>state.updatedAt||x.updatedAt===state.updatedAt&&x.token!==state.token))state=x;
+  }
+  function saveState(fields){
+    state={...state,...fields,updatedAt:Date.now(),token:String(Math.random())};
+    reliability.write(stateKey,state);
+  }
   function status(message){
-    $('rosterStatus').textContent=message;
-    if($('panel').open&&!$('catalog').hidden&&!visible.length)renderList();
+    if($('rosterStatus').textContent!==message){
+      $('rosterStatus').textContent=message;
+      if($('panel').open&&!$('catalog').hidden&&!visible.length)renderList();
+    }
+    health();
+  }
+  function health(){
+    const node=$('rosterHealth');
+    if(!node)return;
+    const now=Date.now();
+    const newer=reliability.newerPatch(reliability.realmPatch,catalog?.patch);
+    const stale=!state.checkedAt||now-state.checkedAt>ttl*2||state.attempt||navigator.onLine===false;
+    let message='',reason='';
+    if(!catalog){
+      message='Каталог: локальный';
+      reason='Доступен встроенный список. Актуальность общего каталога пока не подтверждена.';
+    }else if(newer||stale||now-catalog.at>60*60*1000||catalog.statsAt!=null){
+      message='Каталог: архив';
+      reason='Показан последний доступный каталог; свежесть статистики или патча не подтверждена.';
+    }
+    if(state.limited&&state.nextAt>now)reason+=' Лимит сервера; повтор после '+new Date(state.nextAt).toLocaleTimeString('ru-RU')+'.';
+    node.hidden=!message;
+    if(node.textContent!==message)node.textContent=message;
+    node.title=reason;
   }
   function flush(){
     if(!pending||spinning||
@@ -114,34 +156,96 @@ const sharedRoster=(()=>{
     pending=null;
     try{
       apply(data);
-      loaded=true;failures=0;
-      status('');
-    }catch{failed()}
+      loaded=true;
+      if(!state.attempt)status('');
+      else health();
+    }catch(error){failed(error)}
   }
-  function failed(){
-    status('Список может быть неполным. Повторяем загрузку…');
+  function pullShared(){
+    const saved=reliability.read(storageKey);
+    if(!saved)return;
+    try{
+      if(signature(saved)===appliedOrPending())return;
+      pending=prepare(saved);
+      flush();
+    }catch{/* A corrupt local snapshot must not suppress a network refresh. */}
+  }
+  function schedule(when){
     clearTimeout(retry);
-    retry=setTimeout(refresh,Math.min(30000,2000*2**Math.min(failures++,4)));
+    if(document.hidden||navigator.onLine===false)return;
+    retry=setTimeout(refresh,Math.max(100,reliability.timerDelay(when)));
+  }
+  function failureMessage(){
+    return state.limited?'Лимит запросов. Показаны сохранённые данные. Повтор позже.':
+      'Список может быть неполным. Повторяем загрузку…';
+  }
+  function failed(error){
+    const attempt=Math.min(50,state.attempt+1);
+    saveState({attempt,limited:error?.status===429,nextAt:reliability.retryAt(error,attempt)});
+    status(failureMessage());
+    schedule(state.nextAt);
+  }
+  function checked(prepared){
+    if(prepared){
+      // Persist only a validated public response. Other tabs can use it even if
+      // this tab must defer replacing its cards until the current spin ends.
+      reliability.write(storageKey,prepared.snapshot);
+      pending=prepared;
+    }
+    const now=Date.now();
+    saveState({checkedAt:now,nextAt:now+ttl+Math.floor(Math.random()*30000),attempt:0,limited:false,
+      signature:appliedOrPending()});
+    loaded=true;
+    flush();
+    status('');
+    schedule(state.nextAt);
+  }
+  function due(){
+    // A successful freshness mark is useful only with its matching snapshot.
+    // Backoff is shared even in a new tab that lacks a cached snapshot.
+    return state.attempt||state.signature!==null&&state.signature===appliedOrPending()?state.nextAt:0;
   }
   async function refresh(){
-    if(reading||document.hidden)return;
     clearTimeout(retry);
+    if(reading||document.hidden)return;
+    pullShared();adoptState();
+    if(navigator.onLine===false){status('Нет соединения. Показан сохранённый список.');return}
+    if(state.attempt)status(failureMessage());else health();
+    if(due()>Date.now()){schedule(due());return}
     reading=true;
-    const current=++ticket;
-    if(!loaded&&!failures)status('Загружаем общие карты…');
     try{
-      const data=await request('/roster'+(catalog?'?at='+catalog.at+'&v='+encodeURIComponent(version)+'&art='+(portraits?.rev??0):''));
-      if(current===ticket&&data.unchanged===true&&data.version===version&&data.at===catalog?.at){
-        pending=null;loaded=true;failures=0;status('');return;
-      }
-      if(current===ticket){pending=prepare(data);flush()}
-    }catch{if(current===ticket)failed()}finally{reading=false}
+      const acquired=await reliability.exclusive(lockName,async()=>{
+        pullShared();adoptState();
+        if(document.hidden||navigator.onLine===false||due()>Date.now())return;
+        const current=++ticket,started=state.token;
+        if(!loaded&&!state.attempt)status('Загружаем общие карты…');
+        try{
+          const data=await request('/roster'+(catalog?'?at='+catalog.at+'&v='+encodeURIComponent(version)+'&art='+(portraits?.rev??0):''));
+          if(current!==ticket)return;
+          // An editor may have published while this GET was in flight. It
+          // bypasses the read lock; never write an older response over it.
+          const latest=storedState();
+          if(latest&&latest.token!==started&&latest.updatedAt>=state.updatedAt){
+            pullShared();adoptState();return;
+          }
+          if(data.unchanged===true&&data.version===version&&data.at===catalog?.at){checked();return}
+          checked(prepare(data));
+        }catch(error){if(current===ticket)failed(error)}
+      });
+      if(!acquired){schedule(Date.now()+10000);return}
+    }catch(error){failed(error)}
+    finally{reading=false}
+    if(due()>Date.now())schedule(due());
+    else if(!document.hidden&&navigator.onLine!==false)schedule(Date.now()+10000);
   }
   async function edit(path,body){
     ++ticket;pending=null;
     const data=await request(path,body);
     ++ticket;pending=null;
-    apply(prepare(data));loaded=true;failures=0;status('');
+    const prepared=prepare(data);
+    // The editor asks explicitly, so apply immediately rather than waiting
+    // for the modal to close; subsequent background reads remain TTL-bound.
+    apply(prepared);checked(prepared);pending=null;
   }
   async function init(){
     if(location.protocol==='file:')return;
@@ -152,7 +256,7 @@ const sharedRoster=(()=>{
       try{
         if(!/^[a-f0-9]{64}$/.test(key))throw Error('Некорректная ссылка редактора.');
         const data=await request('/check',{});
-        pending=prepare(data);flush();
+        checked(prepare(data));
         const {setup}=await import('./editor.js?v=1150');
         setup({
           overrides,canEditEffects:data.effectsVersion===1,canUpload:data.audioVersion===1,
@@ -164,14 +268,18 @@ const sharedRoster=(()=>{
       }catch(e){notify(e.message||'Не удалось проверить доступ.')}
     }
     refresh();
-    setInterval(refresh,30000);
     $('panel').addEventListener('close',refresh);
-    document.addEventListener('visibilitychange',refresh);
+    document.addEventListener('visibilitychange',()=>{if(document.hidden)clearTimeout(retry);else refresh()});
+    document.addEventListener('lolroll:realm',health);
     window.addEventListener('online',refresh);
+    window.addEventListener('offline',()=>{clearTimeout(retry);status('Нет соединения. Показан сохранённый список.')});
+    window.addEventListener('storage',e=>{
+      if(e.key===storageKey||e.key===stateKey){pullShared();adoptState();if(state.attempt)status(failureMessage());else status('');if(!document.hidden)refresh()}
+    });
   }
   return {init,api,notify,get catalog(){return catalog},art:id=>portraits?.cards[id],photo:path=>api+'/'+path,restore(){
     if(location.protocol==='file:')return;
-    try{const saved=localStorage.getItem(storageKey);if(saved)merge(prepare(JSON.parse(saved)))}catch{}
+    try{const saved=reliability.read(storageKey);if(saved)merge(prepare(saved));adoptState()}catch{}
   }};
 })();
 document.addEventListener('DOMContentLoaded',sharedRoster.init);

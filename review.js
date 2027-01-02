@@ -147,7 +147,7 @@
     async function items(locale){
       const response=await fetch(dragon+version+'/data/'+locale+'/item.json',{
         credentials:'omit',referrerPolicy:'no-referrer',
-        signal:AbortSignal.any([signal,AbortSignal.timeout(4500)])
+        signal:reliability.any([signal,reliability.timeout(4500)])
       });
       if(!response.ok)throw Error('item');
       return (await response.json()).data;
@@ -223,22 +223,23 @@
     body.replaceChildren();
     const n=d.notes;
     if(!n){
+      page.querySelector('h1').textContent='Обзор патча';
       const empty=add(body,'div','','patchEmpty');
       add(empty,'p','Обзор пока недоступен. Можно открыть свежие заметки Riot.').setAttribute('role','status');
       const retry=add(empty,'button','Повторить загрузку');
       retry.type='button';
-      retry.onclick=()=>{
-        clearTimeout(timer);
-        controller?.abort();
-        retry.disabled=true;retry.textContent='Загружаем…';
-        load();
-      };
+      wireRetry(retry);
       link(empty,'Все обновления ↗','https://www.leagueoflegends.com/ru-ru/news/game-updates/');
       return;
     }
     page.querySelector('h1').textContent='Обновление '+n.patch;
     const meta=add(body,'div','','patchMeta');
     add(meta,'p',(d.stale?'Архив · ':'')+'Опубликовано '+date(n.published)+' · проверено '+time(n.at),d.stale?'patchArchive':'');
+    if(d.stale){
+      const warning=add(meta,'p',d.unavailable?'Связь с сервером недоступна. Последний подтверждённый обзор.':'Показан последний подтверждённый обзор.','patchWarning');
+      warning.setAttribute('role','status');
+      const retry=add(meta,'button','Повторить загрузку');retry.type='button';wireRetry(retry);
+    }
     link(meta,'Заметки Riot '+(n.lang==='ru-ru'?'на русском':'на английском')+' ↗',n.url);
     add(meta,'p','Данные RU '+(d.realm||'—')+' · Data Dragon '+(d.dd||'—')+(d.riotAt?' · '+time(d.riotAt):''),'patchVersions');
     if(!d.aligned)add(meta,'p','Версии данных пока не подтверждают патч из заметок. Время выхода на RU неизвестно.','patchWarning');
@@ -270,25 +271,160 @@
       if(!signal.aborted)apply();
     });
   }
-  let timer,controller;
-  async function load(retry=true){
-    controller=new AbortController();
-    const panelSignal=controller.signal;
-    const signal=AbortSignal.any([panelSignal,AbortSignal.timeout(12000)]);
-    try{
-      const response=await fetch(sharedRoster.api+'/patch',{credentials:'omit',referrerPolicy:'no-referrer',signal});
-      if(!response.ok)throw Error();
-      const data=await response.json();
-      if(signal.aborted)return;
-      display(data,panelSignal);
-      if(data.waiting&&!data.notes&&retry)timer=setTimeout(()=>load(false),10000);
-    }catch{if(!page.hidden&&signal.reason?.name!=='AbortError')display({})}
+  const reviewKey='lolroll:patch-public:1',pauseKey='lolroll:patch-pause:1',reviewTtl=30*60000,archiveTtl=14*86400000;
+  let timer,controller,cache,attempt=0,nextRetry=0,blockedUntil=0,remaining=0,loading=false,generation=0;
+  function adoptPause(){
+    const pause=reliability.read(pauseKey,4096);
+    if(pause&&Number.isSafeInteger(pause.until)&&pause.until>Date.now()&&Number.isSafeInteger(pause.blocked)){
+      nextRetry=Math.max(nextRetry,pause.until);blockedUntil=Math.max(blockedUntil,pause.blocked);
+    }
   }
+  const savePause=()=>reliability.write(pauseKey,{until:nextRetry,blocked:blockedUntil});
+  const displayVersion=patch=>{
+    const parts=String(patch).split('.').map(Number);
+    return parts.length===2&&parts.every(Number.isFinite)?(parts[0]>=25?parts[0]-10:parts[0])+'.'+parts[1]:'';
+  };
+  function normalize(d,receivedAt=Date.now()){
+    const n=d?.notes,now=Date.now(),timestamp=x=>typeof x==='number'?x:Date.parse(x);
+    if(!n||!/^\d{1,2}\.\d{1,2}$/.test(n.patch)||!['ru-ru','en-us'].includes(n.lang)||
+      !Array.isArray(n.champions)||n.champions.length>300||!Array.isArray(n.items)||n.items.length>300||
+      !Number.isSafeInteger(receivedAt)||receivedAt<1||receivedAt>now+300000)throw Error('patch');
+    const at=timestamp(n.at),published=timestamp(n.published),url=new URL(n.url);
+    if(![at,published].every(t=>Number.isSafeInteger(t)&&t>0&&t<=now+300000)||
+      url.origin!=='https://www.leagueoflegends.com'||url.username||url.password)throw Error('patch source');
+    const text=(x,max=4096)=>typeof x==='string'&&x.length<=max?x:'';
+    const numberOrText=x=>Number.isFinite(x)?x:text(x);
+    function rows(list){
+      return list.map(row=>{
+        if(!row||typeof row!=='object'||Array.isArray(row)||!text(row.name,160)&&!text(row.nameRu,160)||
+          Array.isArray(row.changes)&&row.changes.length>300)throw Error('patch row');
+        return {name:text(row.name,160),nameRu:text(row.nameRu,160),detail:text(row.detail),ddId:numberOrText(row.ddId),
+          sign:[-1,0,1].includes(row.sign)?row.sign:0,changes:(Array.isArray(row.changes)?row.changes:[]).filter(x=>x&&typeof x==='object')
+            .map(x=>({ability:text(x.ability,400),label:text(x.label,400),labelRu:text(x.labelRu,400),
+              before:numberOrText(x.before),after:numberOrText(x.after)}))};
+      });
+    }
+    const riotAt=timestamp(d.riotAt);
+    return {notes:{patch:n.patch,lang:n.lang,url:url.href,at,published,assetVersion:text(n.assetVersion,24),
+      champions:rows(n.champions),items:rows(n.items)},receivedAt,realm:text(d.realm,24),dd:text(d.dd,24),
+      riotAt:Number.isSafeInteger(riotAt)&&riotAt>0&&riotAt<=now+300000?riotAt:0,
+      stale:d.stale===true,aligned:d.aligned===true};
+  }
+  function usable(value){
+    const now=Date.now();
+    return value&&now-value.receivedAt<=archiveTtl&&now-value.notes.at<=archiveTtl;
+  }
+  function stored(){
+    try{
+      const data=reliability.read(reviewKey);
+      if(!data)return;
+      const snapshot=normalize(data,data.receivedAt);
+      if(usable(snapshot))return snapshot;
+    }catch{}
+  }
+  function staleView(snapshot,unavailable=false,forceStale=false){
+    const newer=reliability.newerPatch(reliability.realmPatch,displayVersion(snapshot.notes.patch));
+    return {...snapshot,stale:forceStale||unavailable||snapshot.stale||newer||Date.now()-snapshot.notes.at>60*60000,
+      aligned:snapshot.aligned&&!newer,unavailable};
+  }
+  function wireRetry(button){
+    button.className='patchRetry';
+    button.disabled=loading||blockedUntil>Date.now();
+    if(blockedUntil>Date.now())button.title='Повтор после '+new Date(blockedUntil).toLocaleTimeString('ru-RU');
+    button.onclick=()=>load(true);
+  }
+  function updateButtons(){
+    for(const button of body.querySelectorAll('.patchRetry')){
+      button.disabled=loading||blockedUntil>Date.now();
+      button.title=blockedUntil>Date.now()?'Повтор после '+new Date(blockedUntil).toLocaleTimeString('ru-RU'):'';
+    }
+  }
+  let renderedKey='';
+  function show(snapshot,unavailable=false,forceStale=false){
+    const view=usable(snapshot)?staleView(snapshot,unavailable,forceStale):{};
+    const key=JSON.stringify([view.receivedAt,view.notes?.patch,view.notes?.at,view.aligned,view.stale,view.unavailable]);
+    if(key===renderedKey){updateButtons();return}
+    renderedKey=key;
+    controller?.abort();
+    controller=new AbortController();
+    display(view,controller.signal);
+  }
+  function schedule(when,refresh=true){
+    clearTimeout(timer);
+    if(page.hidden||document.hidden||navigator.onLine===false)return;
+    timer=setTimeout(()=>{
+      if(page.hidden||document.hidden||navigator.onLine===false)return;
+      updateButtons();
+      if(refresh&&remaining>0){remaining--;load(false,true)}
+    },Math.max(100,reliability.timerDelay(when)));
+  }
+  function scheduleFailure(){
+    // No unattended loop: one bounded automatic retry while the review is
+    // visible, then make the retry button available after the server deadline.
+    if(remaining>0)schedule(nextRetry);
+    else if(blockedUntil>Date.now())schedule(blockedUntil,false);
+  }
+  async function load(manual=false,force=false){
+    if(loading||page.hidden||document.hidden)return;
+    clearTimeout(timer);
+    adoptPause();
+    const saved=stored();
+    if(saved&&(!cache||saved.receivedAt>cache.receivedAt))cache=saved;
+    if(navigator.onLine===false||blockedUntil>Date.now()||!manual&&nextRetry>Date.now()){
+      show(cache,true);scheduleFailure();return;
+    }
+    if(!force&&!manual&&usable(cache)&&cache.receivedAt>Date.now()-reviewTtl){
+      show(cache);return;
+    }
+    controller?.abort();
+    const token=++generation,job=controller=new AbortController(),panelSignal=job.signal;
+    loading=true;updateButtons();
+    try{
+      const signal=reliability.any([panelSignal,reliability.timeout(12000)]);
+      const response=await fetch(sharedRoster.api+'/patch',{credentials:'omit',referrerPolicy:'no-referrer',signal});
+      if(!response.ok)throw reliability.responseError(response);
+      const data=await response.json();
+      if(panelSignal.aborted||controller!==job)return;
+      if(signal.aborted)throw signal.reason;
+      if(data.waiting&&!data.notes){
+        nextRetry=Date.now()+60000;savePause();
+        show(cache,false,true);scheduleFailure();return;
+      }
+      const snapshot=normalize(data);
+      if(!usable(snapshot))throw Error('patch archive expired');
+      // Receiving an old note from a stale backend must not replace a newer
+      // confirmed local review. Unknown/partial responses keep the archive.
+      if(usable(cache)&&reliability.newerPatch(displayVersion(cache.notes.patch),displayVersion(snapshot.notes.patch)))
+        throw Error('older patch');
+      cache=snapshot;reliability.write(reviewKey,snapshot);
+      attempt=0;nextRetry=0;blockedUntil=0;savePause();
+      show(snapshot);
+    }catch(error){
+      if(page.hidden||panelSignal.aborted||controller!==job)return;
+      nextRetry=reliability.retryAt(error,++attempt,60000);
+      blockedUntil=Math.max(error?.retryAt||0,error?.status===429?nextRetry:0);savePause();
+      show(cache,true);scheduleFailure();
+    }finally{
+      if(token===generation){loading=false;updateButtons()}
+    }
+  }
+  function visibleReview(){
+    if(page.hidden)return;
+    if(document.hidden){clearTimeout(timer);return}
+    if(!loading)load();
+  }
+  document.addEventListener('visibilitychange',visibleReview);
+  window.addEventListener('online',visibleReview);
+  window.addEventListener('offline',()=>{if(!page.hidden&&!loading){clearTimeout(timer);show(cache,true)}});
+  document.addEventListener('lolroll:realm',()=>{
+    if(!page.hidden&&!loading&&usable(cache))show(cache,navigator.onLine===false||nextRetry>Date.now());
+  });
   pages.register('patch',page,()=>{
+    remaining=1;renderedKey='';
     body.replaceChildren();add(body,'p','Загружаем обзор…','patchEmpty').setAttribute('role','status');
     page.querySelector('h1').textContent='Обзор патча';
     load();
   },()=>{
-    clearTimeout(timer);controller?.abort();
+    clearTimeout(timer);controller?.abort();loading=false;generation++;
   });
 })();

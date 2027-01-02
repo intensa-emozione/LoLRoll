@@ -1982,3 +1982,7 @@ main:has(#stage.won) #clearFilters{right:calc(92% + 8px)}
  .duoLinks:not(:empty){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
  .duoLinks button{min-height:44px;padding:6px 8px;font-size:14px;overflow-wrap:anywhere}
 }
+
+/* The catalog warning is shared across visible pages and only shown when needed. */
+#rosterHealth{color:#ffd69a;font-size:.86em;max-width:12em;line-height:1.2}
+#rosterHealth[hidden]{display:none}

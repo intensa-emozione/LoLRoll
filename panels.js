@@ -466,7 +466,8 @@ $('close').onclick=()=>$('panel').close();
   retry.textContent='Повторить загрузку';
   retry.hidden=true;
   spin.after(retry);
-  let pool,pending,last,timer,checks,shownPool,data,run=0;
+  const duoKey='lolroll:duo-public:1',duoPause='lolroll:duo-pause:1',duoTtl=300000,archiveTtl=14*86400000;
+  let pool,pending,last,timer,checks,shownPool,data,run=0,retryDue=0,attempt=0,limited=false;
   let rows=[],valid=[],busy=false,loading=false,failed=false;
   const advice={
     Yunara:'Включайте Q, когда поддержка удерживает соперников рядом. Атаки заденут обоих.',
@@ -478,25 +479,69 @@ $('close').onclick=()=>$('panel').close();
     Ashe:'Перед тем как поддержка войдёт в реку, проверьте маршрут с помощью E.',
     Caitlyn:'Ставьте ловушку W под цель, которую уже удерживает поддержка.'
   };
-  function load(){
-    if(pool?.at>Date.now()-300000)return pool.data;
-    if(!pending)pending=fetch(sharedRoster.api+'/duo',{credentials:'omit',redirect:'error',signal:AbortSignal.timeout(20000)})
-      .then(res=>{if(!res.ok)throw Error();return res.json()})
-      .then(data=>{
-        if(!Array.isArray(data.rows)||!/^\d{1,2}\.\d{1,2}$/.test(data.patch))throw Error();
-        pool={at:Date.now(),data};return data;
+  function normalizeDuo(raw,receivedAt=Date.now()){
+    const now=Date.now(),id=x=>typeof x==='string'&&/^[A-Z][A-Za-z0-9]{1,28}$/.test(x);
+    if(!Array.isArray(raw?.rows)||raw.rows.length>5000||!/^\d{1,2}\.\d{1,2}$/.test(raw.patch)||
+      !Number.isSafeInteger(receivedAt)||receivedAt<1||receivedAt>now+300000)throw Error('duo');
+    const sourceAt=raw.at??receivedAt,sourceAtKnown=raw.sourceAtKnown!==false&&raw.at!=null;
+    if(!Number.isSafeInteger(sourceAt)||sourceAt<1||sourceAt>now+300000)throw Error('duo date');
+    const unique=new Map();
+    for(const r of raw.rows){
+      if(r&&id(r.adc)&&id(r.support)&&r.adc!==r.support&&Number.isSafeInteger(r.games)&&r.games>=50&&
+        Number.isSafeInteger(r.wins)&&r.wins/r.games>=.51&&r.wins<=r.games)
+        unique.set(JSON.stringify([r.adc,r.support]),{adc:r.adc,support:r.support,games:r.games,wins:r.wins});
+    }
+    if(raw.rows.length&&!unique.size)throw Error('duo rows');
+    return {patch:raw.patch,at:sourceAt,sourceAtKnown,receivedAt,archive:raw.archive===true,partial:raw.partial===true||unique.size!==raw.rows.length,rows:[...unique.values()]};
+  }
+  function usable(value){
+    const now=Date.now();
+    return value&&now-value.receivedAt<=archiveTtl&&now-value.at<=archiveTtl;
+  }
+  function storedDuo(){
+    try{
+      const cached=reliability.read(duoKey);
+      if(!cached)return;
+      const value=normalizeDuo(cached,cached.receivedAt);
+      if(usable(value))return value;
+    }catch{}
+  }
+  let lastGood=storedDuo();
+  if(lastGood)pool=lastGood;
+  function fresh(){return usable(pool)&&pool.receivedAt>Date.now()-duoTtl}
+  function load(force=false){
+    if(!force){
+      const other=storedDuo();
+      if(other&&(!pool||other.receivedAt>pool.receivedAt)){pool=other;lastGood=other}
+      if(fresh())return pool;
+    }
+    if(!pending)pending=fetch(sharedRoster.api+'/duo',{credentials:'omit',redirect:'error',signal:reliability.timeout(20000)})
+      .then(res=>{if(!res.ok)throw reliability.responseError(res);return res.json()})
+      .then(raw=>{
+        const value=normalizeDuo(raw);
+        if(!usable(value))throw Error('duo archive expired');
+        const previous=storedDuo()||lastGood;
+        if(usable(previous)&&(reliability.newerPatch(previous.patch,value.patch)||previous.patch===value.patch&&previous.sourceAtKnown&&value.sourceAtKnown&&previous.at>value.at))throw Error('older duo');
+        pool=value;
+        // A temporary partial response must not erase the last complete usable snapshot.
+        if(!value.partial||!usable(lastGood)||lastGood.partial){
+          lastGood=value;
+          reliability.write(duoKey,value);
+        }
+        return value;
       }).finally(()=>{pending=null});
     return pending;
   }
-  // The catalog may advance while a previously complete pool is still cached.
-  function withArchiveStatus(data){
-    const patch=sharedRoster.catalog?.patch.split('.').slice(0,2).join('.');
-    return patch&&patch.localeCompare(data.patch,'en',{numeric:true})>0&&!data.archive?{...data,archive:true}:data;
+  // An independently observed Riot patch can advance before the backend catalog.
+  function withArchiveStatus(snapshot,stale=false){
+    const old=reliability.newerPatch(sharedRoster.catalog?.patch,snapshot.patch)||
+      reliability.newerPatch(reliability.realmPatch,snapshot.patch)||Date.now()-snapshot.at>6*3600000;
+    return stale||old?{...snapshot,archive:true}:snapshot;
   }
   function markResult(){
     if(!shownPool)return;
-    const data=withArchiveStatus(shownPool);
-    shownPool.label.data=(data.archive?'архив ':'патч ')+data.patch;
+    const value=withArchiveStatus(shownPool,failed||!usable(shownPool));
+    shownPool.label.data=(value.archive?'архив ':'патч ')+value.patch+(failed?' · связь недоступна':'');
   }
   function updateControls(){
     spin.disabled=busy||loading||!valid.length;
@@ -504,18 +549,19 @@ $('close').onclick=()=>$('panel').close();
     clear.hidden=!selects.some(select=>select.value);
     clear.disabled=busy;
     retry.hidden=!failed;
-    retry.disabled=busy||loading;
+    retry.disabled=busy||loading||limited&&retryDue>Date.now();
   }
   function availabilityMessage(){
-    if(loading)return 'Загружаем пары…';
-    if(failed)return 'Достоверной статистики пар сейчас нет. Попробуйте позже.';
-    if(valid.length)return 'Два чемпиона · один общий винрейт';
+    if(loading&&!data)return 'Загружаем пары…';
+    if(failed&&!data)return 'Достоверной статистики пар сейчас нет. Попробуйте позже.';
+    const archive=failed?'Связь недоступна. Последние проверенные пары · архив. ':data?.archive?'Показан архив проверенных пар. ':'';
+    if(valid.length)return archive+'Два чемпиона · один общий винрейт';
     if(selects.some(select=>select.value)){
-      return 'В доступной выборке нет пар для выбранных чемпионов.'+
+      return archive+'В доступной выборке нет пар для выбранных чемпионов.'+
         (data?.partial?' Сбор пар ещё не завершён.':'');
     }
-    if(data?.partial)return 'Сбор пар ещё не завершён.';
-    return data?.archive?'В архиве нет доступных пар.':'Нет доступных пар.';
+    if(data?.partial)return archive+'Сбор пар ещё не завершён.';
+    return archive+(data?.archive?'В архиве нет доступных пар.':'Нет доступных пар.');
   }
   function showAvailability(){
     // Show coverage without hiding champions that have no qualifying pair.
@@ -525,18 +571,22 @@ $('close').onclick=()=>$('panel').close();
       for(const opt of select.options){
         if(!opt.value)continue;
         const name=opt.dataset.name??=opt.textContent;
-        const missing=other&&!failed&&!loading&&!opt.selected&&!partners.has(opt.value);
+        const missing=other&&!!data&&!loading&&!opt.selected&&!partners.has(opt.value);
         const label=missing?name+' — нет в выборке':name;
         if(opt.textContent!==label)opt.textContent=label;
       }
     }
     valid=rows.filter(row=>lanes.every((lane,i)=>!selects[i].value||row[lane]===selects[i].value));
-    const total=loading?'…':failed?'—':valid.length;
+    const total=loading&&!data?'…':failed&&!data?'—':valid.length;
     count.textContent='Метовых пар: '+total+(data?.archive?' · архив '+data.patch:'')+
-      (data?.partial?' · неполные данные':'');
+      (data?.partial?' · неполные данные':'')+(failed&&data?' · связь недоступна':'');
+    count.title=data?(data.sourceAtKnown?'Сбор OP.GG: ':'Получено в браузере: ')+
+      new Date(data.at).toLocaleString('ru-RU')+(data.sourceAtKnown?'':' · время сбора источника не указано.'):'';
+
     if(!busy){
       if(shownPool&&!loading&&!failed&&!valid.length)reset();
       if(!shownPool)summary.textContent=availabilityMessage();
+      else markResult();
     }
     updateControls();
   }
@@ -552,56 +602,82 @@ $('close').onclick=()=>$('panel').close();
       if(options.some(c=>c.id===selected))select.value=selected;
     }
   }
-  function available(snapshot){
-    data=withArchiveStatus(snapshot);
-    const unique=new Map();
-    for(const r of data.rows){
-      if(r&&r.adc!==r.support&&lookup.has(r.adc)&&lookup.has(r.support)
-        &&Number.isSafeInteger(r.games)&&r.games>=50&&Number.isSafeInteger(r.wins)&&r.wins/r.games>=.51&&r.wins<=r.games)
-        unique.set(JSON.stringify([r.adc,r.support]),r);
-    }
-    rows=[...unique.values()];
-    clearTimeout(timer);
-    if((data.partial||data.archive)&&checks>0){
-      timer=setTimeout(()=>{
-        if(page.hidden)return;
-        checks--;
-        pool=null;
-        refresh(run);
-      },12000);
-    }
+  function available(snapshot,stale=false){
+    data=usable(snapshot)?withArchiveStatus(snapshot,stale):null;
+    rows=data?data.rows.filter(r=>lookup.has(r.adc)&&lookup.has(r.support)):[];
   }
-  async function refresh(token){
+  function scheduleDuo(){
     clearTimeout(timer);
-    loading=true;failed=false;
+    if(page.hidden||document.hidden||navigator.onLine===false)return;
+    if(checks<=0){
+      if(limited&&retryDue>Date.now())timer=setTimeout(updateControls,Math.max(100,reliability.timerDelay(retryDue)));
+      return;
+    }
+    if(!failed&&!data?.partial&&!data?.archive)return;
+    // Netlify already runs scheduled updates; the UI adds only a few spaced
+    // attempts while it is actually open and visible, not a 12s polling loop.
+    const when=failed?retryDue:Date.now()+60000*2**(3-checks);
+    timer=setTimeout(()=>{
+      if(page.hidden||document.hidden||navigator.onLine===false)return;
+      checks--;
+      refresh(run,false,true);
+    },Math.max(100,reliability.timerDelay(when)));
+  }
+  function fallback(){
+    const saved=usable(lastGood)?lastGood:storedDuo();
+    available(saved||pool,true);
+  }
+  async function refresh(token,manual=false,force=false){
+    clearTimeout(timer);
+    if(page.hidden||document.hidden)return;
+    const pause=reliability.read(duoPause,4096);
+    if(pause&&Number.isSafeInteger(pause.until)&&pause.until>retryDue&&pause.until>Date.now()){retryDue=pause.until;limited=pause.limited===true}
+    if(navigator.onLine===false||retryDue>Date.now()&&(!manual||limited)){
+      failed=true;loading=false;fallback();showAvailability();scheduleDuo();return;
+    }
+    loading=true;
     showAvailability();
     try{
-      const snapshot=await load();
+      const snapshot=await load(force||manual);
       if(token!==run||page.hidden)return;
+      failed=false;limited=false;retryDue=0;attempt=0;
+      reliability.write(duoPause,{until:0,limited:false});
       available(snapshot);
-    }catch{
+    }catch(error){
       if(token!==run||page.hidden)return;
-      failed=true;data=null;rows=[];
+      failed=true;limited=error?.status===429;
+      retryDue=reliability.retryAt(error,++attempt,60000);
+      limited=limited||error?.retryAt>Date.now();
+      reliability.write(duoPause,{until:retryDue,limited});
+      fallback();
     }
     loading=false;
-    showAvailability();
+    showAvailability();scheduleDuo();
   }
-  document.addEventListener('lolroll:roster',()=>{
+  function rosterChanged(){
     if(page.hidden)return;
     updateOptions();
+    if(data&&!loading)available(data,failed);
     markResult();
-    if(pool&&!loading){
-      available(pool.data);
-    }
     showAvailability();
-  });
+  }
+  document.addEventListener('lolroll:roster',rosterChanged);
+  document.addEventListener('lolroll:realm',rosterChanged);
+  function visibleDuo(){
+    if(page.hidden)return;
+    if(document.hidden){clearTimeout(timer);return}
+    if(!loading)refresh(run);
+  }
+  document.addEventListener('visibilitychange',visibleDuo);
+  window.addEventListener('online',visibleDuo);
+  window.addEventListener('offline',()=>{if(!page.hidden&&!loading){failed=true;fallback();showAvailability();clearTimeout(timer)}});
   const duration=3000;
   let audioBuffer,audioSource,reelAnimation;
   function prepareSound(){
     if(!prefs.sound||!context||audioBuffer)return;
     const ctx=context;
     const url=(adminPage?'../':'')+'assets/audio/duo-roll.flac';
-    audioBuffer=fetch(url,{signal:AbortSignal.timeout(4500)})
+    audioBuffer=fetch(url,{signal:reliability.timeout(4500)})
       .then(res=>{if(!res.ok)throw Error();return res.arrayBuffer()})
       .then(bytes=>ctx.decodeAudioData(bytes))
       .catch(()=>{audioBuffer=null});
@@ -688,7 +764,7 @@ $('close').onclick=()=>$('panel').close();
     reset();
     summary.textContent='Подбираем пару…';
     try{
-      if(!(pool?.at>Date.now()-300000))await refresh(token);
+      if(!fresh()&&retryDue<=Date.now()&&navigator.onLine!==false)await refresh(token);
       if(token!==run||page.hidden||!valid.length)return;
       const resultData=data;
       const choices=valid.filter(r=>r.adc!==last?.adc||r.support!==last?.support);
@@ -720,7 +796,7 @@ $('close').onclick=()=>$('panel').close();
       stats.append(lookup.get(pair.adc).name+' + '+lookup.get(pair.support).name+' · ',rate,
         ' побед вместе · '+pair.games.toLocaleString('ru')+' '+unit+(pair.games<500?' · малая выборка':'')+(resultData.partial?' · неполные данные':'')+' · ');
       summary.replaceChildren(stats);
-      shownPool={patch:resultData.patch,archive:resultData.archive,label:document.createTextNode('')};
+      shownPool={patch:resultData.patch,at:resultData.at,receivedAt:resultData.receivedAt,archive:resultData.archive,label:document.createTextNode('')};
       stats.append(shownPool.label);markResult();
       const tip=document.createElement('p');
       tip.textContent=advice[pair.adc]||({Braum:'После замедления Q Браума атакуйте отмеченную цель.',Thresh:'Дождитесь попадания Q Треша, прежде чем сближаться.',Blitzcrank:'Освободите линию от миньонов для Q Блицкранка.'}[pair.support]||'');
@@ -750,15 +826,16 @@ $('close').onclick=()=>$('panel').close();
   };
   retry.onclick=()=>{
     selects[0].focus();
-    refresh(run);
+    refresh(run,true);
   };
   pages.register('duo',page,()=>{
-    checks=9;reset();
+    checks=3;reset();
     updateOptions();
+    if(usable(pool))available(pool,!fresh()||failed);else data=null;
     selects[0].focus({preventScroll:true});
     refresh(++run);
   },()=>{
-    clearTimeout(timer);run++;busy=false;reelAnimation?.cancel();reelAnimation=null;stopSound();
+    clearTimeout(timer);run++;busy=false;loading=false;reelAnimation?.cancel();reelAnimation=null;stopSound();
     scene.classList.remove('rolling');scene.replaceChildren();links.replaceChildren();cards.replaceChildren();
   });
   spin.onclick=draw;

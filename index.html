@@ -18,17 +18,18 @@
 <link rel="preload" as="font" type="font/woff2" href="assets/cormorant-sc.woff2" crossorigin>
 <link rel="preconnect" href="https://lolstatic-a.akamaihd.net" crossorigin>
 <link rel="preconnect" href="https://lolroll-api-intensa.netlify.app" crossorigin>
-<link rel="stylesheet" href="style.css?v=1170">
+<link rel="stylesheet" href="style.css?v=1173">
+<script defer src="reliability.js?v=1173"></script>
 <script defer src="roster.js?v=1110"></script>
-<script defer src="sync.js?v=1171"></script>
-<script defer src="effects.js?v=1110"></script>
-<script defer src="matchups.js?v=1170"></script>
-<script defer src="app.js?v=1170"></script>
-<script defer src="pages.js?v=1170"></script>
+<script defer src="sync.js?v=1173"></script>
+<script defer src="effects.js?v=1173"></script>
+<script defer src="matchups.js?v=1173"></script>
+<script defer src="app.js?v=1173"></script>
+<script defer src="pages.js?v=1173"></script>
 <script defer src="viewport.js?v=1161"></script>
-<script defer src="panels.js?v=1170"></script>
-<script defer src="snapshot.js?v=1133"></script>
-<script defer src="review.js?v=1170"></script>
+<script defer src="panels.js?v=1173"></script>
+<script defer src="snapshot.js?v=1173"></script>
+<script defer src="review.js?v=1173"></script>
 </head>
 <body>
 <script>
@@ -113,7 +114,7 @@
   <div id="soloGuide"></div>
   <div class="sr" id="announcement" role="status"></div>
 </main>
-<footer><span>LoLRoll &nbsp; v1.17.2 <span id="ruPatch">Данные RU: —</span></span><button id="amount" type="button" data-icon="tune" title="Настроить пул рулетки" aria-haspopup="dialog"><span id="poolSize" aria-live="polite"></span></button></footer>
+<footer><span>LoLRoll &nbsp; v1.17.3 <span id="ruPatch">Данные RU: —</span><span id="rosterHealth" role="status" hidden></span></span><button id="amount" type="button" data-icon="tune" title="Настроить пул рулетки" aria-haspopup="dialog"><span id="poolSize" aria-live="polite"></span></button></footer>
 <dialog id="panel" aria-labelledby="heading">
   <div class="bar"><h2 id="heading"></h2><button id="close" data-icon="close" aria-label="Закрыть"></button></div>
   <div id="journal" hidden></div>

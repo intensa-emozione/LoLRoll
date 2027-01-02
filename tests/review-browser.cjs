@@ -25,9 +25,9 @@ async function check(browser,width,height,file,matched=true){
     }
     if(url.pathname==='/patch'){
       calls++;
-      const now=Date.now();
+      const now=calls===2?Date.now()+31*60000:Date.now();
       if(calls===2)return route.fulfill({headers:{'Access-Control-Allow-Origin':'*'},json:{
-        notes:{patch:'26.24',assetVersion:'16.24.1',at:now,published:now,url:'https://www.leagueoflegends.com/en-us/',lang:'en-us',
+        notes:{patch:'27.1',assetVersion:'17.1.1',at:now,published:now,url:'https://www.leagueoflegends.com/en-us/',lang:'en-us',
           champions:[{name:'Vayne',sign:0,detail:'↑ bonus damage',changes:[
             {ability:'Q - Tumble',label:'Bonus Damage',before:'75 / 85 / 95 / 105 / 115% AD (+50% AP)',after:'85 / 95 / 105 / 115 / 125% AD (+50% AP)'}
           ]},{name:'Neeko',detail:'↑ attack speed ratio',changes:[
@@ -88,6 +88,7 @@ async function check(browser,width,height,file,matched=true){
   await page.keyboard.press('Escape');
   await review.waitFor({state:'hidden'});
   await page.waitForFunction(()=>document.activeElement.id==='patchOpen');
+  await page.clock.setFixedTime(new Date(Date.now()+31*60000));
   await page.goto(url+'?patch=1&from=test');
   await review.getByRole('link',{name:/Заметки Riot/}).waitFor();
   await review.getByText(matched?'Тестовая броня':'Предмет',{exact:true}).waitFor();

@@ -3,7 +3,7 @@ const cdn='https://ddragon.leagueoflegends.com/';
 const cache=new Map();
 const version=x=>typeof x==='string'&&/^\d{1,2}\.\d{1,2}\.\d{1,2}$/.test(x);
 async function json(path){
-  const res=await fetch(cdn+path,{credentials:'omit',referrerPolicy:'no-referrer',signal:AbortSignal.timeout(6500)});
+  const res=await fetch(cdn+path,{credentials:'omit',referrerPolicy:'no-referrer',signal:reliability.timeout(6500)});
   if(!res.ok)throw Error('Riot');
   return res.json();
 }
@@ -150,7 +150,7 @@ function pairData(id,role,opponent,patch){
   if(hit?.until>Date.now())return hit.job;
   const params=new URLSearchParams({id,role,opponent});
   const job=fetch(sharedRoster.api+'/matchups?'+params,{
-    credentials:'omit',referrerPolicy:'no-referrer',signal:AbortSignal.timeout(15500)
+    credentials:'omit',referrerPolicy:'no-referrer',signal:reliability.timeout(15500)
   }).then(async response=>{
     if(!response.ok)throw Error('OP.GG');
     const data=await response.json();
@@ -207,7 +207,7 @@ async function browserGet(data,client,original){
     if(i<0||enc.encode(chunks[i]+' '+word).length>500)chunks.push(word);
     else chunks[i]+=' '+word;
   }
-  const opts={credentials:'omit',referrerPolicy:'no-referrer',redirect:'error',signal:AbortSignal.timeout(9000)};
+  const opts={credentials:'omit',referrerPolicy:'no-referrer',redirect:'error',signal:reliability.timeout(9000)};
   const {id,role,opponent}=data;
   const grant=await fetch(sharedRoster.api+'/matchups?'+new URLSearchParams({id,role,opponent,grant:client}),opts);
   if(!grant.ok)return pauseTip(grant);
@@ -227,7 +227,9 @@ async function browserGet(data,client,original){
 // A quota pause can last a full day. A timer must not keep an old guide alive.
 function tipDue(ref){
   const btn=ref.deref();
-  if(btn?.isConnected)btn.dispatchEvent(new Event('lolroll:tip-due'));
+  if(!btn?.isConnected)return;
+  if(document.hidden){document.addEventListener('visibilitychange',()=>tipDue(ref),{once:true});return}
+  btn.dispatchEvent(new Event('lolroll:tip-due'));
 }
 async function localTip(box,data,active,retry){
   const {original,client,retryAt}=data.laneTip;
@@ -260,7 +262,7 @@ async function localTip(box,data,active,retry){
     }
     const until=Math.max(retryAt||0,hit?.retryAt||0);
     if(until>Date.now())return {retryAt:until,state};
-    if(/^[a-f0-9]{64}$/.test(client)){
+    if(!document.hidden&&/^[a-f0-9]{64}$/.test(client)){
       const result=await browserGet(data,client,original).catch(()=>null);
       if(valid(result?.text))return saveTip(original,result);
       const next=result?.retryAt;

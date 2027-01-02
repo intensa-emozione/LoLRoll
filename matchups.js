@@ -2,6 +2,13 @@
 const matchups=(()=>{
   const lanes=['','top','jungle','mid','adc','support'];
   const inFlight=new Map(),recent=new Map();
+  const pauseKey='lolroll:matchups-pause:1';
+  let pause=0;
+  function paused(){
+    const stored=reliability.read(pauseKey,1024);
+    if(Number.isFinite(stored))pause=Math.max(pause,stored);
+    return pause>Date.now();
+  }
   const rate=n=>Number.isFinite(n)&&n>=0&&n<=100;
   const measured=x=>rate(x?.percent)&&Number.isSafeInteger(x.games)&&x.games>0;
   // Keep the usable sections of a partial response. Never shorten an ordered build.
@@ -27,11 +34,19 @@ const matchups=(()=>{
     const key=id+':'+role+':'+(sharedRoster.catalog?.patch||'base');
     const cached=recent.get(key);
     if(cached?.until>Date.now())return Promise.resolve(cached.data);
+    if(paused())return Promise.reject(Object.assign(Error('offline'),{status:429,retryAt:pause}));
     if(!inFlight.has(key)){
       const request=fetch(sharedRoster.api+'/matchups?id='+encodeURIComponent(id)+'&role='+role,{
-        credentials:'omit',referrerPolicy:'no-referrer',signal:AbortSignal.timeout(9500)
+        credentials:'omit',referrerPolicy:'no-referrer',signal:reliability.timeout(9500)
       }).then(response=>{
-        if(!response.ok)throw Object.assign(Error('offline'),{status:response.status});
+        if(!response.ok){
+          const error=reliability.responseError(response);
+          if(error.status===429||error.retryAt){
+            pause=Math.max(pause,error.retryAt||Date.now()+60000);
+            reliability.write(pauseKey,pause);
+          }
+          throw error;
+        }
         return response.json();
       }).then(data=>{
         if(data.id===id&&data.role===role&&data.tier==="emerald_plus"&&/^\d{1,2}\.\d{1,2}$/.test(data.patch)&&(data.build||data.counters?.length||data.allies?.length)){if(recent.size>=32)recent.delete(recent.keys().next().value);recent.set(key,{data,until:Date.now()+300000})}
@@ -93,7 +108,7 @@ const matchups=(()=>{
       started=true;
       kit.className='kit';
       kit.textContent='Загружаем умения Riot…';
-      import('./guide.js?v=1170').then(module=>{
+      import('./guide.js?v=1173').then(module=>{
         if(!box.isConnected)return;
         if(!versus.childElementCount)module.matchup(versus,c,role);
         return module.showKit(kit,c.id,role,sharedRoster.catalog?.patch);
@@ -139,10 +154,10 @@ const matchups=(()=>{
         try{data=await load(c.id,role)}
         catch(error){
           if(!box.isConnected)return;
-          if(error.status===429)return unavailable(true);
-          if(attempt||error.status<500||!navigator.onLine)break;
+          if(error.status===429||error.retryAt>Date.now())return unavailable(true);
+          if(attempt||error.status<500||!navigator.onLine||document.hidden)break;
           await new Promise(resolve=>setTimeout(resolve,900+Math.random()*450));
-          if(!box.isConnected)return;
+          if(!box.isConnected||document.hidden)return unavailable();
           continue;
         }
         if(!box.isConnected)return;
